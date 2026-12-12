@@ -552,7 +552,7 @@ That writes one object per rule with `id`, `languages`, `severity`,
 | <a name="rule-tf001"></a>TF001 | high | Terraform: S3 bucket with a public ACL (`public-read`) |
 | <a name="rule-tf002"></a>TF002 | high | Terraform: security-group ingress open to `0.0.0.0/0` |
 | <a name="rule-tf003"></a>TF003 | medium | Terraform: RDS `storage_encrypted = false` |
-| <a name="rule-tf004"></a>TF004 | medium | Terraform: IAM policy with wildcard actions (`"Action": "*"`) |
+| <a name="rule-tf004"></a>TF004 | medium | Terraform: IAM policy with wildcard actions (`"Action": "*"` or `["*"]`, incl. HCL `Action = ["*"]`) |
 | <a name="rule-tf012"></a>TF012 | medium | Terraform: EC2 instance requests a public IP (`associate_public_ip_address = true`) |
 | <a name="rule-tf011"></a>TF011 | high | Terraform: S3 public access block guardrail disabled (`block_public_acls`/`block_public_policy`/`ignore_public_acls`/`restrict_public_buckets` set to `false`) |
 | <a name="rule-kub001"></a>KUB001 | high | Kubernetes: privileged container (`privileged: true`) |

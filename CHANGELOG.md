@@ -4,6 +4,17 @@ All notable changes to Loophalt (formerly Loophole) are documented here.
 
 ## Unreleased
 
+### Fixed
+
+- **TF004 now flags a wildcard inside an action list** — the rule
+  only matched the scalar `"Action": "*"` form, so the far more
+  common `"Action": ["*"]` (including `["s3:GetObject", "*"]`) and
+  the HCL `jsonencode` spellings `Action = ["*"]` / `Action = "*"`
+  were silently missed. A list of specific actions, a scoped
+  `"s3:*"` and `NotAction` stay silent; `CACHE_VERSION` 224.
+  (Note: 224 is distinct from the DOCK002 digest-pinned `:latest`
+  fix in #1005, which takes 223.)
+
 ### Added
 
 - **PATH003 ported to Rust (fixes #968)** — a temp-dir path (`env::temp_dir()` or a `/tmp/` literal) built from `process::id()`, rand, time or a fixed name and written via `fs::write`, `File::create` or `OpenOptions` without `create_new(true)` now fires PATH003 (high, CWE-377): the name is guessable, so a local attacker can pre-create a symlink at that path and redirect the write. The build may sit in a variable (tracked forward in file order, so a reassignment to a safe value clears it), arrive across `+=` statements, or sit inline in the sink call. `tempfile::NamedTempFile`/`tempdir()`, `OpenOptions` with `create_new(true)`, a name built from an unknown (e.g. crypto-random) suffix, a build with no write, and commented-out or quoted sink text stay silent. Rust fixtures extended and covered by selftest; `scan --rules` lists PATH003 with `py,js,php,rs`; `CACHE_VERSION` 209.
