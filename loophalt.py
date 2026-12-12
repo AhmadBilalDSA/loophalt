@@ -468,6 +468,10 @@ CACHE_VERSION = 208
 # are now reported and caches need rescanning. Version 209 was
 # assigned by the maintainer for this PR (queue re-sequence).
 CACHE_VERSION = 209
+# v223: DOCK002 no longer flags a :latest base image pinned by digest
+# (FROM image:latest@sha256:…), so a previously reported finding is
+# now silent and caches need rescanning.
+CACHE_VERSION = 223
 
 # Home of the rule docs: the README rules table carries one named anchor
 # per rule (<a name="rule-sec001">), so every rule links to its own row.
@@ -22223,7 +22227,7 @@ def rule_DOCK002(ctx):
     out = regex_rule(
         ctx, "DOCK002", "medium",
         "Base image unpinned or :latest",
-        {"docker": [r"(?i)^\s*FROM\s+(?:--platform=\S+\s+)?[\w./-]+:(?:latest)\b"]},
+        {"docker": [r"(?i)^\s*FROM\s+(?:--platform=\S+\s+)?[\w./-]+:(?:latest)\b(?!@)"]},
         "A :latest (or moving) base tag makes builds non-reproducible "
         "and silently pulls whatever upstream publishes next — "
         "including compromised images.",
