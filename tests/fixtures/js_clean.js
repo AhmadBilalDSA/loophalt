@@ -240,3 +240,8 @@ app.get('/load-allowed', (req, res) => {
 });
 // ffi.Library(req.query.path, {}); // LIB001-safe: commented out
 const libNote = "koffi.load(req.query.lib)"; // LIB001-safe: sink named in a string
+
+// --- Issue #369: TLS006 safe counterparts (must stay silent) ---
+const secureMailer = nodemailer.createTransport({ host: 'smtp.example.com', port: 465, secure: true }); // TLS006-safe: implicit TLS
+const starttlsMailer = nodemailer.createTransport({ host: 'smtp.example.com', port: 587, secure: false }); // TLS006-safe: STARTTLS upgrade
+const secure25Mailer = nodemailer.createTransport({ host: 'smtp.example.com', port: 25, secure: true }); // TLS006-safe: TLS on

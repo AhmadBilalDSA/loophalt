@@ -528,3 +528,10 @@ def pqc_vuln_keys():
     dh_params = dh.generate_parameters(generator=2, key_size=2048)  # CRY010
     cipher_name = "aes-128-gcm"  # CRY011
     return rsa_key, ec_key, dh_params, cipher_name
+
+# --- Issue #369: TLS006 SMTP without TLS (no .starttls()) ---
+import smtplib
+
+server = smtplib.SMTP("smtp.example.com", 587)  # TLS006
+server.login(user, password)
+server.sendmail(sender, recipient, message)

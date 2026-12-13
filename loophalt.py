@@ -18772,6 +18772,92 @@ def rule_TLS005(ctx):
 
 
 # ---------------------------------------------------------------------------
+# TLS006 — SMTP without TLS (issue #369). The issue suggests TLS005, but
+# that id is already the C# certificate-validation rule, so this takes
+# the next free TLS id.
+# ---------------------------------------------------------------------------
+
+def rule_TLS006(ctx):
+    """SMTP sent in the clear: smtplib.SMTP with no starttls() /
+    nodemailer transport with TLS off."""
+    why = ("Mail sent over a cleartext SMTP connection exposes credentials "
+           "and message contents to network interception — anyone on the "
+           "network path can read or modify them (CWE-319, the same hole "
+           "CLEAR001 covers for FTP/Telnet).")
+    fix = ("Encrypt the connection: call .starttls() before .login() / "
+           ".sendmail() (or use smtplib.SMTP_SSL), and create the "
+           "nodemailer transport with secure: true (port 465).")
+    out = []
+    if ctx.lang == "py":
+        # Comment-stripped lines, so a commented-out SMTP( or starttls()
+        # neither fires nor silences the rule.
+        code = [_strip_line_comment(line, ("#",)) for line in ctx.lines]
+        if any(re.search(r"\.starttls\s*\(", line) for line in code):
+            return out  # TLS upgraded somewhere in the file
+        if not any(re.search(r"\.(?:login|sendmail)\s*\(", line)
+                   for line in code):
+            return out  # the client is never used to send mail
+        for i, line in enumerate(code, 1):
+            # SMTP_SSL( is encrypted by construction and never matches:
+            # the regex needs the `(` right after SMTP.
+            if re.search(r"\bsmtplib\.SMTP\s*\(", line):
+                out.append(ctx.hit(
+                    "TLS006", "medium", "SMTP without TLS", i, why, fix))
+    elif ctx.lang == "js":
+        for i, line in enumerate(ctx.lines, 1):
+            code = _strip_line_comment(line, ("//",))
+            if not re.search(r"\bnodemailer\.createTransport\s*\(", code):
+                continue
+            # The options object may span lines and hold a nested auth
+            # object, so collect it by brace depth (skipping quoted
+            # strings) instead of stopping at the first `}`.
+            text = "\n".join(_strip_line_comment(l, ("//",))
+                             for l in ctx.lines[i - 1:i + 9])
+            start = text.find("{", text.find("createTransport"))
+            opts = ""
+            if start != -1:
+                depth = 0
+                quote = None
+                pos = start
+                while pos < len(text):
+                    ch = text[pos]
+                    if quote:
+                        if ch == "\\":
+                            pos += 2
+                            continue
+                        if ch == quote:
+                            quote = None
+                    elif ch in "\"'`":
+                        quote = ch
+                    elif ch == "{":
+                        depth += 1
+                    elif ch == "}":
+                        depth -= 1
+                        if depth == 0:
+                            opts = text[start:pos + 1]
+                            break
+                    pos += 1
+            secure_false = re.search(
+                r"""['"]?secure['"]?\s*:\s*false\b""", opts)
+            secure_true = re.search(
+                r"""['"]?secure['"]?\s*:\s*true\b""", opts)
+            port = re.search(
+                r"""['"]?port['"]?\s*:\s*['"]?(\d+)""", opts)
+            port_no = int(port.group(1)) if port else None
+            # Port 587 upgrades via STARTTLS with secure: false (the
+            # standard nodemailer setup), and 465 is implicit TLS, so
+            # secure: false there is a broken config, not a cleartext
+            # leak. Port 25 is the cleartext SMTP port: it only stays
+            # silent with secure: true.
+            if (secure_false and port_no not in (465, 587)) or \
+                    (port_no == 25 and not secure_true):
+                out.append(ctx.hit(
+                    "TLS006", "medium", "SMTP without TLS", i, why, fix))
+    return out
+
+
+
+# ---------------------------------------------------------------------------
 # CORS002 — reflected Origin / credentials combined with wildcard
 # ---------------------------------------------------------------------------
 
@@ -23555,6 +23641,7 @@ RULES = [
     ("TLS003", ("js", "py", "php", "rb", "rs"), rule_TLS003),
     ("TLS004", ("go",), rule_TLS004),
     ("TLS005", ("cs",), rule_TLS005),
+    ("TLS006", ("py", "js"), rule_TLS006),
     ("CORS002", ("js", "py", "go", "php", "rb", "rs", "cs"), rule_CORS002),
     ("CRLF001", ("js", "py", "php", "rb", "cs"), rule_CRLF001),
     ("CRLF002", ("php",), rule_CRLF002),
@@ -23696,7 +23783,7 @@ RULE_CWE = {
     "JWT001": "CWE-347", "JWT002": "CWE-347",
     # TLS: certificate validation (CWE-295), weak protocol (CWE-327).
     "TLS001": "CWE-295", "TLS002": "CWE-327", "TLS003": "CWE-295",
-    "TLS004": "CWE-295", "TLS005": "CWE-295",
+    "TLS004": "CWE-295", "TLS005": "CWE-295", "TLS006": "CWE-319",
     "DBG001": "CWE-489",
     "ERR001": "CWE-209",
     "PROTO001": "CWE-1321",
