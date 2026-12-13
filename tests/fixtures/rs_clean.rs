@@ -386,3 +386,21 @@ fn path003_unknown_suffix(data: &[u8], suffix: &str) {
     let p = std::env::temp_dir().join(format!("up-{}", suffix));
     std::fs::write(p, data).unwrap();
 }
+
+// CRLF001 clean (issue #834): literal header values stay silent —
+// actix insert_header, axum HeaderValue::from_static / from_str with
+// a fixed value, and a value with CR/LF stripped before the sink. A
+// sink named only in a comment or a string is silent too.
+fn static_headers(headers: &mut HeaderMap) {
+    headers.insert("x-static", HeaderValue::from_static("fixed-value"));
+    headers.insert("x-other", HeaderValue::from_str("fixed-value").unwrap());
+    let next = std::env::args().nth(1).unwrap();
+    let clean = next.replace("\r", "").replace("\n", "");
+    let _r = HttpResponse::Ok()
+        .insert_header(("X-Static", "fixed-value"))
+        .insert_header(("X-Next", clean.as_str()))
+        .finish();
+    // resp.insert_header(("X-User", user_input)) would be CRLF001.
+    let _doc = "call headers.insert(name, HeaderValue::from_str(&v)) to set a header";
+    let _ = _doc;
+}
