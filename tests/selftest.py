@@ -344,6 +344,7 @@ EXPECTED = {
     # app-level heuristic there (issue #971). The view also formats
     # SQL, which keeps the file above the critical/high gate.
     "py_django_csrf_vuln.py": {"CSRF002", "SQLI002"},
+    "deser_torch_vuln.py": {"DESER001"},
     "mktemp_vuln.py": {"PATH003"},
     # PATH001 also fires on the inline concatenation below: any dynamic
     # path argument to a file sink counts as user-influenced there.
@@ -408,7 +409,8 @@ CLEAN = ["py_concat_clean.py", "php_concat_clean.php",
          "ruby_redirect_clean.rb", "tf_clean.tf", "k8s_clean.yaml",
          "cs_clean.cs", "cs_razor_clean.cshtml",
          "rs_clean.rs", "Dockerfile_clean", "vue_clean.vue",
-         "svelte_clean.svelte", "py_django_csrf_clean.py"]
+         "svelte_clean.svelte", "py_django_csrf_clean.py",
+         "deser_torch_clean.py"]
 
 # Rule x language firing matrix (issue #99). The EXPECTED lists above
 # are subset assertions: they cannot notice when a rule stops firing for
@@ -8043,6 +8045,30 @@ class TestFixtures(unittest.TestCase):
                          "string literal must not taint")
         self.assertEqual(by_rule2.get("CMD007"), [18],
                          "CMD007 must fire on a format!-tainted arg")
+
+    def test_deser001_torch_joblib_numpy(self):
+        """DESER001 (Python, issue #479): torch.load / joblib.load on a
+        dynamic path and numpy.load with allow_pickle=True fire (high),
+        including a multi-line numpy.load; literal paths,
+        allow_pickle=False (or unset) and torch.jit.load stay silent."""
+        code, findings = scan(os.path.join(FIX, "deser_torch_vuln.py"))
+        deser = sorted(f["line"] for f in findings
+                       if f["rule_id"] == "DESER001")
+        self.assertEqual(deser, [7, 8, 9, 10, 11],
+                         f"deser_torch_vuln.py: DESER001 lines wrong: {deser}")
+        self.assertEqual(
+            rule_ids(findings), {"DESER001"},
+            f"deser_torch_vuln.py: unexpected rules fired: "
+            f"{sorted(rule_ids(findings))}")
+        self.assertEqual(code, 1,
+                         "deser_torch_vuln.py: exit code should be 1")
+        code, findings = scan(os.path.join(FIX, "deser_torch_clean.py"))
+        self.assertEqual(
+            findings, [],
+            f"deser_torch_clean.py produced findings: "
+            f"{[(f['rule_id'], f['line']) for f in findings]}")
+        self.assertEqual(code, 0,
+                         "deser_torch_clean.py: exit code should be 0")
 
     def test_deser001_php_review_fixes(self):
         """DESER001 (PHP): review fixes on PR #56 — multiline calls,
