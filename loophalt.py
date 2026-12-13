@@ -468,6 +468,13 @@ CACHE_VERSION = 208
 # are now reported and caches need rescanning. Version 209 was
 # assigned by the maintainer for this PR (queue re-sequence).
 CACHE_VERSION = 209
+# v225: TF002 now follows a cidr_blocks / ipv6_cidr_blocks list across
+# lines and recognises the IPv6 keys (ipv6_cidr_blocks / cidr_ipv6),
+# so previously silent world-open ingress rules are now reported and
+# caches need rescanning. Version 225 is the next slot after the
+# maintainer's queue (210-222 for #1025-#1037, 223 for #1005, 224
+# for #1006).
+CACHE_VERSION = 225
 
 # Home of the rule docs: the README rules table carries one named anchor
 # per rule (<a name="rule-sec001">), so every rule links to its own row.
@@ -22333,33 +22340,75 @@ def rule_TF002(ctx):
     """Security-group ingress open to the whole internet."""
     out = []
     lines = list(_iac_lines(ctx))
-    for pos, (i, line) in enumerate(lines):
-        if not re.search(r"\b(?:cidr_blocks|cidr_ipv4)\b", line):
+    # cidr_blocks / ipv6_cidr_blocks hold a list, cidr_ipv4 / cidr_ipv6
+    # a single value. A route table's destination_cidr_block (no 's',
+    # and no word boundary before cidr) never matches the key pattern.
+    key_re = re.compile(
+        r"\b(?:ipv6_cidr_blocks|cidr_blocks|cidr_ipv4|cidr_ipv6)\s*=")
+    # Only a quoted literal counts, and a trailing comment is dropped
+    # first, so a comment mentioning the old open range cannot fire.
+    open_re = re.compile(r'"(?:0\.0\.0\.0/0|::/0)"')
+
+    def strip_comment(text):
+        in_str = False
+        for idx, ch in enumerate(text):
+            if in_str:
+                if ch == '"' and text[idx - 1] != "\\":
+                    in_str = False
+            elif ch == '"':
+                in_str = True
+            elif ch == "#" or text[idx:idx + 2] == "//":
+                return text[:idx]
+        return text
+    pos = 0
+    while pos < len(lines):
+        i, line = lines[pos]
+        m = key_re.search(line)
+        if not m:
+            pos += 1
             continue
-        if "0.0.0.0/0" not in line and "::/0" not in line:
-            continue
-        # only ingress is exposure; a route table's cidr_block (no
-        # 's') never matches above, and an egress block in the lines
-        # just above cancels the ingress reading
+        # Collect the value: terraform fmt puts one list entry per
+        # line, so follow an unclosed '[' until its ']' and check
+        # every entry line, not just the key line.
+        span = [(i, strip_comment(line[m.end():]))]
+        depth = span[0][1].count("[") - span[0][1].count("]")
+        end = pos
+        while depth > 0 and end + 1 < len(lines):
+            end += 1
+            text = strip_comment(lines[end][1])
+            span.append((lines[end][0], text))
+            depth += text.count("[") - text.count("]")
+        # only ingress is exposure; an egress block in the lines just
+        # above the key cancels the ingress reading
         window = [text for _, text in lines[max(0, pos - 8):pos]]
         last_block = None
         for text in window:
-            if re.search(r"\bingress\b", text):
+            # aws_vpc_security_group_ingress_rule names the direction
+            # in the resource type, where \bingress\b cannot match
+            if re.search(r"\bingress\b", text) or \
+                    "security_group_ingress_rule" in text:
                 last_block = "ingress"
-            elif re.search(r"\begress\b", text):
+            elif re.search(r"\begress\b", text) or \
+                    "security_group_egress_rule" in text:
                 last_block = "egress"
         if last_block == "ingress" or any(
                 '"ingress"' in text or "type = \"ingress\"" in text
                 for text in window):
-            out.append(ctx.hit(
-                "TF002", "high", "Security group ingress open to 0.0.0.0/0",
-                i,
-                "An ingress rule open to the whole internet exposes the "
-                "attached instances to scanning and attack from any "
-                "source address, on every port the rule covers.",
-                "Restrict cidr_blocks to the networks that legitimately "
-                "connect (office, VPN, load balancer), one rule per "
-                "port."))
+            for hit_line, text in span:
+                if open_re.search(text):
+                    out.append(ctx.hit(
+                        "TF002", "high",
+                        "Security group ingress open to the whole "
+                        "internet (0.0.0.0/0 or ::/0)",
+                        hit_line,
+                        "An ingress rule open to the whole internet "
+                        "exposes the attached instances to scanning and "
+                        "attack from any source address, on every port "
+                        "the rule covers.",
+                        "Restrict cidr_blocks / ipv6_cidr_blocks to the "
+                        "networks that legitimately connect (office, "
+                        "VPN, load balancer), one rule per port."))
+        pos = end + 1
     return out
 
 
