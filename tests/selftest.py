@@ -384,7 +384,7 @@ EXPECTED = {
                      "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "CRY004", "CRY006", "CRY007", "REDOS001", "ZIP001", "LOG001", "LOG002", "SSRF001", "XPATH001", "XSS007", "REDOS002", "TIMEOUT001", "UPL001", "BIND001", "SSTI001", "CORS002", "CSRF002", "DBG001", "AUTH001", "CMP001", "SEC007", "COOKIE001", "XSS005", "HDR002", "CRY008", "CRY009", "CRY010", "CRY011"},
     "ruby_vuln.erb": {"CMD005", "SQLI005", "EVAL004", "DESER003", "RAND005", "XSS007", "SSTI001", "MASS001", "XSS005"},    "cs_vuln.cs": {"CRY004", "CRY005", "SEC006", "CMD006", "SQLI006", "XSS008", "DESER004", "TLS005", "LOG001",
                    "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "CRY001", "CRY002", "CRY003",
-                   "CRY006", "CRY007", "AUTH001", "NOSQL001", "HDR001", "EXC001", "LDAP001", "UPL001", "PATH002", "REDIR001", "JWT001", "SSRF001", "BIND001", "JWT002", "TIMEOUT001", "XPATH001", "XXE001", "TLS002", "CLEAR001", "LOG002", "CMP001", "DBG001", "CRLF001", "ZIP001", "PERM001", "DESER001", "ASSERT001", "DISP001", "XSS005", "DOS001", "SSH001", "CORS002", "SSTI001", "SEC007", "ERR001", "CRY008", "CRY009", "CRY010", "CRY011", "REDOS001", "CSRF001"},
+                   "CRY006", "CRY007", "AUTH001", "NOSQL001", "HDR001", "EXC001", "LDAP001", "UPL001", "PATH002", "REDIR001", "JWT001", "SSRF001", "BIND001", "JWT002", "TIMEOUT001", "XPATH001", "XXE001", "TLS002", "CLEAR001", "LOG002", "CMP001", "DBG001", "CRLF001", "ZIP001", "PERM001", "DESER001", "ASSERT001", "DISP001", "XSS005", "DOS001", "SSH001", "CORS002", "SSTI001", "SEC007", "ERR001", "CRY008", "CRY009", "CRY010", "CRY011", "REDOS001", "CSRF001", "REDOS002"},
     "cs_razor_vuln.cshtml": {"XSS005"},
     "rs_vuln.rs": {"SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006",
                    "SQLI007", "CMD007", "TLS001", "TLS003", "CRY001", "CRY002", "CRY006",
@@ -490,7 +490,7 @@ PINNED_MATRIX = {
     ("REDIR001", "js"), ("REDIR001", "php"), ("REDIR001", "py"), ("REDIR001", "rb"),
     ("REDIR002", "js"), ("REDOS001", "cs"), ("REDOS001", "go"), ("REDOS001", "js"), ("REDOS001", "php"),
     ("REDOS001", "py"), ("REDOS001", "rb"), ("REDOS001", "rs"), ("REDOS002", "go"),
-    ("REDOS002", "js"), ("REDOS002", "php"), ("REDOS002", "py"), ("REDOS002", "rb"), ("SEC001", "cs"),
+    ("REDOS002", "js"), ("REDOS002", "php"), ("REDOS002", "py"), ("REDOS002", "rb"), ("REDOS002", "cs"), ("SEC001", "cs"),
     ("SEC001", "go"), ("SEC001", "js"), ("SEC001", "php"), ("SEC001", "py"),
     ("SEC001", "rb"), ("SEC001", "rs"), ("SEC002", "cs"), ("SEC002", "go"),
     ("SEC002", "js"), ("SEC002", "php"), ("SEC002", "py"), ("SEC002", "rb"),
@@ -1487,6 +1487,59 @@ class TestFixtures(unittest.TestCase):
                        if f["rule_id"] == "REDOS002"}
         self.assertEqual(redos_lines, {2, 3, 4, 5, 6},
                          "only user-built Regexp.new/compile calls fire")
+        self.assertEqual({f["severity"] for f in findings
+                          if f["rule_id"] == "REDOS002"}, {"high"})
+
+    def test_cs_redos002_each_vulnerable_call(self):
+        _code, findings = scan(os.path.join(FIX, "cs_vuln.cs"))
+        redos_lines = {f["line"] for f in findings
+                       if f["rule_id"] == "REDOS002"}
+        with open(os.path.join(FIX, "cs_vuln.cs"), encoding="utf-8") as fh:
+            lines = fh.readlines()
+        expected_lines = {
+            i for i, line in enumerate(lines, 1)
+            if line.rstrip().endswith("// REDOS002")
+        }
+        self.assertEqual(redos_lines, expected_lines,
+                         "C# REDOS002 must fire exactly on the marked "
+                         "cs_vuln.cs lines")
+        self.assertEqual({f["severity"] for f in findings
+                          if f["rule_id"] == "REDOS002"}, {"high"})
+
+    def test_cs_redos002(self):
+        """REDOS002 (issue #708): new Regex() built from user input
+        fires (direct source, tainted variable, concatenation,
+        $"..." interpolation, string.Format, fully-qualified name,
+        an unescaped value beside an escaped one) and stays silent
+        on a fixed literal, a verbatim literal, a Regex.Escape()-
+        wrapped value (including inside interpolation), a TimeSpan
+        match timeout, RegexOptions.NonBacktracking, a comment, and
+        a sink named inside a string."""
+        code = (
+            "using System.Text.RegularExpressions;\n"              # 1
+            "var pat = Request.Query[\"q\"];\n"                    # 2
+            "var a = new Regex(Request.Query[\"q\"]);\n"           # 3 REDOS002
+            "var b = new Regex(pat);\n"                            # 4 REDOS002
+            "var c = new Regex(\"^\" + pat + \"$\");\n"            # 5 REDOS002
+            "var d = new Regex($\"^{pat}$\");\n"                   # 6 REDOS002
+            "var e = new System.Text.RegularExpressions.Regex(pat);\n"  # 7 REDOS002
+            "var f = new Regex(string.Format(\"^{0}$\", pat));\n"  # 8 REDOS002
+            "var g = new Regex(\"^abc$\");\n"                      # 9 silent (literal)
+            "var h = new Regex(@\"^\\d+$\");\n"                   # 10 silent (verbatim)
+            "var i2 = new Regex(Regex.Escape(pat));\n"             # 11 silent (escaped)
+            "var j = new Regex(\"^\" + Regex.Escape(pat) + \"$\");\n"  # 12 silent
+            "var k = new Regex(pat, RegexOptions.None, TimeSpan.FromSeconds(1));\n"  # 13 silent (timeout)
+            "var l = new Regex(pat, RegexOptions.NonBacktracking);\n"  # 14 silent
+            "// var m = new Regex(pat);\n"                         # 15 silent (comment)
+            "var example = \"new Regex(pat)\";\n"                  # 16 silent (in string)
+            "var n = new Regex(pat + Regex.Escape(pat));\n"        # 17 REDOS002
+            "var o = new Regex($\"^{Regex.Escape(pat)}$\");\n"     # 18 silent (escaped hole)
+        )
+        findings = self._scan_source(code, ".cs")
+        redos_lines = {f["line"] for f in findings
+                       if f["rule_id"] == "REDOS002"}
+        self.assertEqual(redos_lines, {3, 4, 5, 6, 7, 8, 17},
+                         "only user-built new Regex() calls fire")
         self.assertEqual({f["severity"] for f in findings
                           if f["rule_id"] == "REDOS002"}, {"high"})
 
