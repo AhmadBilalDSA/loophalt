@@ -4,6 +4,20 @@ All notable changes to Loophalt (formerly Loophole) are documented here.
 
 ## Unreleased
 
+### Fixed
+
+- **TF002 now sees multi-line and IPv6 CIDR lists** — a world-open
+  ingress range on its own line of a multi-line `cidr_blocks` list
+  (the shape `terraform fmt` produces) was silently missed, as were
+  `ipv6_cidr_blocks = ["::/0"]`, `cidr_ipv6 = "::/0"` and the
+  standalone `aws_vpc_security_group_ingress_rule` resource. The rule
+  now follows an unclosed list to its `]`, recognises both IPv6 keys,
+  and fires on the entry line. Open egress (multi-line and IPv6), a
+  route table's `destination_cidr_block`, restricted ranges and a
+  trailing comment mentioning the old open range stay silent.
+  Terraform fixtures extended and covered by selftest;
+  `CACHE_VERSION` 225 (210–224 assigned to queued PRs ahead of it).
+
 ### Added
 
 - **PATH003 ported to Rust (fixes #968)** — a temp-dir path (`env::temp_dir()` or a `/tmp/` literal) built from `process::id()`, rand, time or a fixed name and written via `fs::write`, `File::create` or `OpenOptions` without `create_new(true)` now fires PATH003 (high, CWE-377): the name is guessable, so a local attacker can pre-create a symlink at that path and redirect the write. The build may sit in a variable (tracked forward in file order, so a reassignment to a safe value clears it), arrive across `+=` statements, or sit inline in the sink call. `tempfile::NamedTempFile`/`tempdir()`, `OpenOptions` with `create_new(true)`, a name built from an unknown (e.g. crypto-random) suffix, a build with no write, and commented-out or quoted sink text stay silent. Rust fixtures extended and covered by selftest; `scan --rules` lists PATH003 with `py,js,php,rs`; `CACHE_VERSION` 209.
