@@ -386,3 +386,15 @@ fn path003_unknown_suffix(data: &[u8], suffix: &str) {
     let p = std::env::temp_dir().join(format!("up-{}", suffix));
     std::fs::write(p, data).unwrap();
 }
+
+// LOG002 clean (issue #704): structured fields, a sanitised value,
+// Debug formatting and constant messages stay silent.
+fn structured_logging() {
+    let username = std::env::args().nth(1).unwrap();
+    tracing::info!(username = %username, "login"); // LOG002-safe: structured field
+    tracing::info!(%username, "login"); // LOG002-safe: sigil field
+    log::info!(user = username; "login"); // LOG002-safe: log key-value
+    log::info!("login {}", username.replace('\n', " ")); // LOG002-safe: sanitised
+    log::info!("login {:?}", username); // LOG002-safe: Debug escapes newlines
+    log::info!("login ok"); // LOG002-safe: constant message
+}

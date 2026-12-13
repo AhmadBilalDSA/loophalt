@@ -389,7 +389,7 @@ EXPECTED = {
     "rs_vuln.rs": {"SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006",
                    "SQLI007", "CMD007", "TLS001", "TLS003", "CRY001", "CRY002", "CRY006",
                    "PATH001", "PATH002", "REDOS001", "PERM001", "BIND001", "HDR001", "CORS001", "CORS002", "JWT002", "COOKIE001", "JWT001", "NOSQL001", "SSRF001", "TIMEOUT001", "CRY007", "CRY004",
-                   "SSTI001", "SSH001", "LDAP001", "AUTH001", "CSRF001", "CRY005", "TLS002", "CLEAR001", "XPATH001", "MASS001", "LIB002", "DBG001", "CRY003", "LOG001", "CRY008", "CRY009", "CRY010", "CRY011", "PATH003"},
+                   "SSTI001", "SSH001", "LDAP001", "AUTH001", "CSRF001", "CRY005", "TLS002", "CLEAR001", "XPATH001", "MASS001", "LIB002", "DBG001", "CRY003", "LOG001", "CRY008", "CRY009", "CRY010", "CRY011", "PATH003", "LOG002"},
     "Dockerfile_vuln": {"DOCK001", "DOCK002", "DOCK003", "DOCK004", "DOCK005",
                         "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006"},
     "vue_vuln.vue": {"EVAL001"},
@@ -480,7 +480,7 @@ PINNED_MATRIX = {
     ("KUB004", "yaml"), ("KUB007", "yaml"), ("KUB006", "yaml"), ("LDAP001", "js"), ("LDAP001", "php"), ("LDAP001", "py"),
     ("LDAP001", "rb"), ("LDAP001", "cs"), ("LDAP001", "rs"), ("LOG001", "go"), ("LOG001", "js"), ("LOG001", "php"),
     ("LOG001", "py"), ("LOG001", "rb"), ("LOG001", "cs"), ("LOG001", "rs"), ("LOG002", "go"), ("LOG002", "js"), ("LOG002", "php"),
-    ("LOG002", "py"), ("LOG002", "rb"), ("LOG002", "cs"), ("LS001", "js"), ("MASS001", "go"), ("MASS001", "py"), ("MASS001", "rb"), ("MASS001", "rs"), ("MSG001", "js"),
+    ("LOG002", "py"), ("LOG002", "rb"), ("LOG002", "cs"), ("LOG002", "rs"), ("LS001", "js"), ("MASS001", "go"), ("MASS001", "py"), ("MASS001", "rb"), ("MASS001", "rs"), ("MSG001", "js"),
     ("NOSQL001", "cs"), ("NOSQL001", "go"), ("NOSQL001", "js"), ("NOSQL001", "php"), ("NOSQL001", "py"),
     ("PATH001", "go"), ("PATH001", "js"), ("PATH001", "php"), ("PATH001", "py"), ("PATH001", "rb"),
     ("PATH001", "rs"), ("PATH002", "go"), ("PATH002", "js"), ("PATH002", "php"),
@@ -13353,6 +13353,62 @@ class TestLog002(unittest.TestCase):
             "}\n",
             ".cs")
         self.assertEqual(got, [])
+
+    def test_rs_log_and_tracing_interpolation_fire(self):
+        # Issue #704: the tainted value is a format argument after
+        # the message literal (positional, captured, named, a
+        # format!/concat build, or a prebuilt message).
+        got = self._log_findings(
+            "fn main() {\n"
+            "    let username = std::env::args().nth(1).unwrap();\n"
+            "    let query = std::env::args().nth(2).unwrap();\n"
+            "    log::info!(\"User login: {}\", username);\n"
+            "    tracing::info!(\"search: {}\", query);\n"
+            "    log::warn!(\"login failed for {username}\");\n"
+            "    log::error!(\"login {user}\", user = username);\n"
+            "    tracing::debug!(\"{}\", format!(\"search {}\", query));\n"
+            "    let msg = \"login: \".to_string() + &username;\n"
+            "    tracing::error!(\"{}\", msg);\n"
+            "}\n",
+            ".rs")
+        self.assertEqual([(f["title"], f["line"]) for f in got],
+                         [("Log injection via unsanitised user input", 4),
+                          ("Log injection via unsanitised user input", 5),
+                          ("Log injection via unsanitised user input", 6),
+                          ("Log injection via unsanitised user input", 7),
+                          ("Log injection via unsanitised user input", 8),
+                          ("Log injection via unsanitised user input", 10)])
+        self.assertEqual(got[0]["severity"], "medium")
+        self.assertEqual(got[0]["cwe"], "CWE-117")
+        self.assertIn("-> username -> log message", got[0]["taint_flow"])
+
+    def test_rs_structured_and_sanitised_stay_silent(self):
+        got = self._log_findings(
+            "fn main() {\n"
+            "    let username = std::env::args().nth(1).unwrap();\n"
+            "    tracing::info!(username = %username, \"login\");\n"
+            "    tracing::info!(username = ?username, \"login\");\n"
+            "    tracing::info!(%username, \"login\");\n"
+            "    tracing::info!(username, \"login\");\n"
+            "    log::info!(user = username; \"login\");\n"
+            "    log::info!(\"login {}\", username.replace('\\n', \" \"));\n"
+            "    log::info!(\"login {}\", username.escape_debug());\n"
+            "    log::info!(\"login {:?}\", username);\n"
+            "    log::info!(\"login ok\");\n"
+            "    // log::info!(\"login {}\", username);\n"
+            "}\n",
+            ".rs")
+        self.assertEqual(got, [])
+
+    def test_rs_extractor_param_fires_structured_silent(self):
+        got = self._log_findings(
+            "async fn search(Query(params): Query<String>) {\n"
+            "    tracing::info!(\"search: {}\", params);\n"
+            "    tracing::info!(params = %params, \"search\");\n"
+            "}\n",
+            ".rs")
+        self.assertEqual([(f["title"], f["line"]) for f in got],
+                         [("Log injection via unsanitised user input", 2)])
 
 
 class TestPrecommit(unittest.TestCase):
