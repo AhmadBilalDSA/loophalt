@@ -1482,22 +1482,282 @@ def _rb_code_line(line):
 
 
 def _code_line(line, lang):
-    """Line with comments stripped (Go/C# //, Ruby # outside strings).
+    """Line with comments stripped, string-aware (issue #224).
 
     A comment naming a source (e.g. `# params are validated`) must not
     taint an assignment, and a sink named only in a comment must not
     flag. Ruby `#{...}` interpolation is kept: `#` followed by `{`
     inside a string is code, not a comment.
+
+    Single-line view of _code_lines: a multi-line block comment or
+    docstring opened on an earlier line cannot be recognised here, so
+    rules and taint tracking use _code_lines (via ctx.lines) instead —
+    this stays for one-line callers. Ruby keeps its own stripper:
+    _code_lines leaves Ruby lines raw for the whole-text Ruby rules.
     """
-    if lang in ("go", "rs"):
-        return _strip_line_comment(line, ("//",), lang)
-    if lang == "cs":
-        # C# uses // line comments like Go; a sink or source named only
-        # in a comment must stay silent (issue #42).
-        return _strip_line_comment(line, ("//",), lang)
     if lang == "rb":
         return _rb_code_line(line)
-    return line
+    return _code_lines([line], lang)[0]
+
+
+def _code_lines(lines, lang):
+    """Parallel list of `lines` with comments blanked out (issue #224).
+
+    One entry per line, so line numbers never shift; findings still
+    point at the original lines (ctx.hit snippets come from
+    ctx.raw_lines).
+    Python docstrings — standalone triple-quoted string statements —
+    are blanked too, since they are inert text, not code. String
+    contents are otherwise kept, so rules that match inside literals
+    (e.g. CRY003 `'des'`) still see them. Ruby and the IaC languages
+    (tf/yaml/docker) return the lines unchanged: the Ruby rules
+    already strip comments over the whole text (`_rb_code_text`,
+    heredoc-aware), which per-line stripping would break, and IaC
+    `#` lines are values the IaC rules read as-is.
+    """
+    if lang == "rb":
+        return list(lines)
+    if lang == "py":
+        return _py_code_lines(lines)
+    if lang in ("js", "go", "php", "cs", "rs"):
+        return _c_code_lines(lines, lang)
+    return list(lines)
+
+
+_PY_STR_PREFIX = "rRuUfFbB"
+
+
+def _py_code_lines(lines):
+    """Python lines with `#` comments and docstrings blanked.
+
+    String-aware: a `#` inside a (possibly multi-line) string is
+    literal text, and a `#` in a comment can never open a string.
+    A triple-quoted string is a docstring — and blanked — when it
+    starts a statement: nothing but whitespace before it on the line,
+    or the line so far ends with `:` (def/class/if header) or `;`.
+    A triple-quoted string assigned to a variable is a value, so its
+    contents are kept.
+    """
+    out = []
+    in_str = None    # "'", '"', "'''" or '"""' — spans lines when triple
+    in_doc = False   # the open triple-quoted string is a docstring
+    for raw in lines:
+        chars = list(raw)
+        n = len(raw)
+        i = 0
+        code_before = []  # code chars seen on this line, outside strings
+        while i < n:
+            if in_str:
+                if len(in_str) == 3:
+                    if raw.startswith(in_str, i):
+                        if in_doc:
+                            for k in range(i, i + 3):
+                                chars[k] = " "
+                        in_str = None
+                        in_doc = False
+                        i += 3
+                        continue
+                    if raw[i] == "\\":
+                        i += 2
+                        continue
+                    if in_doc:
+                        chars[i] = " "
+                    i += 1
+                    continue
+                if raw[i] == "\\":
+                    i += 2
+                    continue
+                if raw[i] == in_str:
+                    in_str = None
+                i += 1
+                continue
+            ch = raw[i]
+            if ch == "#":
+                for k in range(i, n):
+                    chars[k] = " "
+                break
+            # triple-quoted string, possibly with an r/u/f/b prefix
+            j = i
+            if ch in _PY_STR_PREFIX and raw[i + 1:i + 4] in ("'''", '"""'):
+                j = i + 1
+            elif raw[i:i + 2].lower() in ("br", "rb", "fr", "rf") \
+                    and raw[i + 2:i + 5] in ("'''", '"""'):
+                j = i + 2
+            if raw[j:j + 3] in ("'''", '"""'):
+                q = raw[j:j + 3]
+                before = "".join(code_before).strip()
+                in_doc = (not before or before.endswith(":")
+                          or before.endswith(";"))
+                in_str = q
+                if in_doc:
+                    for k in range(i, j + 3):
+                        chars[k] = " "
+                i = j + 3
+                continue
+            if ch in "'\"":
+                in_str = ch
+                i += 1
+                continue
+            code_before.append(ch)
+            i += 1
+        out.append("".join(chars))
+    return out
+
+
+_JS_REGEX_KEYWORDS = frozenset({
+    "return", "typeof", "case", "delete", "void", "in", "of", "new",
+    "throw", "yield", "await", "else", "do",
+})
+
+
+def _js_regex_allowed(line, pos):
+    """True if a `/` at pos may open a JS regex literal.
+
+    A `/` after an identifier or `)` is division; after an operator,
+    opener or a keyword such as `return` it starts a regex. Mirrors
+    the previous-token heuristic _rb_code_line uses for `%` literals.
+    """
+    j = pos - 1
+    while j >= 0 and line[j] in " \t":
+        j -= 1
+    if j < 0:
+        return True
+    c = line[j]
+    if c in "=([,{;!&|<>+-*/%?:~^":
+        return True
+    if c.isalnum() or c in "_$":
+        k = j
+        while k >= 0 and (line[k].isalnum() or line[k] in "_$"):
+            k -= 1
+        return line[k + 1:j + 1] in _JS_REGEX_KEYWORDS
+    return False
+
+
+def _consume_js_regex(line, pos):
+    """Index just past a regex literal starting at pos (`/`), or len."""
+    i, n = pos + 1, len(line)
+    in_class = False
+    while i < n:
+        ch = line[i]
+        if ch == "\\":
+            i += 2
+            continue
+        if ch == "[":
+            in_class = True
+        elif ch == "]":
+            in_class = False
+        elif ch == "/" and not in_class:
+            i += 1
+            while i < n and line[i].isalpha():
+                i += 1  # flags
+            return i
+        elif ch == "\n":
+            break
+        i += 1
+    return n
+
+
+def _c_code_lines(lines, lang):
+    """C-family lines with `//` (`#` for PHP) and `/* ... */` blanked.
+
+    Covers JS/Go/PHP plus C# and Rust, which share the comment syntax.
+    String-aware (single/double quotes, plus backticks, which span
+    lines in JS/Go/PHP) so a `//` inside a URL or a `#` inside a
+    string is kept. A `//` inside a JS regex literal
+    (`/^https?:\\/\\//`) is kept too. Rust lifetimes (`&'static`) do
+    not open a char literal, Rust block comments nest, and a C#
+    verbatim string (`@"..."`, where `\\` is literal and `""` is an
+    escaped quote) may span lines. Block comments are space-filled
+    rather than deleted, so tokens either side cannot join.
+    """
+    out = []
+    in_block = 0  # block-comment depth (Rust nests them)
+    in_tick = False  # backtick string spanning lines (js/go/php)
+    in_verbatim = False  # C# @"..." spanning lines
+    for raw in lines:
+        chars = list(raw)
+        n = len(raw)
+        i = 0
+        in_str = None  # ' or " — never spans lines in these languages
+        while i < n:
+            if in_block:
+                if lang == "rs" and raw.startswith("/*", i):
+                    chars[i] = chars[i + 1] = " "
+                    in_block += 1
+                    i += 2
+                    continue
+                if raw.startswith("*/", i):
+                    chars[i] = chars[i + 1] = " "
+                    in_block -= 1
+                    i += 2
+                    continue
+                chars[i] = " "
+                i += 1
+                continue
+            if in_verbatim:
+                if raw.startswith('""', i):
+                    i += 2
+                    continue
+                if raw[i] == '"':
+                    in_verbatim = False
+                i += 1
+                continue
+            if in_tick:
+                if raw[i] == "\\" and lang == "js":
+                    i += 2
+                    continue
+                if raw[i] == "`":
+                    in_tick = False
+                i += 1
+                continue
+            if in_str:
+                if raw[i] == "\\":
+                    i += 2
+                    continue
+                if raw[i] == in_str:
+                    in_str = None
+                i += 1
+                continue
+            ch = raw[i]
+            if lang == "cs" and (raw.startswith('@"', i)
+                                 or raw.startswith('$@"', i)
+                                 or raw.startswith('@$"', i)):
+                in_verbatim = True
+                i += 2 if raw.startswith('@"', i) else 3
+                continue
+            if ch in "\"'":
+                if ch == "'" and lang == "rs" \
+                        and not _rs_char_literal(raw, i):
+                    i += 1  # Rust lifetime: not a string
+                    continue
+                in_str = ch
+                i += 1
+                continue
+            if ch == "`" and lang in ("js", "go", "php"):
+                in_tick = True
+                i += 1
+                continue
+            if raw.startswith("/*", i):
+                chars[i] = chars[i + 1] = " "
+                in_block = 1
+                i += 2
+                continue
+            if raw.startswith("//", i) or (lang == "php" and ch == "#"
+                                           and not raw.startswith("#[", i)):
+                # PHP: `#` starts a comment, but `#[Route(...)]` is a
+                # PHP 8 attribute — code, not a comment.
+                for k in range(i, n):
+                    chars[k] = " "
+                break
+            if ch == "/" and lang == "js" \
+                    and not raw.startswith(("/*", "//"), i) \
+                    and _js_regex_allowed(raw, i):
+                i = _consume_js_regex(raw, i)
+                continue
+            i += 1
+        out.append("".join(chars))
+    return out
+
 
 
 # Tokens that can change quote/comment state while scanning a line.
@@ -3408,7 +3668,17 @@ class Ctx:
     def __init__(self, path, lang, lines):
         self.path = path
         self.lang = lang
-        self.lines = lines
+        # ctx.lines is the code view: comments (and Python docstrings)
+        # blanked by _code_lines, same length so line numbers never
+        # shift (issue #224). Every rule and the taint tracking match
+        # against it, so commented-out code cannot fire a sink rule
+        # and a comment naming a source cannot taint a variable.
+        # ctx.raw_lines keeps the original text: findings snippet from
+        # it, and the SEC secret rules scan it, because a hardcoded
+        # credential sitting in a comment is still a leak.
+        self.raw_lines = lines
+        self.lines = _code_lines(lines, lang)
+        lines = self.lines
         scoped, returners = _interproc_facts(lines, lang)
         self.returners = returners
         self.scoped = scoped
@@ -3613,7 +3883,7 @@ class Ctx:
             cwe=None, call=None):
         trace = self._taint_trace(taint, lineno) if taint else None
         return Finding(rule_id, severity, title, self.path, lineno,
-                       snippet_of(self.lines, lineno), why, fix, taint,
+                       snippet_of(self.raw_lines, lineno), why, fix, taint,
                        cwe=cwe, trace=trace, call=call)
 
     def _assignment_line(self, var, before):
@@ -4123,7 +4393,7 @@ def _gated_search(pattern, text):
 
 
 def regex_rule(ctx, rule_id, severity, title, patterns, why, fix,
-               exclude=None, cwe_cb=None):
+               exclude=None, cwe_cb=None, raw_lines=False):
     """Generic regex-per-line rule. patterns: {lang: [regex, ...]}.
 
     cwe_cb, when given, is called as cwe_cb(ctx, lineno, line) for a
@@ -4141,6 +4411,10 @@ def regex_rule(ctx, rule_id, severity, title, patterns, why, fix,
     #142); a plain-string pattern is compiled once via _as_compiled,
     so a dynamically built table costs one compile per rule, not one
     per file.
+
+    Matching runs over ctx.lines (comments blanked, issue #224)
+    unless raw_lines is set — the SEC secret rules pass it, because a
+    hardcoded credential sitting in a comment is still a leak.
     """
     findings = []
     compiled = []
@@ -4149,7 +4423,8 @@ def regex_rule(ctx, rule_id, severity, title, patterns, why, fix,
         dnf, ci = _required_literals(pat)
         compiled.append((pat, dnf, ci))
     need_lower = any(ci and dnf for _p, dnf, ci in compiled)
-    for i, line in enumerate(ctx.lines, 1):
+    for i, line in enumerate(
+            ctx.raw_lines if raw_lines else ctx.lines, 1):
         line_lower = line.lower() if need_lower else None
         for pat, dnf, ci in compiled:
             if dnf is not None \
@@ -4278,7 +4553,7 @@ def rule_SEC001(ctx):
         "Load secrets from environment variables or a secrets manager "
         "(e.g. process.env.API_KEY, os.environ[\"API_KEY\"]). Rotate any "
         "exposed key immediately.",
-        exclude=exclude)
+        exclude=exclude, raw_lines=True)
 
 
 _SEC002_PATS = {
@@ -4319,7 +4594,7 @@ def rule_SEC002(ctx):
         "persist in git history forever.",
         "Read credentials from env vars or a vault at runtime. Rotate any "
         "exposed password.",
-        exclude=exclude)
+        exclude=exclude, raw_lines=True)
 
 
 _SEC003_PATS = {lang: [re.compile(r"-----BEGIN (?:RSA )?PRIVATE KEY-----")]
@@ -4338,7 +4613,7 @@ def rule_SEC003(ctx):
         "the repo (or any leak of it) hands attackers the key.",
         "Delete the key from the repo AND from git history (e.g. git filter-"
         "repo), revoke/replace the keypair, load keys from a secrets manager.",
-        exclude=lambda line: "BEGIN PUBLIC KEY" in line)
+        exclude=lambda line: "BEGIN PUBLIC KEY" in line, raw_lines=True)
 
 
 _SEC004_PATS = {lang: [re.compile(r"\bAKIA[0-9A-Z]{16}\b")]
@@ -4354,7 +4629,7 @@ def rule_SEC004(ctx):
         "AWS keys in code get harvested by scanners within minutes of a "
         "public push and abused for cryptomining / data theft.",
         "Use IAM roles / instance profiles or env vars. Deactivate the "
-        "exposed key in the AWS console immediately.")
+        "exposed key in the AWS console immediately.", raw_lines=True)
 
 
 _SEC005_NAME_RE = re.compile(
@@ -4384,7 +4659,7 @@ def rule_SEC005(ctx):
     # don't double-report lines already caught by SEC001/SEC002
     findings = []
     lit = str_pat[ctx.lang]
-    for i, line in enumerate(ctx.lines, 1):
+    for i, line in enumerate(ctx.raw_lines, 1):
         if not _gated_search(name_pat, line):
             continue
         if _gated_search(r"(?i)(process\.env|os\.environ|getenv|getpass)", line):
