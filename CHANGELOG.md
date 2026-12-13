@@ -6,6 +6,8 @@ All notable changes to Loophalt (formerly Loophole) are documented here.
 
 ### Added
 
+- **DESER001 extended to torch.load / joblib.load / numpy.load (fixes #479)** — `torch.load()` and `joblib.load()` on a non-constant first argument now fire DESER001 (high, with a taint note on user-controlled input), as does `numpy.load()` / `np.load()` with `allow_pickle=True` (including multi-line calls). A literal path stays silent, as do `numpy.load()` with `allow_pickle=False` (the default) or no `allow_pickle`, and `torch.jit.load()` (TorchScript, not pickle). New `deser_torch.py` fixture and clean counterparts, covered by selftest; `CACHE_VERSION` 210.
+
 - **PATH003 ported to Rust (fixes #968)** — a temp-dir path (`env::temp_dir()` or a `/tmp/` literal) built from `process::id()`, rand, time or a fixed name and written via `fs::write`, `File::create` or `OpenOptions` without `create_new(true)` now fires PATH003 (high, CWE-377): the name is guessable, so a local attacker can pre-create a symlink at that path and redirect the write. The build may sit in a variable (tracked forward in file order, so a reassignment to a safe value clears it), arrive across `+=` statements, or sit inline in the sink call. `tempfile::NamedTempFile`/`tempdir()`, `OpenOptions` with `create_new(true)`, a name built from an unknown (e.g. crypto-random) suffix, a build with no write, and commented-out or quoted sink text stay silent. Rust fixtures extended and covered by selftest; `scan --rules` lists PATH003 with `py,js,php,rs`; `CACHE_VERSION` 209.
 
 - **CSRF002 ported to Python (fixes #971)** — a Django view decorated
