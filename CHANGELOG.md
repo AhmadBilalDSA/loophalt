@@ -6,6 +6,18 @@ All notable changes to Loophalt (formerly Loophole) are documented here.
 
 ### Added
 
+- **DOS001 ported to PHP (fixes #918)** —
+  `file_get_contents('php://input')`, and `fread()` /
+  `stream_get_contents()` on a `php://input` handle, now fire DOS001
+  (medium, CWE-400) when no `$_SERVER['CONTENT_LENGTH']` bound check
+  precedes the read: the whole raw body lands in memory, and
+  `php://input` bypasses the `post_max_size` expectations developers
+  rely on. A direct or variable-mediated length check that rejects
+  oversized bodies before the read, a bounded length argument
+  (`fread($fp, 8192)`), and commented-out code stay silent. PHP
+  fixtures extended and covered by selftest; `scan --rules` lists
+  DOS001 with `go,php`; `CACHE_VERSION` 211.
+
 - **PATH003 ported to Rust (fixes #968)** — a temp-dir path (`env::temp_dir()` or a `/tmp/` literal) built from `process::id()`, rand, time or a fixed name and written via `fs::write`, `File::create` or `OpenOptions` without `create_new(true)` now fires PATH003 (high, CWE-377): the name is guessable, so a local attacker can pre-create a symlink at that path and redirect the write. The build may sit in a variable (tracked forward in file order, so a reassignment to a safe value clears it), arrive across `+=` statements, or sit inline in the sink call. `tempfile::NamedTempFile`/`tempdir()`, `OpenOptions` with `create_new(true)`, a name built from an unknown (e.g. crypto-random) suffix, a build with no write, and commented-out or quoted sink text stay silent. Rust fixtures extended and covered by selftest; `scan --rules` lists PATH003 with `py,js,php,rs`; `CACHE_VERSION` 209.
 
 - **CSRF002 ported to Python (fixes #971)** — a Django view decorated
