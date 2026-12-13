@@ -20291,8 +20291,8 @@ _SEC007_PARAM_BARE = re.compile(  # loophalt: skip=SEC005
     r"(?i)(?:^|[?&\"'])" + _SEC007_PARAM_NAMES + "=")
 
 # Outbound HTTP client calls (the SSRF001 sink shapes; py + js from
-# issue #571, go from issue #717, rb from issue #719 — php/cs/rs are
-# follow-ups). Each sink carries the index of its URL argument: Go's
+# issue #571, go from issue #717, rb from issue #719, cs from
+# issue #779, php from issue #718 — rs is a follow-up). Each sink carries the index of its URL argument: Go's
 # http.NewRequest(method, url, body) and
 # http.NewRequestWithContext(ctx, method, url, body) put the URL
 # second / third, everything else first. Ruby mirrors the SSRF001
@@ -20321,21 +20321,59 @@ _SEC007_SINKS = {
     # whose message variable resolves via _sec007_url_expr.
     "cs": [(r"\.(GetAsync|PostAsync|SendAsync|GetStringAsync)\s*\(", 0),
            (r"new\s+HttpRequestMessage\s*\(", 1)],
+    "php": [(r"(?i)(?<![\w$>:.\-])curl_init\s*\(", 0),
+            (r"(?i)(?<![\w$>:.\-])file_get_contents\s*\(", 0),
+            (r"(?i)(?<![\w$>:.\-])fopen\s*\(", 0)],
 }
+
+
+def _sec007_var_assignment(lines, sink_lineno, sink_prefix, var):
+    """Assignment expression(s) behind a variable, or None.
+
+    Resolves to the most recent assignment before the sink line (the
+    sink line's own prefix is checked first, so
+    `url = "..."; requests.get(url)` on one line works). Append
+    assignments (`url += ...` in py/js, `$url .= ...` in PHP) are
+    accumulated back to the plain assignment they build on, so a
+    URL whose credential parameter is appended in a second statement
+    still resolves whole; a plain reassignment stops the walk, so a
+    variable overwritten with a clean URL stays silent. The backward
+    search is capped at 50 lines: the URL is virtually always built
+    just above the call, and an unbounded scan would be quadratic on
+    files full of client calls.
+    """
+    assign = re.compile(
+        r"(?:^|[;{])\s*(?:const\s+|let\s+|var\s+)?"
+        + re.escape(var)
+        # Go multi-value assignment (``req, err := http.NewRequest``)
+        # and the ``:=`` declare-and-assign form (issue #717) are
+        # plain assignments; ``+=`` / PHP ``.=`` append.
+        + r"(?:\s*,\s*[A-Za-z_]\w*)*\s*(?:(\.|\+)=|:=|=)(?!=)"
+        + r"\s*(.+)$")
+    candidates = [sink_prefix]
+    candidates.extend(reversed(lines[max(0, sink_lineno - 51):
+                                     sink_lineno - 1]))
+    parts = []
+    for line in candidates:
+        am = assign.search(line)
+        if not am:
+            continue
+        parts.append(am.group(2))
+        if not am.group(1):
+            break
+    if not parts:
+        return None
+    return " ".join(reversed(parts))
 
 
 def _sec007_url_expr(lines, sink_lineno, sink_prefix, url_arg):
     """URL expression behind a client call's first argument.
 
     A literal / concatenated / interpolated URL is returned as-is. A
-    bare variable is resolved to its most recent assignment before the
-    sink line (the sink line's own prefix is checked first, so
-    `url = "..."; requests.get(url)` on one line works), so a URL
-    built in a variable is still caught. Returns None when the
-    argument is not a resolvable URL expression. The backward search
-    is capped at 50 lines: the URL is virtually always built just
-    above the call, and an unbounded scan would be quadratic on
-    files full of client calls.
+    bare variable is resolved to its assignment (see
+    _sec007_var_assignment), so a URL built in a variable is still
+    caught. Returns None when the argument is not a resolvable URL
+    expression.
     """
     expr = url_arg.strip()
     if not expr:
@@ -20351,25 +20389,35 @@ def _sec007_url_expr(lines, sink_lineno, sink_prefix, url_arg):
     m = re.fullmatch(r"@{0,2}[A-Za-z_$][\w$.]*", expr)
     if not m:
         return None
-    var = m.group(0)
-    assign = re.compile(
-        r"(?:^|[;{])\s*(?:const\s+|let\s+|var\s+)?"
-        + re.escape(var)
-        # Go multi-value assignment (``req, err := http.NewRequest``)
-        # and the ``:=`` declare-and-assign form (issue #717).
-        + r"(?:\s*,\s*[A-Za-z_]\w*)*\s*(?::=|\+?=)(?!=)\s*(.+)$")
-    candidates = [sink_prefix]
-    candidates.extend(reversed(lines[max(0, sink_lineno - 51):
-                                     sink_lineno - 1]))
-    for line in candidates:
-        am = assign.search(line)
-        if am:
-            return am.group(1)
-    return None
+    return _sec007_var_assignment(lines, sink_lineno, sink_prefix,
+                                  m.group(0))
+
+
+def _sec007_is_url_expr(lines, sink_lineno, sink_prefix, url_expr):
+    """True when the expression is provably an http(s) URL.
+
+    PHP's file_get_contents/fopen read local files as readily as
+    URLs, so a credential parameter alone is not enough there: a
+    non-URL path stays silent. The scheme may sit in the expression
+    itself (literal, concatenation or interpolation) or in the
+    assignment of a variable concatenated/interpolated into it
+    before the credential parameter (`$base . "?token=" . $key`
+    with `$base = "https://..."` above).
+    """
+    if re.search(r"https?://", url_expr, re.I):
+        return True
+    pm = _SEC007_PARAM.search(url_expr)
+    prefix = url_expr[:pm.start()] if pm else url_expr
+    for var in re.findall(r"\$[A-Za-z_]\w*", prefix):
+        assigned = _sec007_var_assignment(lines, sink_lineno,
+                                          sink_prefix, var)
+        if assigned and re.search(r"https?://", assigned, re.I):
+            return True
+    return False
 
 
 def rule_SEC007(ctx):
-    """Credential sent in a URL query string (fixes #571, #717, #719)."""
+    """Credential sent in a URL query string (fixes #571, #717, #718, #719, #779)."""
     if ctx.lang not in _SEC007_SINKS:
         return []
     pats = list(_SEC007_SINKS[ctx.lang])
@@ -20404,7 +20452,14 @@ def rule_SEC007(ctx):
                 if not m:
                     continue
                 fname = re.sub(r"\s*\($", "", m.group(0))
-                args = call_args(line, re.escape(fname), lang=ctx.lang)
+                func_pat = re.escape(fname)
+                if ctx.lang == "php":
+                    # Keep the global-function lookbehind when
+                    # extracting the arguments, so a method call
+                    # of the same name earlier on the line is
+                    # not mistaken for the sink.
+                    func_pat = r"(?<![\w$>:.\-])" + func_pat
+                args = call_args(line, func_pat, lang=ctx.lang)
                 if args is None:
                     continue
                 code_lines = ctx.lines
@@ -20438,6 +20493,11 @@ def rule_SEC007(ctx):
                                     rm.group(1))
                                 break
             if not pm:
+                continue
+            if (ctx.lang == "php"
+                    and fname.lower() in ("file_get_contents", "fopen")
+                    and not _sec007_is_url_expr(
+                        ctx.lines, i, line[:m.start()], url_expr)):
                 continue
             taint_var, taint_src = ctx.flow(args, i)
             out.append(ctx.hit(
@@ -22988,7 +23048,7 @@ RULES = [
     ("DISP001", ("rb", "php", "py", "go", "cs"), rule_DISP001),
     ("SEC006", ("js", "py", "go", "php", "rb", "cs", "rs",
                 "tf", "yaml", "docker"), rule_SEC006),
-    ("SEC007", ("py", "js", "rb", "cs", "go"), rule_SEC007),
+    ("SEC007", ("py", "js", "rb", "cs", "go", "php"), rule_SEC007),
     ("PERM001", ("js", "py", "go", "php", "rb", "rs", "cs"), rule_PERM001),
     ("BIND001", ("js", "py", "go", "php", "rb", "rs", "cs"), rule_BIND001),
     ("SSH001", ("js", "py", "go", "php", "rb", "rs", "cs"), rule_SSH001),
