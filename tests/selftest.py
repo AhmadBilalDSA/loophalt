@@ -325,7 +325,7 @@ EXPECTED = {
                    "REDOS001", "REDOS002", "LOG001", "LOG002", "ZIP001", "TLS002", "CRY001", "CRY005",
                    "LDAP001", "CSRF001", "HDR001", "DESER001", "DBG001",
                    "CRY002", "CRY003", "SEC003", "SEC004", "XPATH001", "CRY006", "EVAL005",
-                   "EXTRACT001", "LS001", "MSG001", "CLEAR001", "CRY007", "SEC007", "EVAL008", "TIMEOUT001", "DOS001", "TMO001", "LIB001", "CRY008", "CRY009", "CRY010", "CRY011"},
+                   "EXTRACT001", "LS001", "MSG001", "CLEAR001", "CRY007", "SEC007", "EVAL008", "TIMEOUT001", "DOS001", "TMO001", "LIB001", "CRY008", "CRY009", "CRY010", "CRY011", "TLS006"},
     "ts_vuln.ts": {"SQLI001", "SSRF001", "PATH001", "PATH002", "HDR001"},
     "ts_vuln.mts": {"SQLI001", "SSRF001", "PATH001", "PATH002", "HDR001"},
     "ts_vuln.cts": {"SQLI001", "SSRF001", "PATH001", "PATH002", "HDR001"},
@@ -337,7 +337,7 @@ EXPECTED = {
                    "CRY005", "LOG001", "LOG002", "LDAP001", "HDR001", "XSS006",
                    "CRY003", "CRY004", "XPATH001", "CRY006", "EXTRACT001", "SSH001", "ASSERT001",
                    "CLEAR001", "CRY007", "SEC007", "EXC001", "MASS001", "LIB001", "DISP001", "XSS005",
-                   "DOS001", "SES001", "CRY008", "CRY009", "CRY010", "CRY011"},
+                   "DOS001", "SES001", "CRY008", "CRY009", "CRY010", "CRY011", "TLS006"},
     "py_suppress_next.py": {"EVAL001", "SEC001"},
     # Django @csrf_exempt lives in its own fixture: naming a CSRF
     # defence anywhere in py_vuln.py would silence CSRF001's
@@ -516,7 +516,7 @@ PINNED_MATRIX = {
     ("TLS002", "php"), ("TLS002", "py"), ("TLS002", "rb"), ("TLS002", "rs"), ("TLS003", "js"),
     ("TLS003", "php"), ("TLS003", "py"), ("TLS003", "rb"), ("TLS003", "rs"),
     ("TLS004", "go"),
-    ("TLS005", "cs"), ("TMO001", "go"), ("TMO001", "js"), ("UPL001", "cs"), ("UPL001", "go"), ("UPL001", "js"),
+    ("TLS005", "cs"), ("TLS006", "js"), ("TLS006", "py"), ("TMO001", "go"), ("TMO001", "js"), ("UPL001", "cs"), ("UPL001", "go"), ("UPL001", "js"),
     ("UPL001", "php"), ("UPL001", "py"), ("UPL001", "rb"), ("XPATH001", "js"), ("XPATH001", "php"),
     ("XPATH001", "py"), ("XPATH001", "rb"), ("XSS001", "js"), ("XSS002", "js"), ("XSS003", "js"),
     ("XSS004", "php"), ("XSS005", "cs"), ("XSS005", "go"), ("XSS005", "js"), ("XSS005", "php"), ("XSS005", "py"), ("XSS005", "rb"), ("XSS006", "py"),
@@ -1833,8 +1833,8 @@ class TestFixtures(unittest.TestCase):
         self.assertTrue(results, "SARIF has no results")
         self.assertTrue(all("ruleId" in r for r in results))
         # every rule carries full metadata, not just the ones that fired
-        self.assertEqual(len(rules), 134, "SARIF should list all 134 rules")
-        self.assertEqual(len({r["id"] for r in rules}), 134,
+        self.assertEqual(len(rules), 135, "SARIF should list all 135 rules")
+        self.assertEqual(len({r["id"] for r in rules}), 135,
                          "SARIF rule IDs must be unique")
         for rule in rules:
             with self.subTest(rule=rule["id"]):
@@ -1889,12 +1889,14 @@ class TestFixtures(unittest.TestCase):
         # plus the CMD002 finding the issue #389 `global` fixture
         # line adds, plus the DESER001 (high) on line 110 that
         # comment-stripped matching (issue #224) now reports — its own
-        # trailing "(no SafeLoader)" comment used to hide it.
-        self.assertEqual(len(lines), 125)
+        # trailing "(no SafeLoader)" comment used to hide it, plus
+        # the one medium TLS006 finding the issue #369 fixture line
+        # adds.
+        self.assertEqual(len(lines), 126)
         errors = [l for l in lines if l.startswith("::error ")]
         warnings = [l for l in lines if l.startswith("::warning ")]
         self.assertEqual(len(errors), 83)
-        self.assertEqual(len(warnings), 42)
+        self.assertEqual(len(warnings), 43)
         for line in lines:
             self.assertRegex(
                 line,
@@ -2147,7 +2149,7 @@ class TestFixtures(unittest.TestCase):
         validate_sarif(doc, self)
 
     def test_sarif_zero_findings_full_rules(self):
-        """A clean scan (0 results) still lists all 134 rules with full        descriptions and help links (issue #7), and the empty document
+        """A clean scan (0 results) still lists all 135 rules with full        descriptions and help links (issue #7), and the empty document
         validates — zero results is a valid SARIF document, not a
         defect (Sourcery follow-up to PRs #65/#67)."""
         code, sarif = scan_sarif(os.path.join(FIX, "py_clean.py"))
@@ -2155,7 +2157,7 @@ class TestFixtures(unittest.TestCase):
         rules = sarif["runs"][0]["tool"]["driver"]["rules"]
         self.assertEqual(sarif["runs"][0]["results"], [])
         validate_sarif(sarif, self)
-        self.assertEqual(len(rules), 134)
+        self.assertEqual(len(rules), 135)
         self.assertTrue(all(
             r.get("fullDescription", {}).get("text", "").strip()
             and r.get("help", {}).get("text", "").strip()
@@ -2564,7 +2566,7 @@ class TestFixtures(unittest.TestCase):
             [sys.executable, SCANNER, "scan", "--rules", "."],
             capture_output=True, text=True, cwd=ROOT)
         self.assertEqual(proc.returncode, 0)
-        self.assertIn("134 rules total", proc.stdout)
+        self.assertIn("135 rules total", proc.stdout)
         total = re.search(r"\b(\d+) rules total\b", proc.stdout)
         self.assertIsNotNone(total, "--rules output has no rule count")
         with open(os.path.join(ROOT, "action.yml"), encoding="utf-8") as fh:
@@ -2905,8 +2907,8 @@ class TestFixtures(unittest.TestCase):
             capture_output=True, text=True, cwd=ROOT)
         self.assertEqual(proc.returncode, 0)
         ids = sorted(set(re.findall(r"\b[A-Z]+\d{3}\b", proc.stdout)))
-        self.assertEqual(len(ids), 134,
-                         "--rules should list 134 rule IDs")
+        self.assertEqual(len(ids), 135,
+                         "--rules should list 135 rule IDs")
         for rid in ids:
             with self.subTest(rule=rid):
                 proc = subprocess.run(
@@ -3979,6 +3981,104 @@ class TestFixtures(unittest.TestCase):
                         f"{sorted(expected_lines - cry_lines)}")
         self.assertGreaterEqual(len(cry_lines), 4,
                                 "Ruby CRY003 checks should catch each form")
+
+    def test_issue369_tls006_smtp_without_tls(self):
+        """Issue #369: TLS006 — smtplib.SMTP with .login()/.sendmail()
+        and no .starttls() anywhere fires once at the SMTP( line, and a
+        nodemailer transport with secure: false (or port 25 without
+        secure: true) fires at the createTransport line. The clean
+        examples from the issue stay silent, as do SMTP_SSL, a
+        starttls() upgrade, a client that never sends mail, and the
+        port 587 STARTTLS setup (secure: false on 587 upgrades)."""
+        sys.path.insert(0, ROOT)
+        import loophalt
+
+        def tls_findings(src, suffix):
+            with tempfile.NamedTemporaryFile(
+                    suffix=suffix, mode="w", delete=False) as tmp:
+                tmp.write(src)
+                path = tmp.name
+            try:
+                return [f for f in loophalt.scan_file(path)
+                        if f.rule_id == "TLS006"]
+            finally:
+                os.unlink(path)
+
+        # (source, suffix, expected hit count, line the hit must land on)
+        cases = [
+            # the issue's vulnerable Python example
+            ("import smtplib\n\n"
+             "server = smtplib.SMTP(\"smtp.example.com\", 587)\n"
+             "server.login(user, password)\n"
+             "server.sendmail(sender, recipient, message)\n",
+             ".py", 1, 3),
+            # the issue's clean Python example
+            ("import smtplib\n\n"
+             "server = smtplib.SMTP(\"smtp.example.com\", 587)\n"
+             "server.starttls()\n"
+             "server.login(user, password)\n"
+             "server.sendmail(sender, recipient, message)\n",
+             ".py", 0, None),
+            # SMTP_SSL is encrypted by construction
+            ("import smtplib\n\n"
+             "server = smtplib.SMTP_SSL(\"smtp.example.com\", 465)\n"
+             "server.login(user, password)\n",
+             ".py", 0, None),
+            # a client that never sends mail stays silent
+            ("import smtplib\n\n"
+             "server = smtplib.SMTP(\"smtp.example.com\", 587)\n"
+             "server.noop()\n",
+             ".py", 0, None),
+            # a commented-out starttls() must not silence the rule,
+            # and a commented-out SMTP( must not fire it
+            ("import smtplib\n\n"
+             "# server.starttls()\n"
+             "server = smtplib.SMTP(\"smtp.example.com\", 587)\n"
+             "server.login(user, password)\n",
+             ".py", 1, 4),
+            ("import smtplib\n\n"
+             "# server = smtplib.SMTP(\"smtp.example.com\", 587)\n"
+             "# server.login(user, password)\n",
+             ".py", 0, None),
+            # the issue's vulnerable JS example
+            ("const t = nodemailer.createTransport("
+             "{ host: 'smtp.example.com', port: 25, secure: false });\n",
+             ".js", 1, 1),
+            # port 25 with no secure key at all
+            ("const t = nodemailer.createTransport("
+             "{ host: 'smtp.example.com', port: 25 });\n",
+             ".js", 1, 1),
+            # multi-line options object with a nested auth object
+            ("const t = nodemailer.createTransport({\n"
+             "  host: 'smtp.example.com',\n"
+             "  port: 25,\n"
+             "  auth: { user: 'u', pass: 'p' },\n"
+             "  secure: false,\n"
+             "});\n",
+             ".js", 1, 1),
+            # the issue's clean JS example
+            ("const t = nodemailer.createTransport("
+             "{ host: 'smtp.example.com', port: 465, secure: true });\n",
+             ".js", 0, None),
+            # port 587 with secure: false upgrades via STARTTLS
+            ("const t = nodemailer.createTransport("
+             "{ host: 'smtp.example.com', port: 587, secure: false });\n",
+             ".js", 0, None),
+            # port 25 stays silent once TLS is explicitly on
+            ("const t = nodemailer.createTransport("
+             "{ host: 'smtp.example.com', port: 25, secure: true });\n",
+             ".js", 0, None),
+        ]
+        for src, suffix, want, line in cases:
+            found = tls_findings(src, suffix)
+            self.assertEqual(
+                len(found), want,
+                f"TLS006 expected {want} hit(s), got {len(found)} for:\n{src}")
+            if want:
+                self.assertEqual(found[0].severity, "medium",
+                                 "TLS006 must be medium")
+                self.assertEqual(found[0].line, line,
+                                 "TLS006 must land on the client line")
 
     def test_csrf001_go(self):
         """Issue #79: CSRF001 Go port — a served Go app that registers

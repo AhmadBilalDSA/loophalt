@@ -352,3 +352,10 @@ const pqcRsa = generateKeyPairSync('rsa', { modulusLength: 2048 }); // CRY008
 const pqcEc = generateKeyPairSync('ec', { namedCurve: 'prime256v1' }); // CRY009
 const pqcDh = createDiffieHellman(2048); // CRY010
 const pqcCipher = 'aes-128-gcm'; // CRY011
+
+// --- Issue #369: TLS006 SMTP without TLS (nodemailer, no TLS) ---
+const t = nodemailer.createTransport({ host: 'smtp.test', port: 25, secure: false }); // TLS006
+const mailer25 = nodemailer.createTransport({ // TLS006
+  host: 'smtp.example.com',
+  port: 25,
+});
