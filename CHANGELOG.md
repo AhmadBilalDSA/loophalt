@@ -6,6 +6,16 @@ All notable changes to Loophalt (formerly Loophole) are documented here.
 
 ### Added
 
+- **GQL001 (fixes #308)** — flags GraphQL queries built from user input
+  (high, CWE-943): an interpolated `gql` template, a `graphql()` /
+  `gql()` call whose query argument is dynamic (template literal,
+  f-string, or string concatenation), or a `client.execute()` passed a
+  tainted query document (JS/Python). Literal queries and the
+  parameterised form — a fixed document plus a separate variables dict —
+  stay silent. SQLI001/SQLI002 no longer fire on GraphQL documents
+  passed to a client, so a parameterised `client.execute(query, {...})`
+  is no longer misreported as SQL injection. JS/Python fixtures extended
+  and covered by selftest.
 - **PATH003 ported to Rust (fixes #968)** — a temp-dir path (`env::temp_dir()` or a `/tmp/` literal) built from `process::id()`, rand, time or a fixed name and written via `fs::write`, `File::create` or `OpenOptions` without `create_new(true)` now fires PATH003 (high, CWE-377): the name is guessable, so a local attacker can pre-create a symlink at that path and redirect the write. The build may sit in a variable (tracked forward in file order, so a reassignment to a safe value clears it), arrive across `+=` statements, or sit inline in the sink call. `tempfile::NamedTempFile`/`tempdir()`, `OpenOptions` with `create_new(true)`, a name built from an unknown (e.g. crypto-random) suffix, a build with no write, and commented-out or quoted sink text stay silent. Rust fixtures extended and covered by selftest; `scan --rules` lists PATH003 with `py,js,php,rs`; `CACHE_VERSION` 209.
 
 - **CSRF002 ported to Python (fixes #971)** — a Django view decorated

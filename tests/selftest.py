@@ -325,7 +325,7 @@ EXPECTED = {
                    "REDOS001", "REDOS002", "LOG001", "LOG002", "ZIP001", "TLS002", "CRY001", "CRY005",
                    "LDAP001", "CSRF001", "HDR001", "DESER001", "DBG001",
                    "CRY002", "CRY003", "SEC003", "SEC004", "XPATH001", "CRY006", "EVAL005",
-                   "EXTRACT001", "LS001", "MSG001", "CLEAR001", "CRY007", "SEC007", "EVAL008", "TIMEOUT001", "DOS001", "TMO001", "LIB001", "CRY008", "CRY009", "CRY010", "CRY011"},
+                   "EXTRACT001", "LS001", "MSG001", "CLEAR001", "GQL001", "CRY007", "SEC007", "EVAL008", "TIMEOUT001", "DOS001", "TMO001", "LIB001", "CRY008", "CRY009", "CRY010", "CRY011"},
     "ts_vuln.ts": {"SQLI001", "SSRF001", "PATH001", "PATH002", "HDR001"},
     "ts_vuln.mts": {"SQLI001", "SSRF001", "PATH001", "PATH002", "HDR001"},
     "ts_vuln.cts": {"SQLI001", "SSRF001", "PATH001", "PATH002", "HDR001"},
@@ -336,7 +336,7 @@ EXPECTED = {
                    "CSRF001", "UPL001", "REDOS001", "REDOS002", "JWT001", "JWT002", "TLS002",
                    "CRY005", "LOG001", "LOG002", "LDAP001", "HDR001", "XSS006",
                    "CRY003", "CRY004", "XPATH001", "CRY006", "EXTRACT001", "SSH001", "ASSERT001",
-                   "CLEAR001", "CRY007", "SEC007", "EXC001", "MASS001", "LIB001", "DISP001", "XSS005",
+                   "CLEAR001", "GQL001", "CRY007", "SEC007", "EXC001", "MASS001", "LIB001", "DISP001", "XSS005",
                    "DOS001", "SES001", "CRY008", "CRY009", "CRY010", "CRY011"},
     "py_suppress_next.py": {"EVAL001", "SEC001"},
     # Django @csrf_exempt lives in its own fixture: naming a CSRF
@@ -471,6 +471,7 @@ PINNED_MATRIX = {
     ("EVAL001", "go"), ("EVAL001", "js"), ("EVAL001", "php"), ("EVAL001", "py"),
     ("EVAL002", "js"), ("EVAL003", "php"), ("EVAL004", "rb"), ("EVAL005", "js"),
     ("EVAL006", "py"), ("EVAL007", "rb"), ("EVAL008", "js"), ("EVAL009", "php"), ("LIB001", "py"), ("LIB001", "php"), ("LIB001", "js"), ("EXC001", "cs"), ("EXC001", "go"), ("EXC001", "js"), ("EXC001", "php"), ("EXC001", "py"), ("EXTRACT001", "js"), ("EXTRACT001", "py"),
+    ("GQL001", "js"), ("GQL001", "py"),
     ("HDR001", "go"), ("HDR001", "js"), ("HDR001", "php"), ("HDR001", "py"),
     ("HDR001", "cs"), ("HDR001", "rs"),
     ("HDR002", "go"), ("HDR002", "js"), ("HDR002", "py"), ("HDR002", "php"), ("HDR002", "rb"), ("JWT001", "cs"), ("JWT001", "go"), ("JWT001", "js"), ("JWT001", "php"), ("JWT001", "py"),
@@ -1778,8 +1779,8 @@ class TestFixtures(unittest.TestCase):
         self.assertTrue(results, "SARIF has no results")
         self.assertTrue(all("ruleId" in r for r in results))
         # every rule carries full metadata, not just the ones that fired
-        self.assertEqual(len(rules), 134, "SARIF should list all 134 rules")
-        self.assertEqual(len({r["id"] for r in rules}), 134,
+        self.assertEqual(len(rules), 135, "SARIF should list all 135 rules")
+        self.assertEqual(len({r["id"] for r in rules}), 135,
                          "SARIF rule IDs must be unique")
         for rule in rules:
             with self.subTest(rule=rule["id"]):
@@ -1832,11 +1833,12 @@ class TestFixtures(unittest.TestCase):
         # and the pre-existing request.data line), plus the two SES001
         # (medium) findings from the issue #927 Django login lines,
         # plus the CMD002 finding the issue #389 `global` fixture
-        # line adds.
-        self.assertEqual(len(lines), 124)
+        # line adds, plus the two high GQL001 findings on
+        # py_vuln.py (issue #308).
+        self.assertEqual(len(lines), 126)
         errors = [l for l in lines if l.startswith("::error ")]
         warnings = [l for l in lines if l.startswith("::warning ")]
-        self.assertEqual(len(errors), 82)
+        self.assertEqual(len(errors), 84)
         self.assertEqual(len(warnings), 42)
         for line in lines:
             self.assertRegex(
@@ -1878,8 +1880,10 @@ class TestFixtures(unittest.TestCase):
         # issue #723 lines, seven high DISP001 findings
         # (issue #359), plus eight high findings from the issue #849
         # lines (four XSS005, four XSS006), plus one critical
-        # CMD002 finding from the issue #389 `global` fixture line.
-        self.assertEqual(len(lines), 82)
+        # CMD002 finding from the issue #389 `global` fixture line,
+        # plus the two high GQL001 findings on py_vuln.py
+        # (issue #308).
+        self.assertEqual(len(lines), 84)
         self.assertFalse(any(l.startswith("::warning ") for l in lines))
 
     def test_severity_filters_whole_run(self):
@@ -2088,7 +2092,7 @@ class TestFixtures(unittest.TestCase):
         validate_sarif(doc, self)
 
     def test_sarif_zero_findings_full_rules(self):
-        """A clean scan (0 results) still lists all 134 rules with full        descriptions and help links (issue #7), and the empty document
+        """A clean scan (0 results) still lists all 135 rules with full        descriptions and help links (issue #7), and the empty document
         validates — zero results is a valid SARIF document, not a
         defect (Sourcery follow-up to PRs #65/#67)."""
         code, sarif = scan_sarif(os.path.join(FIX, "py_clean.py"))
@@ -2096,7 +2100,7 @@ class TestFixtures(unittest.TestCase):
         rules = sarif["runs"][0]["tool"]["driver"]["rules"]
         self.assertEqual(sarif["runs"][0]["results"], [])
         validate_sarif(sarif, self)
-        self.assertEqual(len(rules), 134)
+        self.assertEqual(len(rules), 135)
         self.assertTrue(all(
             r.get("fullDescription", {}).get("text", "").strip()
             and r.get("help", {}).get("text", "").strip()
@@ -2505,7 +2509,7 @@ class TestFixtures(unittest.TestCase):
             [sys.executable, SCANNER, "scan", "--rules", "."],
             capture_output=True, text=True, cwd=ROOT)
         self.assertEqual(proc.returncode, 0)
-        self.assertIn("134 rules total", proc.stdout)
+        self.assertIn("135 rules total", proc.stdout)
         total = re.search(r"\b(\d+) rules total\b", proc.stdout)
         self.assertIsNotNone(total, "--rules output has no rule count")
         with open(os.path.join(ROOT, "action.yml"), encoding="utf-8") as fh:
@@ -2846,8 +2850,8 @@ class TestFixtures(unittest.TestCase):
             capture_output=True, text=True, cwd=ROOT)
         self.assertEqual(proc.returncode, 0)
         ids = sorted(set(re.findall(r"\b[A-Z]+\d{3}\b", proc.stdout)))
-        self.assertEqual(len(ids), 134,
-                         "--rules should list 134 rule IDs")
+        self.assertEqual(len(ids), 135,
+                         "--rules should list 135 rule IDs")
         for rid in ids:
             with self.subTest(rule=rid):
                 proc = subprocess.run(
@@ -13832,13 +13836,14 @@ class TestCache(unittest.TestCase):
         (issue #912), and to 205 when TF012 landed (issue #1016),
         and to 206 when TF011 landed (issue #1015), and to 207 when CSRF002 was ported to Python (issue #971),
         and to 208 when SEC007 was ported to Go (issue #717),
-        and to 209 when PATH003 was ported to Rust (issue #968);
-        the version-3
+        and to 209 when PATH003 was ported to Rust (issue #968), and to 210 when
+        GQL001 was added and SQLI001/SQLI002 stopped firing on
+        GraphQL documents (issue #308); the version-3
         rejection behaviour is unchanged."""
         sys.path.insert(0, ROOT)
         import loophalt
-        self.assertEqual(loophalt.CACHE_VERSION, 209,
-                         "CACHE_VERSION must be 209 after the PATH003 Rust port (issue #968) landed on top of the SEC007 Go port (issue #717) landed on top of the CSRF002 Python port (issue #971) landed on top of TF011 S3 public access block guardrail (issue #1015) landed on top of TF012 (issue #1016) landed on top of the REDOS001 C# port (issue #912) landed on top of KUB006 broad capability detection landed on top of the COOKIE001 Go port (issue #77) landed on top of the PATH003 PHP port (issue #966) landed on top of the post-quantum CRY008-CRY011 rules landed on top of the ERR001 C# port (issue #709) landed on top of the LIB001 JS port (issue #970) landed on top of the SEC007 C# port (issue #779) landed on top of the LOG001 Rust port (issue #838) landed on top of the CRY003 Rust port (issue #696) landed on top of the DBG001 Rust port (issue #930) landed on top of the LIB001 PHP port (issue #924) landed on top of the TMO001 JS port (issue #857) landed on top of the SSTI001 C# port (issue #705) landed on top of the CORS002 C# port (issue #781) landed on top of the LIB002 Rust rule (issue #859) landed on top of Python taint learned function scope (issue #389) landed on top of the SES001 Python port (issue #927) landed on top of the SSH001 C# port (issue #711) landed on top of the DOS001 JavaScript port (issue #917) landed on top of the DOS001 C# port (issue #920) landed on top of the PATH003 JavaScript port (issue #923) landed on top of HDR002's Ruby gate widened to ActionController::API (issue #854 follow-up) landed on top of the XSS005 PHP/Blade port (issue #913) landed on top of the DOS001 Python port (issue #916) landed on top of the HDR002 Ruby port (issue #854) landed on top of the MASS001 Rust port (issue #915) landed on top of the XSS005 C# port (issue #848) landed on top of the DISP001 C# port (issue #846) landed on top of the CLEAR001 Rust port (issue #840) landed on top of the ASSERT001 C# port (issue #851) landed on top of the CRY005 Rust port (issue #835) landed on top of the SQLI scalar-cast fix (issue #903) landed on top of DESER004 learned the other unsafe .NET deserializers (issue #505) landed on top of the DESER001 C# port (issue #842) landed on top of the CRY007 Ruby port (issue #712) landed on top of the HDR002 PHP port "
+        self.assertEqual(loophalt.CACHE_VERSION, 210,
+                         "CACHE_VERSION must be 210 after the GQL001 rule lands (issue #308) on top of the PATH003 Rust port (issue #968) landed on top of the SEC007 Go port (issue #717) landed on top of the CSRF002 Python port (issue #971) landed on top of TF011 S3 public access block guardrail (issue #1015) landed on top of TF012 (issue #1016) landed on top of the REDOS001 C# port (issue #912) landed on top of KUB006 broad capability detection landed on top of the COOKIE001 Go port (issue #77) landed on top of the PATH003 PHP port (issue #966) landed on top of the post-quantum CRY008-CRY011 rules landed on top of the ERR001 C# port (issue #709) landed on top of the LIB001 JS port (issue #970) landed on top of the SEC007 C# port (issue #779) landed on top of the LOG001 Rust port (issue #838) landed on top of the CRY003 Rust port (issue #696) landed on top of the DBG001 Rust port (issue #930) landed on top of the LIB001 PHP port (issue #924) landed on top of the TMO001 JS port (issue #857) landed on top of the SSTI001 C# port (issue #705) landed on top of the CORS002 C# port (issue #781) landed on top of the LIB002 Rust rule (issue #859) landed on top of Python taint learned function scope (issue #389) landed on top of the SES001 Python port (issue #927) landed on top of the SSH001 C# port (issue #711) landed on top of the DOS001 JavaScript port (issue #917) landed on top of the DOS001 C# port (issue #920) landed on top of the PATH003 JavaScript port (issue #923) landed on top of HDR002's Ruby gate widened to ActionController::API (issue #854 follow-up) landed on top of the XSS005 PHP/Blade port (issue #913) landed on top of the DOS001 Python port (issue #916) landed on top of the HDR002 Ruby port (issue #854) landed on top of the MASS001 Rust port (issue #915) landed on top of the XSS005 C# port (issue #848) landed on top of the DISP001 C# port (issue #846) landed on top of the CLEAR001 Rust port (issue #840) landed on top of the ASSERT001 C# port (issue #851) landed on top of the CRY005 Rust port (issue #835) landed on top of the SQLI scalar-cast fix (issue #903) landed on top of DESER004 learned the other unsafe .NET deserializers (issue #505) landed on top of the DESER001 C# port (issue #842) landed on top of the CRY007 Ruby port (issue #712) landed on top of the HDR002 PHP port "
                          "(issue #853) landed on top of the XSS005 Ruby port "
                          "(issue #847) landed on top of the SES001 addition "
                          "(issue #720) landed on top of the PERM001 C# port "                         "(issue #839) landed on top of the XPATH001 Rust port "
@@ -17814,7 +17819,68 @@ class TestIssue141LongLines(unittest.TestCase):
                 self.assertEqual(loophalt._strip_strings(text), expected)
 
 
+class TestGql001(unittest.TestCase):
+    """Issue #308: GQL001 — GraphQL query built from user input."""
 
+    def test_gql001(self):
+        sys.path.insert(0, ROOT)
+        import loophalt
+
+        def gql_ids(lang, src):
+            ctx = loophalt.Ctx(f"t.{lang}", lang, src.splitlines())
+            return [(f.rule_id, f.line) for f in loophalt.rule_GQL001(ctx)]
+
+        def sqli_ids(lang, src):
+            ctx = loophalt.Ctx(f"t.{lang}", lang, src.splitlines())
+            fn = loophalt._sqli_js if lang == "js" else loophalt._sqli_py
+            return [(f.rule_id, f.line) for f in fn(ctx)]
+
+        # JS: a gql template interpolating request data fires.
+        js_tpl = ("const { gql } = require('graphql-tag');\n"
+                  "app.get('/u', (req, res) => {\n"
+                  "  const id = req.query.id;\n"
+                  "  const q = gql`query { user(id: ${id}) { name } }`;\n"
+                  "});\n")
+        self.assertEqual(gql_ids("js", js_tpl), [("GQL001", 4)])
+        # JS: graphql() with a template query argument fires.
+        js_graphql = ("const { graphql } = require('graphql');\n"
+                      "const id = req.query.id;\n"
+                      "graphql(schema, `query { user(id: ${id}) { name } }`);\n")
+        self.assertEqual(gql_ids("js", js_graphql), [("GQL001", 3)])
+        # JS: client.execute with a tainted document fires; the
+        # literal and parameterised forms stay silent.
+        js_exec = ("const { gql } = require('graphql-tag');\n"
+                   "app.get('/u', (req, res) => {\n"
+                   "  const id = req.query.id;\n"
+                   "  const q = gql`query { user(id: ${id}) { name } }`;\n"
+                   "  client.execute(q, { id });\n"
+                   "  const lit = gql`query { user(id: 1) { name } }`;\n"
+                   "  client.execute(lit);\n"
+                   "  const param = gql`query ($id: ID!) { user(id: $id) { name } }`;\n"
+                   "  client.execute(param, { id });\n"
+                   "});\n")
+        self.assertEqual(gql_ids("js", js_exec),
+                         [("GQL001", 4), ("GQL001", 5)])
+        # SQLI001 must not fire on the GraphQL client.execute lines.
+        self.assertEqual(sqli_ids("js", js_exec), [])
+        # Python: gql(f-string) fires, and the execute of it fires too.
+        py_fstr = ("from gql import gql\n"
+                   "uid = request.args.get('uid')\n"
+                   "query = gql(f'query { user(id: \"{uid}\") { name } }')\n"
+                   "client.execute(query)\n")
+        self.assertEqual(gql_ids("py", py_fstr),
+                         [("GQL001", 3), ("GQL001", 4)])
+        # Python: literal and parameterised forms stay silent.
+        py_safe = ("from gql import gql\n"
+                   "uid = request.args.get('uid')\n"
+                   "query = gql('query ($id: ID!) { user(id: $id) { name } }')\n"
+                   "client.execute(query, {'id': uid})\n"
+                   "lit = gql('query { user(id: 1) { name } }')\n"
+                   "client.execute(lit)\n")
+        self.assertEqual(gql_ids("py", py_safe), [])
+        # SQLI002 must not fire on the GraphQL client.execute lines.
+        self.assertEqual(sqli_ids("py", py_fstr), [])
+        self.assertEqual(sqli_ids("py", py_safe), [])
 
 class TestPrecompiledPatterns(unittest.TestCase):
     """Issue #142: rule pattern tables are compiled once at import."""
