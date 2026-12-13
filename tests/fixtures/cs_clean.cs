@@ -483,3 +483,19 @@ public IResult GenericProblem()
         return Results.Problem("Something went wrong"); // ERR001-safe: generic message
     }
 }
+// Issue #468 clean: token validated on the action
+public class SafeProfileController : Controller
+{
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public IActionResult Save(string name)
+    {
+        return Ok();
+    }
+
+    [HttpGet]
+    public IActionResult Show()
+    {
+        return Ok();
+    }
+}
