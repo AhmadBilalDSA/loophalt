@@ -385,8 +385,9 @@ EXPECTED = {
                      "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "CRY004", "CRY006", "CRY007", "REDOS001", "ZIP001", "LOG001", "LOG002", "SSRF001", "XPATH001", "XSS007", "REDOS002", "TIMEOUT001", "UPL001", "BIND001", "SSTI001", "CORS002", "CSRF002", "DBG001", "AUTH001", "CMP001", "SEC007", "COOKIE001", "XSS005", "HDR002", "CRY008", "CRY009", "CRY010", "CRY011"},
     "ruby_vuln.erb": {"CMD005", "SQLI005", "EVAL004", "DESER003", "RAND005", "XSS007", "SSTI001", "MASS001", "XSS005"},    "cs_vuln.cs": {"CRY004", "CRY005", "SEC006", "CMD006", "SQLI006", "XSS008", "DESER004", "TLS005", "LOG001",
                    "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "CRY001", "CRY002", "CRY003",
-                   "CRY006", "CRY007", "AUTH001", "NOSQL001", "HDR001", "EXC001", "LDAP001", "UPL001", "PATH002", "REDIR001", "JWT001", "SSRF001", "BIND001", "JWT002", "TIMEOUT001", "XPATH001", "XXE001", "TLS002", "CLEAR001", "LOG002", "CMP001", "DBG001", "CRLF001", "ZIP001", "PERM001", "DESER001", "ASSERT001", "DISP001", "XSS005", "DOS001", "SSH001", "CORS002", "SSTI001", "SEC007", "ERR001", "CRY008", "CRY009", "CRY010", "CRY011", "REDOS001", "CSRF001", "REDOS002"},
+                   "CRY006", "CRY007", "AUTH001", "NOSQL001", "EXC001", "LDAP001", "UPL001", "PATH002", "REDIR001", "JWT001", "SSRF001", "BIND001", "JWT002", "TIMEOUT001", "XPATH001", "XXE001", "TLS002", "CLEAR001", "LOG002", "CMP001", "DBG001", "CRLF001", "ZIP001", "PERM001", "DESER001", "ASSERT001", "DISP001", "XSS005", "DOS001", "SSH001", "CORS002", "SSTI001", "SEC007", "ERR001", "CRY008", "CRY009", "CRY010", "CRY011", "REDOS001", "CSRF001", "REDOS002", "HDR002"},
     "cs_razor_vuln.cshtml": {"XSS005"},
+    "cs_bare_vuln.cs": {"HDR001", "SEC002"},
     "rs_vuln.rs": {"SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006",
                    "SQLI007", "CMD007", "TLS001", "TLS003", "CRY001", "CRY002", "CRY006",
                    "PATH001", "PATH002", "REDOS001", "PERM001", "BIND001", "HDR001", "CORS001", "CORS002", "JWT002", "COOKIE001", "JWT001", "NOSQL001", "SSRF001", "TIMEOUT001", "CRY007", "CRY004",
@@ -475,7 +476,7 @@ PINNED_MATRIX = {
     ("EVAL006", "py"), ("EVAL007", "rb"), ("EVAL008", "js"), ("EVAL009", "php"), ("LIB001", "py"), ("LIB001", "php"), ("LIB001", "js"), ("EXC001", "cs"), ("EXC001", "go"), ("EXC001", "js"), ("EXC001", "php"), ("EXC001", "py"), ("EXTRACT001", "js"), ("EXTRACT001", "py"),
     ("HDR001", "go"), ("HDR001", "js"), ("HDR001", "php"), ("HDR001", "py"),
     ("HDR001", "cs"), ("HDR001", "rs"),
-    ("HDR002", "go"), ("HDR002", "js"), ("HDR002", "py"), ("HDR002", "php"), ("HDR002", "rb"), ("JWT001", "cs"), ("JWT001", "go"), ("JWT001", "js"), ("JWT001", "php"), ("JWT001", "py"),
+    ("HDR002", "go"), ("HDR002", "js"), ("HDR002", "py"), ("HDR002", "php"), ("HDR002", "rb"), ("HDR002", "cs"), ("JWT001", "cs"), ("JWT001", "go"), ("JWT001", "js"), ("JWT001", "php"), ("JWT001", "py"),
      ("JWT001", "rs"),
     ("JWT002", "go"), ("JWT002", "js"), ("JWT002", "php"), ("JWT002", "py"),
     ("JWT002", "rb"), ("KUB001", "yaml"), ("KUB002", "yaml"), ("KUB003", "yaml"),
@@ -21172,6 +21173,53 @@ class TestIssue912Redos001CSharp(unittest.TestCase):
         self.assertEqual(
             {f["severity"] for f in findings
              if f["rule_id"] == "REDOS001"}, {"medium"})
+
+
+
+class TestHdr002Cs(unittest.TestCase):
+    """Issue #855: HDR002 C# weak security-header values."""
+
+    def _scan_cs(self, src):
+        sys.path.insert(0, ROOT)
+        import loophalt
+        with tempfile.NamedTemporaryFile(
+                suffix=".cs", mode="w", delete=False) as tmp:
+            tmp.write(src)
+            path = tmp.name
+        try:
+            return [f for f in loophalt.scan_file(path)
+                    if f.rule_id == "HDR002"]
+        finally:
+            os.unlink(path)
+
+    def test_weak_values_fire_medium(self):
+        src = (
+            "var builder = WebApplication.CreateBuilder(args);\n"
+            "var app = builder.Build();\n"
+            "app.Use(async (ctx, next) => {\n"
+            '    ctx.Response.Headers.Add("Strict-Transport-Security", "max-age=60");\n'
+            '    ctx.Response.Headers["Content-Security-Policy"] = "default-src \'self\' \'unsafe-eval\'";\n'
+            '    ctx.Response.Headers.Append("X-Frame-Options", "ALLOWALL");\n'
+            "    await next();\n});\napp.Run();\n")
+        hits = self._scan_cs(src)
+        self.assertEqual(len(hits), 3, f"expected 3 HDR002 for:\n{src}")
+        self.assertTrue(all(h.severity == "medium" for h in hits))
+
+    def test_strong_comment_and_non_app_silent(self):
+        strong = (
+            "var builder = WebApplication.CreateBuilder(args);\n"
+            "var app = builder.Build();\n"
+            "app.Use(async (ctx, next) => {\n"
+            '    ctx.Response.Headers.Add("Strict-Transport-Security", "max-age=31536000; includeSubDomains");\n'
+            '    ctx.Response.Headers["Content-Security-Policy"] = "default-src \'self\'";\n'
+            '    ctx.Response.Headers.Append("X-Frame-Options", "DENY");\n'
+            '    // ctx.Response.Headers.Add("Strict-Transport-Security", "max-age=60");\n'
+            "    await next();\n});\napp.Run();\n")
+        self.assertEqual(self._scan_cs(strong), [])
+        # Not a served app: no builder / app.Use / controller.
+        self.assertEqual(self._scan_cs(
+            'class Plain { void M(HttpResponse Response) { '
+            'Response.Headers.Add("Strict-Transport-Security", "max-age=60"); } }\n'), [])
 
 
 if __name__ == "__main__":

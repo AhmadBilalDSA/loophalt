@@ -515,3 +515,16 @@ public class SafeRegex
         return literal;
     }
 }
+
+// --- Issue #855: HDR002-safe strong header values (C#) ---
+public void ConfigureStrongHeaders(WebApplication app)
+{
+    app.Use(async (ctx, next) =>
+    {
+        ctx.Response.Headers.Add("Strict-Transport-Security", "max-age=31536000; includeSubDomains"); // HDR002-safe: one year
+        ctx.Response.Headers["Content-Security-Policy"] = "default-src 'self'"; // HDR002-safe: no unsafe-*
+        ctx.Response.Headers.Append("X-Frame-Options", "SAMEORIGIN"); // HDR002-safe: strong value
+        // ctx.Response.Headers.Add("Strict-Transport-Security", "max-age=60"); // HDR002-safe: commented out
+        await next();
+    });
+}
