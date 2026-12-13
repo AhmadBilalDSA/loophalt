@@ -12279,6 +12279,32 @@ def rule_ERR001(ctx):
            "correlation ID to the client.")
     if ctx.lang == "rb":
         return _err001_rb(ctx, why, fix)
+    # Rust (issue #776): an error value rendered into the response
+    # body -- actix .body(...) or an axum (500, body) tuple. The leak
+    # expression is an error-named value's Display/Debug rendering
+    # (err.to_string(), format!("{:?}", err), format!("{err:?}")); a
+    # generic literal, a correlation ID, or logging the error
+    # server-side has no such sink and stays silent.
+    rs_leak = (r"(?:\b(?:\w*err\w*|e|exception)\s*\.\s*to_string\s*\(\s*\)"
+               r"|\bformat!\s*\(\s*\"[^\"]*\{[^}]*\}[^\"]*\"\s*,\s*&?\s*"
+               r"(?:\w*err\w*|e|exception)\b"
+               r"|\bformat!\s*\(\s*\"[^\"]*\{(?:\w*err\w*|e|exception)"
+               r"(?::[^}]*)?\}[^\"]*\")")
+    if ctx.lang == "rs":
+        # Mask comments and string contents first (as the other Rust
+        # branches do): a sink named only in a comment
+        # (`// .body(err.to_string())`) or in a string literal
+        # (`let example = ".body(err.to_string())";`) is inert text
+        # and must stay silent. Live format! interpolations are kept
+        # by _rs_strip_strings, so format!("{err:?}") still fires.
+        rs_pats = [r"\.body\s*\(\s*&?\s*" + rs_leak,
+                   r"\(\s*(?:\w+::)?INTERNAL_SERVER_ERROR\s*,\s*"
+                   r"(?:Json\s*\(\s*)?&?\s*" + rs_leak]
+        code = [_rs_strip_strings(_code_line(l, "rs")) for l in ctx.lines]
+        return [ctx.hit("ERR001", "medium",
+                        "Exception details leaked to client", i, why, fix)
+                for i, line in enumerate(code, 1)
+                if any(re.search(pat, line) for pat in rs_pats)]
     pats = {
         "js": [r"\.(send|json)\s*\([^)]*err\.stack",
                r"\.(send|json)\s*\([^)]*\.stack\b"],
@@ -23614,7 +23640,7 @@ RULES = [
     ("JWT001", ("js", "py", "php", "go", "rs", "cs"), rule_JWT001),
     ("TLS001", ("js", "py", "php", "rb", "rs"), rule_TLS001),
     ("DBG001", ("js", "py", "go", "php", "rb", "cs", "rs"), rule_DBG001),
-    ("ERR001", ("js", "py", "go", "php", "rb", "cs"), rule_ERR001),
+    ("ERR001", ("js", "py", "go", "php", "rb", "cs", "rs"), rule_ERR001),
     ("PROTO001", ("js",), rule_PROTO001),
     ("DESER001", ("js", "py", "php", "cs"), rule_DESER001),
     ("NOSQL001", ("js", "py", "php", "go", "cs", "rs"), rule_NOSQL001),

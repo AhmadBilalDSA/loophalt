@@ -398,3 +398,18 @@ fn structured_logging() {
     log::info!("login {:?}", username); // LOG002-safe: Debug escapes newlines
     log::info!("login ok"); // LOG002-safe: constant message
 }
+
+// ERR001 clean (issue #776): the error is logged server-side and the
+// client only gets a generic message / correlation ID.
+fn err001_safe(err: anyhow::Error, correlation_id: &str) {
+    log::error!("{}", err.to_string());
+    eprintln!("{:?}", err);
+    let _a = HttpResponse::InternalServerError().body("internal error");
+    let _b = (StatusCode::INTERNAL_SERVER_ERROR, "internal error".to_string());
+    let _c = HttpResponse::InternalServerError()
+        .body(format!("internal error (ref {})", correlation_id));
+    // A sink named only in a comment or a string is inert text.
+    // .body(err.to_string())
+    let example = ".body(err.to_string())";
+    let _ = (_a, _b, _c, example);
+}
