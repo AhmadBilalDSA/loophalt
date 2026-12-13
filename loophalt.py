@@ -468,6 +468,12 @@ CACHE_VERSION = 208
 # are now reported and caches need rescanning. Version 209 was
 # assigned by the maintainer for this PR (queue re-sequence).
 CACHE_VERSION = 209
+# v226: DOCK003 now checks every assignment on a multi-assignment ENV
+# line, not just the first, so a secret baked in as a later
+# assignment is now reported and caches need rescanning. Version 226
+# follows 225 (TF002 multi-line/IPv6 CIDR lists); 210-224 were
+# assigned to queued PRs ahead of both.
+CACHE_VERSION = 226
 
 # Home of the rule docs: the README rules table carries one named anchor
 # per rule (<a name="rule-sec001">), so every rule links to its own row.
@@ -22247,9 +22253,21 @@ def rule_DOCK002(ctx):
 
 def rule_DOCK003(ctx):
     """Secret-looking value baked into ENV/ARG."""
+    secret_name = (r"[\w.-]*(?:password|passwd|secret|token|"
+                   r"api[_-]?key|private[_-]?key)[\w.-]*")
     pats = {"docker": [
-        r"(?i)^\s*(?:ENV|ARG)\s+[\w.-]*(?:password|passwd|secret|token|"
-        r"api[_-]?key|private[_-]?key)[\w.-]*\s*[= ]\s*\S+",
+        # Assignment form: ENV takes several KEY=value pairs on one
+        # line, so skip any leading assignments (quoted values may
+        # contain spaces) and check every name, not just the first.
+        # The value must be non-empty and sit right after '=', so
+        # ENV API_KEY= APP_ENV=prod (empty) stays silent.
+        r"(?i)^\s*(?:ENV|ARG)\s+"
+        r"(?:[\w.-]+=(?:\"[^\"]*\"|'[^']*'|\S+)\s+)*"
+        + secret_name +
+        r"=(?:\"[^\"]+\"|'[^']+'|(?!\"\"|'')\S+)",
+        # Legacy ENV form: one pair, value separated by a space
+        # (ENV DB_PASSWORD hunter2).
+        r"(?i)^\s*ENV\s+" + secret_name + r"\s+\S+",
     ]}
     return regex_rule(
         ctx, "DOCK003", "high",
