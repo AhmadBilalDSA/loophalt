@@ -965,6 +965,11 @@ loophalt/
    `tests/fixtures/` — the clean one must produce **zero** findings.
 3. Run `python3 tests/selftest.py` and the dogfood check below before
    submitting.
+4. Add a changelog fragment `changes/<rule-id>.md` (see
+   `changes/README.md`). Do not edit `CHANGELOG.md`, bump
+   `CACHE_VERSION` (derived automatically from the scanner source),
+   or hand-edit rule counts — shared lines like those made every
+   merge conflict with every other open PR.
 
 **Dogfood rule:** every change must keep `python3 loophalt.py scan loophalt.py`
 clean (exit 0).

@@ -13699,215 +13699,64 @@ class TestCache(unittest.TestCase):
                 data["summary"]["cached"], 0,
                 "pre-update caches must be rescanned after rule changes")
 
-    def test_pre_cwe_cache_version_is_rejected(self):
-        """Follow-up bot review on PR #112: CACHE_VERSION was bumped
-        to 4 when EVAL003 was remapped from CWE-95 to CWE-473, so a
-        cache written as version 3 must be rescanned — a stale EVAL003
-        entry must not keep reporting CWE-95. It was later bumped to 5
-        when findings gained taint_trace, to 6 for Ruby TLS/JWT002,
-        to 7 for PHP EXC001, to 8 when HDR001/CSRF001 stopped
-        firing on non-entrypoint files (issue #265), and to 9 when
-        ERR001 was ported to Ruby (issue #284), and to 10 when C#
-        support landed (issue #42), and to 11 when DOS001 was added
-        (issue #368), and to 12 when Rust support landed (issue #43),
-        and to 13 when CMD002 learned shlex.quote() (issue #385),
-        and to 14 when ZIP001 was ported to Go (issue #158) and
-        CMD002 started reporting every sink on a line (issue #386),
-        and to 15 for the #386 review fixes (CMD001 reports every
-        JS sink on a line too, nested sinks are reported, sink-shaped
-        text in strings/comments stays silent, distinct same-line
-        sinks keep separate findings), and to 16 when %Q interpolated
-        strings started counting as formatted strings (issue #202),
-        and to 17 when DISP001 was ported to PHP (issue #360),
-        and to 18 when ASSERT001 was ported to PHP (issue #363),
-        and to 19 when CMD004 was extended to PHP backticks
-        (issue #482), and to 20 when XSS007 stopped firing on static
-        literals and escape()-wrapped values and gained fixture
-        coverage (issue #216), and to 21 for comma-separated Python
-        imports in PATH003/SQLI002 (issue #524), and to 22 when
-        PATH001/PATH002 started checking Flask send_file /
-        send_from_directory (issue #487) and REDOS002 was
-        ported to Ruby (issue #294), and to 23 when AUTH001 was
-        ported to PHP (issue #164) and HDR001 was ported
-        to C# (issue #467), and to 24 when UPL001 was
-        ported to Ruby (issue #296), and to 25 when EXC001 was
-        ported to Go (issue #361), and to 26 when the HDR001 C#
-        port and the EXC001 Go port landed together
-        (issues #467 and #361), and to 27 when CRLF002 was
-        added for PHP mail() header injection (issue #486), and to 28
-        when EXC001 was ported to C# (issue #592), and to 29 when
-        CRY007 was ported to PHP (issue #589), and to 30 when
-        CSRF001 was ported to PHP (issue #165), and to 31 when
-        CRY007 was ported to Go (issue #567), and to 32 when
-        CRY005 was ported to C# (issue #566), and to 33 when
-        LDAP001 was ported to C# (issue #569), and to 34 when
-        CORS002 was ported to Ruby (issue #283), and to 35 when
-        HDR001 was ported to Rust (issue #598), and to 36 when
-        SEC001-SEC006 gained IaC coverage (issue #485), and to
-        37 when MASS001 was ported to Python (issue #364), and to 38 when
-        SQLI006 gained EF Core sinks (issue #481), and to 39 when CORS001
-        was ported to Rust (issue #570), and to 40 when CSRF002 was added
-        for Rails CSRF opt-outs (issue #309), and to 41 when CRY004 was
-        ported to Ruby (issue #289), and to 42 when taint started
-        flowing through derived expressions (issue #222), and to 43
-        when DBG001 was ported to Ruby (issue #295), and to 44 when
-        AUTH001 was ported to Ruby (issue #355), and to 45 when
-        LOG002 was added for log injection (issue #572), and to 46 when
-        HDR002 was added for weak security-header values (issue #478), and to
-        47 when JWT001 was ported to C# (issue #470), and to 48
-        when SSRF001 was ported to C# and Rust (issue #476), and to 49
-        when TIMEOUT001 was ported to Rust (issue #692), and to 50 when
-        BIND001 was ported to C# (issue #695), and to 51 when
-        CRY007 was ported to Rust (issue #699), and to 52 when
-        LOG001 was ported to C# (issue #590), and to 53 when
-        TLS002 was ported to C# (issue #701), and to 54 when
-        CRY004 was ported to C# (issue #697), and to 55 when
-        SSTI001 was ported to Rust (issue #706), and to 56 when
-        MASS001 was ported to Go (issue #714), and to 57 when
-        CRY004 was ported to Rust (issue #698), and to 58 when replayed
-        cache entries started being validated (issue #727), and to 59 when
-        CLEAR001 was ported to C# (issue #785), to 60 when
-        SSH001 was ported to Rust (issue #784), and to 61 when
-        LOG002 was ported to C# (issue #703), to 62 when
-        SEC001/SEC002 learned numeric/`_N`-suffixed secret
-        names (issue #769), and to 63 when DBG001 was ported
-        to C# (issue #783), and to 64 when
-        TIMEOUT001 was ported to JavaScript (issue #302), and to 65 when
-        DISP001 was ported to Python (issue #359), and to 66 when
-        AUTH001 was ported to Rust (issue #775), and to 67 when
-        CMD003 learned literal-assigned command
-        variables (issue #391), and to 68 when ZIP001 was ported to C# (issue #474), and to 69 when
-        DISP001 was ported to Go (issue #716), and to 70 when CSRF001 was ported to Rust (issue #773), and to 71 when
-        CORS002 was ported to Rust (issue #782), and to 72
-        for concatenation and shell-quoting fixes (issues #724/#725), and to 73 when SEC007 was ported to Ruby (issue #719), and to 74 when
-        XSS005 was ported to Python (issue #849), and to 75 when
-        TLS002 was ported to Rust (issue #841), and to 76 when
-        CMP001 was ported to C# (issue #693), and to 77 when
-        XPATH001 was ported to Rust (issue #837), and to 78 when
-        PERM001 was ported to C# (issue #839), and to 79 when
-        SES001 was added for PHP session fixation (issue #720), and to
-        80 when XSS005 was ported to Ruby (issue #847), and to 81 when
-        HDR002 was ported to PHP (issue #853), and to 82 when CRY007 was ported to Ruby (issue #712), and to 83 when
-        DESER001 was ported to C# (issue #842), and to 84 when
-        DESER004 learned the other unsafe .NET deserializers (issue #505), and to 85 when
-        SQLI001-SQLI004 stopped flagging scalar-cast values
-        (issue #903), and to 86 when CRY005 was ported to Rust
-        (issue #835), and to 89 when ASSERT001 was ported to C#
-        (issue #851), and to 90 when
-        CLEAR001 was ported to Rust (issue #840), and to 91 when DISP001 was ported to C#
+    def test_cache_version_is_derived_not_bumped(self):
+        """CACHE_VERSION is derived from the scanner source, never
+        bumped by hand.
 
-        (issue #846), to 92 when XSS005 was ported to C#
-        (issue #848), to 93 when MASS001 was ported to Rust
-        (issue #915), to 101 when HDR002 was ported to Ruby
-        (issue #854), to 111 when DOS001 was ported to Python
-        (issue #916), to 98 when XSS005 was ported to PHP /
-        Laravel Blade (issue #913), to 99 when HDR002's Ruby
-        gate was widened to ActionController::API controllers
-        (issue #854 follow-up), and to 112 when PATH003 was ported
-        to JavaScript (issue #923), and to 113 when DOS001 was
-        ported to C# (issue #920), and to 114 when DOS001 was
-        ported to JavaScript (issue #917), and to 115 when SSH001 was
-        ported to C# (issue #711), and to 121 when SES001 was ported to
-        Python (issue #927), and to 122 when Python taint
-        learned function scope (issue #389), and to 134 when
-        LIB002 was added for Rust (issue #859, version assigned
-        by the maintainer for this PR), and to 135 for the new
-        Kubernetes checks, and to 139 when CORS002 was ported
-        to C# (issue #781), and to 140 when SSTI001 was ported
-        to C# (issue #705), and to 141 when TMO001 was ported
-        to JavaScript (issue #857), and to 142 when
-        LIB001 was ported to PHP (issue #924), and to 143 when DBG001
-        was ported to Rust (issue #930), and to 162 when
-        CRY003 was ported to Rust (issue #696; version reserved
-        by the maintainer for this PR), and to 163 when LOG001
-        was ported to Rust (issue #838), and to 164 when SEC007 was
-        ported to C# (issue #779), and to 167 when LIB001 was
-        ported to JavaScript (issue #970; version assigned by
-        the maintainer for that PR), and to 181 when ERR001 was
-        ported to C# (issue #709), and to 186 when the post-quantum
-        CRY008-CRY011 rules landed, and to 189 when PATH003 was
-        ported to PHP (issue #966), and to 192 when COOKIE001 was
-        ported to Go (issue #77; version reserved by the maintainer
-        for this PR), and to 204 when REDOS001 was ported to C#
-        (issue #912), and to 205 when TF012 landed (issue #1016),
-        and to 206 when TF011 landed (issue #1015), and to 207 when CSRF002 was ported to Python (issue #971),
-        and to 208 when SEC007 was ported to Go (issue #717),
-        and to 209 when PATH003 was ported to Rust (issue #968);
-        the version-3
-        rejection behaviour is unchanged."""
+        The old manual counter forced every contributor PR to claim
+        the next number on the same lines of loophalt.py (and to pin
+        it in this test), so every merge conflicted with every other
+        open PR. Now: the value is a stable digest string, a cache
+        written with any old manual number is rescanned, and editing
+        the scanner source changes the derived value.
+        """
         sys.path.insert(0, ROOT)
         import loophalt
-        self.assertEqual(loophalt.CACHE_VERSION, 209,
-                         "CACHE_VERSION must be 209 after the PATH003 Rust port (issue #968) landed on top of the SEC007 Go port (issue #717) landed on top of the CSRF002 Python port (issue #971) landed on top of TF011 S3 public access block guardrail (issue #1015) landed on top of TF012 (issue #1016) landed on top of the REDOS001 C# port (issue #912) landed on top of KUB006 broad capability detection landed on top of the COOKIE001 Go port (issue #77) landed on top of the PATH003 PHP port (issue #966) landed on top of the post-quantum CRY008-CRY011 rules landed on top of the ERR001 C# port (issue #709) landed on top of the LIB001 JS port (issue #970) landed on top of the SEC007 C# port (issue #779) landed on top of the LOG001 Rust port (issue #838) landed on top of the CRY003 Rust port (issue #696) landed on top of the DBG001 Rust port (issue #930) landed on top of the LIB001 PHP port (issue #924) landed on top of the TMO001 JS port (issue #857) landed on top of the SSTI001 C# port (issue #705) landed on top of the CORS002 C# port (issue #781) landed on top of the LIB002 Rust rule (issue #859) landed on top of Python taint learned function scope (issue #389) landed on top of the SES001 Python port (issue #927) landed on top of the SSH001 C# port (issue #711) landed on top of the DOS001 JavaScript port (issue #917) landed on top of the DOS001 C# port (issue #920) landed on top of the PATH003 JavaScript port (issue #923) landed on top of HDR002's Ruby gate widened to ActionController::API (issue #854 follow-up) landed on top of the XSS005 PHP/Blade port (issue #913) landed on top of the DOS001 Python port (issue #916) landed on top of the HDR002 Ruby port (issue #854) landed on top of the MASS001 Rust port (issue #915) landed on top of the XSS005 C# port (issue #848) landed on top of the DISP001 C# port (issue #846) landed on top of the CLEAR001 Rust port (issue #840) landed on top of the ASSERT001 C# port (issue #851) landed on top of the CRY005 Rust port (issue #835) landed on top of the SQLI scalar-cast fix (issue #903) landed on top of DESER004 learned the other unsafe .NET deserializers (issue #505) landed on top of the DESER001 C# port (issue #842) landed on top of the CRY007 Ruby port (issue #712) landed on top of the HDR002 PHP port "
-                         "(issue #853) landed on top of the XSS005 Ruby port "
-                         "(issue #847) landed on top of the SES001 addition "
-                         "(issue #720) landed on top of the PERM001 C# port "                         "(issue #839) landed on top of the XPATH001 Rust port "
-                         "(issue #837) landed on top of the CMP001 C# port "
-                         "(issue #693) landed on top of the TLS002 Rust port "
-                         "(issue #841) landed on top of the XSS005 Python port "
-                         "(issue #849) landed on top of the SEC007 Ruby port "
-                         "(issue #719) landed on top of concatenation fixes "
-                         "(issues #724/#725) on top of the CORS002 Rust port "
-                         "(issue #782) landed on top of the CSRF001 Rust port "
-                         "(issue #773) landed on top of the DISP001 Go port "
-                         "(issue #716) landed on top of the ZIP001 C# port "
-                         "(issue #474) landed on top of the CMD003 "
-                         "literal-assigned command variables fix (issue #391) "
-                         "landed on top of the AUTH001 Rust port (issue #775) "
-                         "landed on top of the DISP001 Python port (issue #359) "
-                         "landed on top of the TIMEOUT001 JavaScript port "
-                         "(issue #302) landed on top of the DBG001 C# "
-                         "port (issue #783) landed on top of the "                         "SEC001/SEC002 suffixed-name fix (issue #769) "
-                         "landed on top of the LOG002 C# "
-                         "port (issue #703) landed on top of the SSH001 Rust "
-                         "port (issue #784) landed on top of the CLEAR001 "
-                         "C# port (issue #785) landed on top of cache-entry "
-                         "validation (issue #727) landed on top of the CRY004 "
-                         "Rust port (issue #698) landed on top of the MASS001 "
-                         "Go port (issue #714) landed on top of the SSTI001 "
-                         "Rust port (issue #706) landed on top of the CRY004 "
-                         "C# port (issue #697) landed on top of the TLS002 "
-                         "C# port (issue #701) landed on top of the LOG001 "
-                         "C# port "
-                         "(issue #590) landed on top of the CRY007 Rust "
-                         "port (issue #699) landed on top of the BIND001 C# "
-                         "port (issue #695) landed on top of the TIMEOUT001 Rust "
-                         "port (issue #692) landed on top of the SSRF001 C# and "
-                         "Rust port (issue #476) landed on top of the JWT001 C# port "
-                         "(issue #470) landed on top of HDR002 "
-                         "(issue #478) landed on top of LOG002 (issue #572) landed on top of the AUTH001 Ruby "                         "port (issue #355) landed on top of the DBG001 Ruby "
-                         "through derived expressions (issue #222) on top "
-                         "of the CRY004 Ruby port (issue #289) on top of "
-                         "CSRF002 (issue #309), the CORS001 Rust port "
-                         "(issue #570), the SQLI006 EF Core sinks "
-                         "(issue #481), the MASS001 Python port (issue #364), "
-                         "the SEC001-SEC006 IaC coverage (issue #485), the "
-                         "HDR001 Rust port (issue #598), the CORS002 Ruby "
-                         "port (issue #283), the LDAP001 C# port (issue #569), "
-                         "the CRY005 C# port (issue #566), the CRY007 Go port "
-                         "(issue #567), the CSRF001 PHP port (issue #165), "
-                         "the CRY007 PHP port (issue #589), the EXC001 C# "
-                         "port (issue #592), CRLF002 (issue #486), the "
-                         "HDR001 C# port (issue #467) and the EXC001 Go "
-                         "port (#361)")
-        # The original guard pinned VERSION to the release current when
-        # PR #112 landed; releases since then (1.3.0) legitimately move
-        # VERSION, so assert its shape instead of a frozen value.
+        self.assertIsInstance(loophalt.CACHE_VERSION, str)
+        self.assertRegex(loophalt.CACHE_VERSION, r"^sha256:[0-9a-f]{16}$")
+        self.assertEqual(loophalt.CACHE_VERSION,
+                         loophalt._derive_cache_version(),
+                         "derivation must be stable within a process")
         self.assertRegex(loophalt.VERSION, r"^\d+\.\d+\.\d+$",
                          "VERSION must be a release version string")
+        # A cache written under the old manual numbering (e.g. 209,
+        # the last hand-bumped value) must be rescanned, not served.
         with tempfile.TemporaryDirectory() as d:
             self._tree(d)
             cache = os.path.join(d, "cache.json")
             scan_json(d, "--cache", cache)
             with open(cache) as fh:
                 stored = json.load(fh)
-            stored["cache_version"] = 4
+            self.assertEqual(stored["cache_version"],
+                             loophalt.CACHE_VERSION)
+            stored["cache_version"] = 209
             with open(cache, "w") as fh:
                 json.dump(stored, fh)
             _, data = scan_json(d, "--cache", cache)
             self.assertEqual(
                 data["summary"]["cached"], 0,
-                "cache_version 4 entries must be rescanned, not served")
+                "old manual-number caches must be rescanned")
+        # Editing the scanner source changes the derived value, so a
+        # rule change invalidates caches with no manual bump.
+        with tempfile.TemporaryDirectory() as d:
+            copy_path = os.path.join(d, "loophalt_copy.py")
+            with open(SCANNER, encoding="utf-8") as fh:
+                source = fh.read()
+            with open(copy_path, "w", encoding="utf-8") as fh:
+                fh.write(source + "\n# a rule change would land here\n")
+            proc = subprocess.run(
+                [sys.executable, "-c",
+                 "import importlib.util, sys;"
+                 "spec = importlib.util.spec_from_file_location("
+                 "'loophalt_copy', sys.argv[1]);"
+                 "mod = importlib.util.module_from_spec(spec);"
+                 "spec.loader.exec_module(mod);"
+                 "print(mod.CACHE_VERSION)", copy_path],
+                capture_output=True, text=True, cwd=ROOT)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertNotEqual(
+                proc.stdout.strip(), loophalt.CACHE_VERSION,
+                "scanner source change must change CACHE_VERSION")
 
     def test_cache_with_baseline(self):
         """Baseline filtering applies after cache retrieval, so a warm
