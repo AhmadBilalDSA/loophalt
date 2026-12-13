@@ -468,6 +468,10 @@ CACHE_VERSION = 208
 # are now reported and caches need rescanning. Version 209 was
 # assigned by the maintainer for this PR (queue re-sequence).
 CACHE_VERSION = 209
+# v211: DOCK006 flags Dockerfile downloads with TLS verification disabled
+# (issue #979), so previously silent insecure curl/wget/ENV lines are
+# now reported and caches need rescanning.
+CACHE_VERSION = 211
 
 # Home of the rule docs: the README rules table carries one named anchor
 # per rule (<a name="rule-sec001">), so every rule links to its own row.
@@ -22297,6 +22301,39 @@ def rule_DOCK005(ctx):
         "entrypoint.")
 
 
+_DOCK006_TLS_RE = re.compile(
+    r"(?i)(?:^\s*RUN\s+.*(?:"
+    r"\bcurl\b[^#\n]*?(?:\s-[A-Za-z]*k\b|\s--insecure\b)|"
+    r"\bwget\b[^#\n]*?\s--no-check-certificate\b)"
+    r"|^\s*ENV\s+(?:NODE_TLS_REJECT_UNAUTHORIZED|PYTHONHTTPSVERIFY)\s*[=\s]\s*0\b)"
+)
+
+
+def rule_DOCK006(ctx):
+    """Dockerfile downloads or runtime TLS verification disabled."""
+    if ctx.lang != "docker":
+        return []
+    out = []
+    why = ("Disabling TLS certificate verification (`curl -k/--insecure`, "
+           "`wget --no-check-certificate`, or `NODE_TLS_REJECT_UNAUTHORIZED=0` / "
+           "`PYTHONHTTPSVERIFY=0`) accepts any MITM certificate, leaving "
+           "downloaded build artifacts unauthenticated (CWE-295).")
+    fix = ("Remove `-k`/`--insecure`/`--no-check-certificate` and the TLS "
+           "override env vars; install the required CA bundle or verify the "
+           "artifact's published checksum.")
+    for i, raw in enumerate(ctx.lines, 1):
+        stripped = raw.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        unquoted = re.sub(r'"[^"\\]*(?:\\.[^"\\]*)*"|\'[^\'\\]*(?:\\.[^\'\\]*)*\'', '""', raw)
+        if _DOCK006_TLS_RE.search(unquoted):
+            out.append(ctx.hit(
+                "DOCK006", "high",
+                "TLS verification disabled in Dockerfile", i,
+                why, fix))
+    return out
+
+
 # ---------------------------------------------------------------------------
 # IaC wave (giants study 2026-12-01): the Snyk IaC / Checkmarx KICS /
 # Sonar IaC lesson — misconfiguration scanning is pattern work a
@@ -23002,6 +23039,7 @@ RULES = [
     ("DOCK003", ("docker",), rule_DOCK003),
     ("DOCK004", ("docker",), rule_DOCK004),
     ("DOCK005", ("docker",), rule_DOCK005),
+    ("DOCK006", ("docker",), rule_DOCK006),
     ("TMO001", ("go", "js"), rule_TMO001),
     ("XSS007", ("rb",), rule_XSS007),
     ("XSS008", ("cs",), rule_XSS008),
@@ -23062,7 +23100,7 @@ RULE_CWE = {
     # baked-in secrets (CWE-798).
     "ASSERT001": "CWE-617", "CLEAR001": "CWE-319",
     "DOCK001": "CWE-250", "DOCK002": "CWE-829", "DOCK003": "CWE-798",
-    "DOCK004": "CWE-829", "DOCK005": "CWE-250",
+    "DOCK004": "CWE-829", "DOCK005": "CWE-250", "DOCK006": "CWE-295",
     # wave 3: Rails XSS (CWE-79), web-storage tokens (CWE-922),
     # postMessage origin (CWE-707), pprof exposure (CWE-489 family —
     # debug code in production), zip-slip extraction (CWE-22).
