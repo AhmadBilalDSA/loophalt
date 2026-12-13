@@ -7907,6 +7907,8 @@ _CRY003_PATS = {
     "rs": [re.compile(r"\bdes::Des\b"), re.compile(r"\bDes::new\s*\("),
            re.compile(r"\bTdesEde[23]\b"), re.compile(r"\brc4::Rc4\b"),
            re.compile(r"\bRc4::new\s*\(")],
+    "rb": [re.compile(r"OpenSSL::Cipher\s*\.\s*new\s*\(\s*['\"](?i:des(?:-ede3?)?(?:-(?:cbc|ecb|cfb|ofb|ctr))?|rc4|arc4)['\"]"),  # loophalt: skip=CRY003
+           re.compile(r"\bOpenSSL::Cipher::(?:DES|RC4)\b")],  # loophalt: skip=CRY003
 }
 
 
@@ -23111,7 +23113,7 @@ RULES = [
     ("CRY009", ("js", "py", "go", "php", "cs", "rb", "rs"), rule_CRY009),
     ("CRY010", ("js", "py", "go", "php", "cs", "rb", "rs"), rule_CRY010),
     ("CRY011", ("js", "py", "go", "php", "cs", "rb", "rs"), rule_CRY011),
-    ("CRY003", ("js", "py", "go", "php", "cs", "rs"), rule_CRY003),
+    ("CRY003", ("js", "py", "go", "php", "cs", "rs", "rb"), rule_CRY003),
     ("CRY004", ("js", "py", "go", "php", "rb", "cs", "rs"), rule_CRY004),
     ("EVAL001", ("js", "py", "go", "php"), rule_EVAL001),
     ("EVAL002", ("js",), rule_EVAL002),
