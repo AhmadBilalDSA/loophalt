@@ -11,3 +11,5 @@ ENV DB_PASSWORD=Sk9qm2Lp8Zr4Tv
 RUN echo "-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA" > /tmp/k.pem
 ENV AWS_KEY=AKIAIOSFODNN7REALKEY
 ENV PROVIDER_TOKEN=ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789
+# DOCK003: the secret is a later assignment on a multi-assignment ENV line
+ENV APP_ENV=prod SESSION_SECRET=correcthorsebatterystaple
