@@ -13832,13 +13832,15 @@ class TestCache(unittest.TestCase):
         (issue #912), and to 205 when TF012 landed (issue #1016),
         and to 206 when TF011 landed (issue #1015), and to 207 when CSRF002 was ported to Python (issue #971),
         and to 208 when SEC007 was ported to Go (issue #717),
-        and to 209 when PATH003 was ported to Rust (issue #968);
+        and to 209 when PATH003 was ported to Rust (issue #968),
+        and to 226 when DOCK003 learned multi-assignment ENV lines
+        (210-225 were assigned to queued PRs ahead of it);
         the version-3
         rejection behaviour is unchanged."""
         sys.path.insert(0, ROOT)
         import loophalt
-        self.assertEqual(loophalt.CACHE_VERSION, 209,
-                         "CACHE_VERSION must be 209 after the PATH003 Rust port (issue #968) landed on top of the SEC007 Go port (issue #717) landed on top of the CSRF002 Python port (issue #971) landed on top of TF011 S3 public access block guardrail (issue #1015) landed on top of TF012 (issue #1016) landed on top of the REDOS001 C# port (issue #912) landed on top of KUB006 broad capability detection landed on top of the COOKIE001 Go port (issue #77) landed on top of the PATH003 PHP port (issue #966) landed on top of the post-quantum CRY008-CRY011 rules landed on top of the ERR001 C# port (issue #709) landed on top of the LIB001 JS port (issue #970) landed on top of the SEC007 C# port (issue #779) landed on top of the LOG001 Rust port (issue #838) landed on top of the CRY003 Rust port (issue #696) landed on top of the DBG001 Rust port (issue #930) landed on top of the LIB001 PHP port (issue #924) landed on top of the TMO001 JS port (issue #857) landed on top of the SSTI001 C# port (issue #705) landed on top of the CORS002 C# port (issue #781) landed on top of the LIB002 Rust rule (issue #859) landed on top of Python taint learned function scope (issue #389) landed on top of the SES001 Python port (issue #927) landed on top of the SSH001 C# port (issue #711) landed on top of the DOS001 JavaScript port (issue #917) landed on top of the DOS001 C# port (issue #920) landed on top of the PATH003 JavaScript port (issue #923) landed on top of HDR002's Ruby gate widened to ActionController::API (issue #854 follow-up) landed on top of the XSS005 PHP/Blade port (issue #913) landed on top of the DOS001 Python port (issue #916) landed on top of the HDR002 Ruby port (issue #854) landed on top of the MASS001 Rust port (issue #915) landed on top of the XSS005 C# port (issue #848) landed on top of the DISP001 C# port (issue #846) landed on top of the CLEAR001 Rust port (issue #840) landed on top of the ASSERT001 C# port (issue #851) landed on top of the CRY005 Rust port (issue #835) landed on top of the SQLI scalar-cast fix (issue #903) landed on top of DESER004 learned the other unsafe .NET deserializers (issue #505) landed on top of the DESER001 C# port (issue #842) landed on top of the CRY007 Ruby port (issue #712) landed on top of the HDR002 PHP port "
+        self.assertEqual(loophalt.CACHE_VERSION, 226,
+                         "CACHE_VERSION must be 226 after DOCK003 learned multi-assignment ENV lines landed on top of the PATH003 Rust port (issue #968) landed on top of the SEC007 Go port (issue #717) landed on top of the CSRF002 Python port (issue #971) landed on top of TF011 S3 public access block guardrail (issue #1015) landed on top of TF012 (issue #1016) landed on top of the REDOS001 C# port (issue #912) landed on top of KUB006 broad capability detection landed on top of the COOKIE001 Go port (issue #77) landed on top of the PATH003 PHP port (issue #966) landed on top of the post-quantum CRY008-CRY011 rules landed on top of the ERR001 C# port (issue #709) landed on top of the LIB001 JS port (issue #970) landed on top of the SEC007 C# port (issue #779) landed on top of the LOG001 Rust port (issue #838) landed on top of the CRY003 Rust port (issue #696) landed on top of the DBG001 Rust port (issue #930) landed on top of the LIB001 PHP port (issue #924) landed on top of the TMO001 JS port (issue #857) landed on top of the SSTI001 C# port (issue #705) landed on top of the CORS002 C# port (issue #781) landed on top of the LIB002 Rust rule (issue #859) landed on top of Python taint learned function scope (issue #389) landed on top of the SES001 Python port (issue #927) landed on top of the SSH001 C# port (issue #711) landed on top of the DOS001 JavaScript port (issue #917) landed on top of the DOS001 C# port (issue #920) landed on top of the PATH003 JavaScript port (issue #923) landed on top of HDR002's Ruby gate widened to ActionController::API (issue #854 follow-up) landed on top of the XSS005 PHP/Blade port (issue #913) landed on top of the DOS001 Python port (issue #916) landed on top of the HDR002 Ruby port (issue #854) landed on top of the MASS001 Rust port (issue #915) landed on top of the XSS005 C# port (issue #848) landed on top of the DISP001 C# port (issue #846) landed on top of the CLEAR001 Rust port (issue #840) landed on top of the ASSERT001 C# port (issue #851) landed on top of the CRY005 Rust port (issue #835) landed on top of the SQLI scalar-cast fix (issue #903) landed on top of DESER004 learned the other unsafe .NET deserializers (issue #505) landed on top of the DESER001 C# port (issue #842) landed on top of the CRY007 Ruby port (issue #712) landed on top of the HDR002 PHP port "
                          "(issue #853) landed on top of the XSS005 Ruby port "
                          "(issue #847) landed on top of the SES001 addition "
                          "(issue #720) landed on top of the PERM001 C# port "                         "(issue #839) landed on top of the XPATH001 Rust port "
@@ -20841,6 +20843,50 @@ class TestIssue912Redos001CSharp(unittest.TestCase):
         self.assertEqual(
             {f["severity"] for f in findings
              if f["rule_id"] == "REDOS001"}, {"medium"})
+
+
+class TestDock003MultiAssignmentEnv(unittest.TestCase):
+    """DOCK003 only checked the first assignment on an ENV line, so
+    ENV APP_ENV=prod API_KEY=... baked the secret into the image
+    silently. Every assignment is now checked; an empty value, a
+    valueless ARG and non-secret assignments stay silent."""
+
+    def _dock003_lines(self, src):
+        sys.path.insert(0, ROOT)
+        import loophalt
+        with tempfile.TemporaryDirectory() as d:
+            target = os.path.join(d, "Dockerfile")
+            with open(target, "w") as fh:
+                fh.write(src)
+            return sorted(f.line for f in loophalt.scan_file(target)
+                          if f.rule_id == "DOCK003")
+
+    def test_secret_in_any_assignment_fires(self):
+        src = (
+            'FROM python:3.12.1\n'                                   # 1
+            'ENV APP_ENV=prod API_KEY=abc123secretvalue\n'           # 2
+            'ENV API_KEY=abc123secretvalue APP_ENV=prod\n'           # 3
+            'ENV APP_ENV=prod DB_PASSWORD=hunter2secret\n'           # 4
+            'ENV GREETING="hello world" API_TOKEN=abc123secret\n'    # 5
+            "ENV SESSION_SECRET='correct horse battery'\n"           # 6
+            'ARG API_KEY=abc123secretvalue\n'                        # 7
+            'ENV DB_PASSWORD hunter2secret\n'                        # 8
+            'USER app\n'                                             # 9
+        )
+        self.assertEqual(self._dock003_lines(src),
+                         [2, 3, 4, 5, 6, 7, 8])
+
+    def test_empty_and_non_secret_assignments_stay_silent(self):
+        src = (
+            'FROM python:3.12.1\n'
+            'ENV APP_ENV=prod LOG_LEVEL=debug\n'
+            'ENV API_KEY="" APP_ENV=prod\n'
+            'ENV API_KEY= APP_ENV=prod\n'
+            'ENV APP_ENV=prod API_KEY=\n'
+            'ARG BUILD_TOKEN\n'
+            'USER app\n'
+        )
+        self.assertEqual(self._dock003_lines(src), [])
 
 
 if __name__ == "__main__":
