@@ -384,7 +384,7 @@ EXPECTED = {
                      "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "CRY004", "CRY006", "CRY007", "REDOS001", "ZIP001", "LOG001", "LOG002", "SSRF001", "XPATH001", "XSS007", "REDOS002", "TIMEOUT001", "UPL001", "BIND001", "SSTI001", "CORS002", "CSRF002", "DBG001", "AUTH001", "CMP001", "SEC007", "COOKIE001", "XSS005", "HDR002", "CRY008", "CRY009", "CRY010", "CRY011"},
     "ruby_vuln.erb": {"CMD005", "SQLI005", "EVAL004", "DESER003", "RAND005", "XSS007", "SSTI001", "MASS001", "XSS005"},    "cs_vuln.cs": {"CRY004", "CRY005", "SEC006", "CMD006", "SQLI006", "XSS008", "DESER004", "TLS005", "LOG001",
                    "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "CRY001", "CRY002", "CRY003",
-                   "CRY006", "CRY007", "AUTH001", "NOSQL001", "HDR001", "EXC001", "LDAP001", "UPL001", "PATH002", "REDIR001", "JWT001", "SSRF001", "BIND001", "JWT002", "TIMEOUT001", "XPATH001", "XXE001", "TLS002", "CLEAR001", "LOG002", "CMP001", "DBG001", "CRLF001", "ZIP001", "PERM001", "DESER001", "ASSERT001", "DISP001", "XSS005", "DOS001", "SSH001", "CORS002", "SSTI001", "SEC007", "ERR001", "CRY008", "CRY009", "CRY010", "CRY011", "REDOS001"},
+                   "CRY006", "CRY007", "AUTH001", "NOSQL001", "HDR001", "EXC001", "LDAP001", "UPL001", "PATH002", "REDIR001", "JWT001", "SSRF001", "BIND001", "JWT002", "TIMEOUT001", "XPATH001", "XXE001", "TLS002", "CLEAR001", "LOG002", "CMP001", "DBG001", "CRLF001", "ZIP001", "PERM001", "DESER001", "ASSERT001", "DISP001", "XSS005", "DOS001", "SSH001", "CORS002", "SSTI001", "SEC007", "ERR001", "CRY008", "CRY009", "CRY010", "CRY011", "REDOS001", "CSRF001"},
     "cs_razor_vuln.cshtml": {"XSS005"},
     "rs_vuln.rs": {"SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006",
                    "SQLI007", "CMD007", "TLS001", "TLS003", "CRY001", "CRY002", "CRY006",
@@ -462,7 +462,7 @@ PINNED_MATRIX = {
     ("CRY006", "go"), ("CRY006", "js"), ("CRY006", "php"), ("CRY006", "py"),
     ("CRY006", "rb"), ("CRY006", "rs"), ("CRY007", "cs"), ("CRY007", "go"), ("CRY007", "js"),
     ("CRY007", "php"), ("CRY007", "py"), ("CRY007", "rb"), ("CRY007", "rs"), ("CRY008", "js"), ("CRY008", "py"), ("CRY008", "go"), ("CRY008", "php"), ("CRY008", "cs"), ("CRY008", "rb"), ("CRY008", "rs"), ("CRY009", "js"), ("CRY009", "py"), ("CRY009", "go"), ("CRY009", "php"), ("CRY009", "cs"), ("CRY009", "rb"), ("CRY009", "rs"), ("CRY010", "js"), ("CRY010", "py"), ("CRY010", "go"), ("CRY010", "php"), ("CRY010", "cs"), ("CRY010", "rb"), ("CRY010", "rs"), ("CRY011", "js"), ("CRY011", "py"), ("CRY011", "go"), ("CRY011", "php"), ("CRY011", "cs"), ("CRY011", "rb"), ("CRY011", "rs"), ("CSRF001", "go"), ("CSRF001", "js"),
-    ("CSRF001", "php"), ("CSRF001", "py"), ("CSRF001", "rs"), ("CSRF002", "rb"), ("CSRF002", "py"), ("DBG001", "go"), ("DBG001", "js"),    ("DBG001", "php"), ("DBG001", "py"), ("DBG001", "rb"), ("DBG001", "cs"), ("DBG001", "rs"), ("DESER001", "js"), ("DESER001", "php"), ("DESER001", "py"), ("DESER001", "cs"),
+    ("CSRF001", "php"), ("CSRF001", "py"), ("CSRF001", "rs"), ("CSRF001", "cs"), ("CSRF002", "rb"), ("CSRF002", "py"), ("DBG001", "go"), ("DBG001", "js"),    ("DBG001", "php"), ("DBG001", "py"), ("DBG001", "rb"), ("DBG001", "cs"), ("DBG001", "rs"), ("DESER001", "js"), ("DESER001", "php"), ("DESER001", "py"), ("DESER001", "cs"),
     ("DESER002", "js"), ("DESER002", "py"), ("DESER003", "rb"), ("DESER004", "cs"),
     ("DISP001", "cs"), ("DISP001", "go"), ("DISP001", "php"), ("DISP001", "py"), ("DISP001", "rb"), ("DOCK001", "docker"), ("DOCK002", "docker"),
     ("DOCK003", "docker"), ("DOCK004", "docker"), ("DOCK005", "docker"), ("DOS001", "go"), ("DOS001", "py"), ("DOS001", "cs"), ("DOS001", "js"), ("PLG001", "go"), ("LIB002", "rs"),
@@ -4145,6 +4145,62 @@ class TestFixtures(unittest.TestCase):
                 self.assertEqual(fired, set(),
                                  "hash_equals session-token control "
                                  "should stay silent")
+
+    def test_csrf001_cs(self):
+        """Issue #468: CSRF001 C# port — a bare [HttpPost] action (or a
+        minimal-API MapPost handler) with no antiforgery marker fires
+        once, at the state-changing line; [ValidateAntiForgeryToken]
+        and a global AutoValidateAntiforgeryToken registration stay
+        silent, [HttpGet]/MapGet alone stay silent, and
+        [IgnoreAntiforgeryToken] (an explicit opt-out) still fires."""
+        controller = (
+            "using Microsoft.AspNetCore.Mvc;\n\n"
+            "public class ProfileController : Controller\n{\n"
+            "    [HttpPost]\n"
+            "    public IActionResult Save(string name)\n"
+            "    {\n        return Ok();\n    }\n}\n")
+        minimal = (
+            "var builder = WebApplication.CreateBuilder(args);\n"
+            "var app = builder.Build();\n"
+            "app.MapPost(\"/save\", () => \"saved\");\n")
+        cases = [
+            (controller, "[HttpPost]"),
+            (minimal, "app.MapPost"),
+            # [IgnoreAntiforgeryToken] opts out — still fires
+            (controller.replace("[HttpPost]",
+                                "[HttpPost]\n    [IgnoreAntiforgeryToken]"),
+             "[HttpPost]"),
+            # validated action stays silent
+            (controller.replace(
+                "[HttpPost]", "[HttpPost]\n    [ValidateAntiForgeryToken]"),
+             None),
+            # global AutoValidateAntiforgeryToken filter stays silent
+            ("builder.Services.AddControllersWithViews(o => "
+             "o.Filters.Add(new AutoValidateAntiforgeryTokenAttribute()));\n"
+             + controller, None),
+            # safe methods alone stay silent
+            (controller.replace("[HttpPost]", "[HttpGet]"), None),
+            (minimal.replace("MapPost", "MapGet"), None),
+        ]
+        for source, want in cases:
+            findings = self._scan_source(source, ".cs")
+            hits = [f for f in findings if f["rule_id"] == "CSRF001"]
+            if want is None:
+                self.assertEqual(
+                    hits, [],
+                    "CSRF001 must stay silent, got "
+                    f"{[(f['rule_id'], f['line']) for f in hits]}:\n{source}")
+            else:
+                self.assertEqual(
+                    len(hits), 1,
+                    "CSRF001 must fire exactly once, got "
+                    f"{[(f['rule_id'], f['line']) for f in hits]}:\n{source}")
+                self.assertEqual(hits[0]["severity"], "medium")
+                hit_line = source.splitlines()[hits[0]["line"] - 1]
+                self.assertIn(
+                    want, hit_line,
+                    "CSRF001 hit the wrong line "
+                    f"(want {want!r} on {hit_line!r}):\n{source}")
 
     def test_auth001_php(self):
         """Issue #164: AUTH001 PHP port — Laravel ``Route::`` routes and

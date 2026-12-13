@@ -524,3 +524,12 @@ public void ScanWithRegex(string s, string pattern)
     Regex.Split(s, "((a+))*b"); // REDOS001
     Regex.Matches(s, $@"(a*)*"); // REDOS001 ($@" literal without holes)
 }
+// Issue #468: state-changing action with no token validation
+public class ProfileController : Controller
+{
+    [HttpPost]
+    public IActionResult Save(string name)
+    {
+        return Ok();
+    }
+}
