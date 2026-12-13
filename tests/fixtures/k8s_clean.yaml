@@ -21,3 +21,4 @@ securityContext:
     type: RuntimeDefault
   capabilities:
     add: ["NET_BIND_SERVICE"]
+  procMount: Default
