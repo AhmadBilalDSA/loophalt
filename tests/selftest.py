@@ -417,7 +417,7 @@ CLEAN = ["py_concat_clean.py", "php_concat_clean.php",
 # fixture. EXEMPT_MATRIX lists the supported pairs that never fire on
 # any vulnerable fixture – no fixture exercises them yet (their counts
 # are derived directly from PINNED_MATRIX, EXEMPT_MATRIX, and RULES).
-# When a contributor# adds coverage for an exempt pair, they move it to PINNED_MATRIX in the
+# When a contributor adds coverage for an exempt pair, they move it to PINNED_MATRIX in the
 # same PR; when a pinned pair stops firing, test_fixture_matrix_pinned
 # fails and names it.
 #
