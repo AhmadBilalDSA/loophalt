@@ -6417,6 +6417,36 @@ class TestFixtures(unittest.TestCase):
         finally:
             os.unlink(path)
 
+    def test_deser001_torch_joblib_numpy(self):
+        """DESER001 (Python, issue #479): torch.load / joblib.load on a
+        non-constant argument and numpy.load / np.load with
+        allow_pickle=True fire at high (with a taint note on
+        user-controlled input); literal paths, allow_pickle=False,
+        a missing allow_pickle, and torch.jit.load stay silent."""
+        sys.path.insert(0, ROOT)
+        import loophalt
+        all_findings = loophalt.scan_file(
+            os.path.join(FIX, "deser_torch.py"))
+        self.assertEqual(len(all_findings), 6,
+                         "deser_torch.py: exactly six findings expected")
+        findings = [f for f in all_findings
+                    if f.rule_id == "DESER001"]
+        self.assertEqual(len(findings), 6,
+                         "deser_torch.py: all findings should be DESER001")
+        by_line = {f.line: f for f in findings}
+        self.assertEqual(sorted(by_line), [13, 14, 15, 16, 17, 20],
+                         "deser_torch.py: only the six pickle-backed "
+                         "loads should fire")
+        for ln in (13, 14, 15, 16, 17, 20):
+            self.assertEqual(by_line[ln].severity, "high",
+                             f"line {ln}: pickle-backed load should be high")
+            self.assertTrue(by_line[ln].taint,
+                            f"line {ln}: finding should carry a taint note")
+        self.assertIn("sys.argv", by_line[13].taint,
+                      "line 13: taint note should name the sys.argv source")
+        self.assertIn("path", by_line[20].taint,
+                      "line 20: taint note should name the path variable")
+
     def test_issue102_koa_fastify_flows(self):
         """Issue #102: each new Koa/Fastify source must independently
         reach a taint-aware sink — rule IDs alone would pass even if a
@@ -13832,13 +13862,13 @@ class TestCache(unittest.TestCase):
         (issue #912), and to 205 when TF012 landed (issue #1016),
         and to 206 when TF011 landed (issue #1015), and to 207 when CSRF002 was ported to Python (issue #971),
         and to 208 when SEC007 was ported to Go (issue #717),
-        and to 209 when PATH003 was ported to Rust (issue #968);
+        and to 209 when PATH003 was ported to Rust (issue #968), and to 210 when DESER001 was extended to torch.load / joblib.load / numpy.load with allow_pickle=True (issue #479);
         the version-3
         rejection behaviour is unchanged."""
         sys.path.insert(0, ROOT)
         import loophalt
-        self.assertEqual(loophalt.CACHE_VERSION, 209,
-                         "CACHE_VERSION must be 209 after the PATH003 Rust port (issue #968) landed on top of the SEC007 Go port (issue #717) landed on top of the CSRF002 Python port (issue #971) landed on top of TF011 S3 public access block guardrail (issue #1015) landed on top of TF012 (issue #1016) landed on top of the REDOS001 C# port (issue #912) landed on top of KUB006 broad capability detection landed on top of the COOKIE001 Go port (issue #77) landed on top of the PATH003 PHP port (issue #966) landed on top of the post-quantum CRY008-CRY011 rules landed on top of the ERR001 C# port (issue #709) landed on top of the LIB001 JS port (issue #970) landed on top of the SEC007 C# port (issue #779) landed on top of the LOG001 Rust port (issue #838) landed on top of the CRY003 Rust port (issue #696) landed on top of the DBG001 Rust port (issue #930) landed on top of the LIB001 PHP port (issue #924) landed on top of the TMO001 JS port (issue #857) landed on top of the SSTI001 C# port (issue #705) landed on top of the CORS002 C# port (issue #781) landed on top of the LIB002 Rust rule (issue #859) landed on top of Python taint learned function scope (issue #389) landed on top of the SES001 Python port (issue #927) landed on top of the SSH001 C# port (issue #711) landed on top of the DOS001 JavaScript port (issue #917) landed on top of the DOS001 C# port (issue #920) landed on top of the PATH003 JavaScript port (issue #923) landed on top of HDR002's Ruby gate widened to ActionController::API (issue #854 follow-up) landed on top of the XSS005 PHP/Blade port (issue #913) landed on top of the DOS001 Python port (issue #916) landed on top of the HDR002 Ruby port (issue #854) landed on top of the MASS001 Rust port (issue #915) landed on top of the XSS005 C# port (issue #848) landed on top of the DISP001 C# port (issue #846) landed on top of the CLEAR001 Rust port (issue #840) landed on top of the ASSERT001 C# port (issue #851) landed on top of the CRY005 Rust port (issue #835) landed on top of the SQLI scalar-cast fix (issue #903) landed on top of DESER004 learned the other unsafe .NET deserializers (issue #505) landed on top of the DESER001 C# port (issue #842) landed on top of the CRY007 Ruby port (issue #712) landed on top of the HDR002 PHP port "
+        self.assertEqual(loophalt.CACHE_VERSION, 210,
+                         "CACHE_VERSION must be 210 after the DESER001 torch/joblib/numpy extension (issue #479) landed on top of the PATH003 Rust port (issue #968) landed on top of the SEC007 Go port (issue #717) landed on top of the CSRF002 Python port (issue #971) landed on top of TF011 S3 public access block guardrail (issue #1015) landed on top of TF012 (issue #1016) landed on top of the REDOS001 C# port (issue #912) landed on top of KUB006 broad capability detection landed on top of the COOKIE001 Go port (issue #77) landed on top of the PATH003 PHP port (issue #966) landed on top of the post-quantum CRY008-CRY011 rules landed on top of the ERR001 C# port (issue #709) landed on top of the LIB001 JS port (issue #970) landed on top of the SEC007 C# port (issue #779) landed on top of the LOG001 Rust port (issue #838) landed on top of the CRY003 Rust port (issue #696) landed on top of the DBG001 Rust port (issue #930) landed on top of the LIB001 PHP port (issue #924) landed on top of the TMO001 JS port (issue #857) landed on top of the SSTI001 C# port (issue #705) landed on top of the CORS002 C# port (issue #781) landed on top of the LIB002 Rust rule (issue #859) landed on top of Python taint learned function scope (issue #389) landed on top of the SES001 Python port (issue #927) landed on top of the SSH001 C# port (issue #711) landed on top of the DOS001 JavaScript port (issue #917) landed on top of the DOS001 C# port (issue #920) landed on top of the PATH003 JavaScript port (issue #923) landed on top of HDR002's Ruby gate widened to ActionController::API (issue #854 follow-up) landed on top of the XSS005 PHP/Blade port (issue #913) landed on top of the DOS001 Python port (issue #916) landed on top of the HDR002 Ruby port (issue #854) landed on top of the MASS001 Rust port (issue #915) landed on top of the XSS005 C# port (issue #848) landed on top of the DISP001 C# port (issue #846) landed on top of the CLEAR001 Rust port (issue #840) landed on top of the ASSERT001 C# port (issue #851) landed on top of the CRY005 Rust port (issue #835) landed on top of the SQLI scalar-cast fix (issue #903) landed on top of DESER004 learned the other unsafe .NET deserializers (issue #505) landed on top of the DESER001 C# port (issue #842) landed on top of the CRY007 Ruby port (issue #712) landed on top of the HDR002 PHP port "
                          "(issue #853) landed on top of the XSS005 Ruby port "
                          "(issue #847) landed on top of the SES001 addition "
                          "(issue #720) landed on top of the PERM001 C# port "                         "(issue #839) landed on top of the XPATH001 Rust port "
