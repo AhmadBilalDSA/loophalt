@@ -240,3 +240,17 @@ app.get('/load-allowed', (req, res) => {
 });
 // ffi.Library(req.query.path, {}); // LIB001-safe: commented out
 const libNote = "koffi.load(req.query.lib)"; // LIB001-safe: sink named in a string
+
+// --- Issue #964: SES001 safe counterparts (must stay silent) ---
+app.post('/login', (req, res) => {
+  req.session.regenerate(() => {
+    req.session.userId = req.body.userId;
+    res.redirect('/');
+  });
+});
+app.post('/cart', (req, res) => {
+  req.session.cart = req.body.cart;
+  res.send('ok');
+});
+// req.session.userId = req.body.userId;
+const sesNote = "req.session.userId = req.body.userId";

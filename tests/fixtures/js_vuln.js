@@ -352,3 +352,14 @@ const pqcRsa = generateKeyPairSync('rsa', { modulusLength: 2048 }); // CRY008
 const pqcEc = generateKeyPairSync('ec', { namedCurve: 'prime256v1' }); // CRY009
 const pqcDh = createDiffieHellman(2048); // CRY010
 const pqcCipher = 'aes-128-gcm'; // CRY011
+
+// --- Issue #964: SES001 Express login without session regeneration ---
+app.post('/login', (req, res) => {
+  req.session.userId = req.body.userId; // SES001
+  res.redirect('/');
+});
+function handleLogin(req, res) {
+  req.session.userId = req.body.userId; // SES001
+  res.redirect('/');
+}
+app.post('/login', handleLogin);

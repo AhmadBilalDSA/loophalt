@@ -325,7 +325,7 @@ EXPECTED = {
                    "REDOS001", "REDOS002", "LOG001", "LOG002", "ZIP001", "TLS002", "CRY001", "CRY005",
                    "LDAP001", "CSRF001", "HDR001", "DESER001", "DBG001",
                    "CRY002", "CRY003", "SEC003", "SEC004", "XPATH001", "CRY006", "EVAL005",
-                   "EXTRACT001", "LS001", "MSG001", "CLEAR001", "CRY007", "SEC007", "EVAL008", "TIMEOUT001", "DOS001", "TMO001", "LIB001", "CRY008", "CRY009", "CRY010", "CRY011"},
+                   "EXTRACT001", "LS001", "MSG001", "CLEAR001", "CRY007", "SEC007", "EVAL008", "TIMEOUT001", "DOS001", "TMO001", "LIB001", "CRY008", "CRY009", "CRY010", "CRY011", "SES001"},
     "ts_vuln.ts": {"SQLI001", "SSRF001", "PATH001", "PATH002", "HDR001"},
     "ts_vuln.mts": {"SQLI001", "SSRF001", "PATH001", "PATH002", "HDR001"},
     "ts_vuln.cts": {"SQLI001", "SSRF001", "PATH001", "PATH002", "HDR001"},
@@ -502,7 +502,7 @@ PINNED_MATRIX = {
     ("SEC006", "cs"), ("SEC006", "go"), ("SEC006", "js"), ("SEC006", "php"),
     ("SEC006", "py"), ("SEC006", "rb"), ("SEC006", "rs"),
     ("SEC007", "cs"), ("SEC007", "go"), ("SEC007", "js"), ("SEC007", "py"), ("SEC007", "rb"),
-    ("SES001", "php"), ("SES001", "py"),
+    ("SES001", "php"), ("SES001", "py"), ("SES001", "js"),
     ("SQLI001", "js"), ("SQLI002", "py"), ("SQLI003", "go"), ("SQLI004", "php"),
     ("SQLI005", "rb"), ("SQLI006", "cs"), ("SQLI007", "rs"), ("SSH001", "py"),
     ("SSH001", "rs"), ("SSH001", "cs"),
@@ -13832,13 +13832,13 @@ class TestCache(unittest.TestCase):
         (issue #912), and to 205 when TF012 landed (issue #1016),
         and to 206 when TF011 landed (issue #1015), and to 207 when CSRF002 was ported to Python (issue #971),
         and to 208 when SEC007 was ported to Go (issue #717),
-        and to 209 when PATH003 was ported to Rust (issue #968);
+        and to 209 when PATH003 was ported to Rust (issue #968), and to 212 when SES001 was ported to JavaScript (issue #964);
         the version-3
         rejection behaviour is unchanged."""
         sys.path.insert(0, ROOT)
         import loophalt
-        self.assertEqual(loophalt.CACHE_VERSION, 209,
-                         "CACHE_VERSION must be 209 after the PATH003 Rust port (issue #968) landed on top of the SEC007 Go port (issue #717) landed on top of the CSRF002 Python port (issue #971) landed on top of TF011 S3 public access block guardrail (issue #1015) landed on top of TF012 (issue #1016) landed on top of the REDOS001 C# port (issue #912) landed on top of KUB006 broad capability detection landed on top of the COOKIE001 Go port (issue #77) landed on top of the PATH003 PHP port (issue #966) landed on top of the post-quantum CRY008-CRY011 rules landed on top of the ERR001 C# port (issue #709) landed on top of the LIB001 JS port (issue #970) landed on top of the SEC007 C# port (issue #779) landed on top of the LOG001 Rust port (issue #838) landed on top of the CRY003 Rust port (issue #696) landed on top of the DBG001 Rust port (issue #930) landed on top of the LIB001 PHP port (issue #924) landed on top of the TMO001 JS port (issue #857) landed on top of the SSTI001 C# port (issue #705) landed on top of the CORS002 C# port (issue #781) landed on top of the LIB002 Rust rule (issue #859) landed on top of Python taint learned function scope (issue #389) landed on top of the SES001 Python port (issue #927) landed on top of the SSH001 C# port (issue #711) landed on top of the DOS001 JavaScript port (issue #917) landed on top of the DOS001 C# port (issue #920) landed on top of the PATH003 JavaScript port (issue #923) landed on top of HDR002's Ruby gate widened to ActionController::API (issue #854 follow-up) landed on top of the XSS005 PHP/Blade port (issue #913) landed on top of the DOS001 Python port (issue #916) landed on top of the HDR002 Ruby port (issue #854) landed on top of the MASS001 Rust port (issue #915) landed on top of the XSS005 C# port (issue #848) landed on top of the DISP001 C# port (issue #846) landed on top of the CLEAR001 Rust port (issue #840) landed on top of the ASSERT001 C# port (issue #851) landed on top of the CRY005 Rust port (issue #835) landed on top of the SQLI scalar-cast fix (issue #903) landed on top of DESER004 learned the other unsafe .NET deserializers (issue #505) landed on top of the DESER001 C# port (issue #842) landed on top of the CRY007 Ruby port (issue #712) landed on top of the HDR002 PHP port "
+        self.assertEqual(loophalt.CACHE_VERSION, 212,
+                         "CACHE_VERSION must be 212 after SES001 was ported to JavaScript (issue #964) landed on top of the PATH003 Rust port (issue #968) landed on top of the SEC007 Go port (issue #717) landed on top of the CSRF002 Python port (issue #971) landed on top of TF011 S3 public access block guardrail (issue #1015) landed on top of TF012 (issue #1016) landed on top of the REDOS001 C# port (issue #912) landed on top of KUB006 broad capability detection landed on top of the COOKIE001 Go port (issue #77) landed on top of the PATH003 PHP port (issue #966) landed on top of the post-quantum CRY008-CRY011 rules landed on top of the ERR001 C# port (issue #709) landed on top of the LIB001 JS port (issue #970) landed on top of the SEC007 C# port (issue #779) landed on top of the LOG001 Rust port (issue #838) landed on top of the CRY003 Rust port (issue #696) landed on top of the DBG001 Rust port (issue #930) landed on top of the LIB001 PHP port (issue #924) landed on top of the TMO001 JS port (issue #857) landed on top of the SSTI001 C# port (issue #705) landed on top of the CORS002 C# port (issue #781) landed on top of the LIB002 Rust rule (issue #859) landed on top of Python taint learned function scope (issue #389) landed on top of the SES001 Python port (issue #927) landed on top of the SSH001 C# port (issue #711) landed on top of the DOS001 JavaScript port (issue #917) landed on top of the DOS001 C# port (issue #920) landed on top of the PATH003 JavaScript port (issue #923) landed on top of HDR002's Ruby gate widened to ActionController::API (issue #854 follow-up) landed on top of the XSS005 PHP/Blade port (issue #913) landed on top of the DOS001 Python port (issue #916) landed on top of the HDR002 Ruby port (issue #854) landed on top of the MASS001 Rust port (issue #915) landed on top of the XSS005 C# port (issue #848) landed on top of the DISP001 C# port (issue #846) landed on top of the CLEAR001 Rust port (issue #840) landed on top of the ASSERT001 C# port (issue #851) landed on top of the CRY005 Rust port (issue #835) landed on top of the SQLI scalar-cast fix (issue #903) landed on top of DESER004 learned the other unsafe .NET deserializers (issue #505) landed on top of the DESER001 C# port (issue #842) landed on top of the CRY007 Ruby port (issue #712) landed on top of the HDR002 PHP port "
                          "(issue #853) landed on top of the XSS005 Ruby port "
                          "(issue #847) landed on top of the SES001 addition "
                          "(issue #720) landed on top of the PERM001 C# port "                         "(issue #839) landed on top of the XPATH001 Rust port "
@@ -20270,6 +20270,121 @@ class TestIssue971Csrf002Python(unittest.TestCase):
         )
         self.assertEqual(self._scan_py(code), [],
                          "safe Django CSRF shapes should stay silent")
+
+
+
+class TestIssue964Ses001Js(unittest.TestCase):
+    """SES001: an Express login that never regenerates the session ID."""
+
+    @staticmethod
+    def _scan_js(code):
+        with tempfile.NamedTemporaryFile(suffix=".js", mode="w",
+                                         delete=False) as tmp:
+            tmp.write(code)
+            path = tmp.name
+        try:
+            _code, findings = scan(path)
+        finally:
+            os.unlink(path)
+        return [f for f in findings if f["rule_id"] == "SES001"]
+
+    def test_login_without_regeneration_fires(self):
+        # Issue #964: the issue's own snippet, a named login function,
+        # and a bracket-notation identity write must all fire.
+        code = (
+            "const express = require('express');\n"
+            "const app = express();\n"
+            "app.post('/login', (req, res) => {\n"
+            "  req.session.userId = req.body.userId;\n"
+            "  res.redirect('/');\n"
+            "});\n"
+            "function handleLogin(req, res) {\n"
+            "  req.session.userId = req.body.userId;\n"
+            "  res.redirect('/');\n"
+            "}\n"
+            "app.post('/login', handleLogin);\n"
+            "app.post('/login', (req, res) => {\n"
+            "  req.session['userId'] = req.body.userId;\n"
+            "  res.redirect('/');\n"
+            "});\n"
+            "app.listen(3000);\n"
+        )
+        hits = self._scan_js(code)
+        self.assertEqual({f["line"] for f in hits}, {4, 8, 13},
+                         "Express logins without regeneration should fire")
+        self.assertEqual({f["severity"] for f in hits}, {"medium"})
+
+    def test_safe_login_forms_stay_silent(self):
+        # Issue #964: regenerate() before or after the write makes the
+        # handler safe; a non-identity write and an identity write in a
+        # non-login handler are not logins, and a commented-out write or
+        # a write named only in a string is inert. (A regenerate() in a
+        # different handler not protecting this one is covered by
+        # test_regenerate_elsewhere_does_not_protect.)
+        code = (
+            "const express = require('express');\n"
+            "const app = express();\n"
+            "app.post('/login', (req, res) => {\n"
+            "  req.session.regenerate(() => {\n"
+            "    req.session.userId = req.body.userId;\n"
+            "    res.redirect('/');\n"
+            "  });\n"
+            "});\n"
+            "app.post('/login', (req, res) => {\n"
+            "  req.session.userId = req.body.userId;\n"
+            "  req.session.regenerate(() => {});\n"
+            "  res.redirect('/');\n"
+            "});\n"
+            "app.post('/cart', (req, res) => {\n"
+            "  req.session.cart = req.body.cart;\n"
+            "  res.send('ok');\n"
+            "});\n"
+            "app.post('/profile', (req, res) => {\n"
+            "  req.session.userId = req.body.userId;\n"
+            "  res.send('ok');\n"
+            "});\n"
+            "// req.session.userId = req.body.userId;\n"
+            "const note = \"req.session.userId = req.body.userId\";\n"
+            "app.listen(3000);\n"
+        )
+        self.assertEqual(self._scan_js(code), [],
+                         "safe Express login forms should stay silent")
+
+    def test_regenerate_elsewhere_does_not_protect(self):
+        # Issue #964: per-handler precision, mirroring the Python
+        # half's per-function span — a regenerate() in the /logout
+        # handler must not silence a login handler that never calls it.
+        code = (
+            "const express = require('express');\n"
+            "const app = express();\n"
+            "app.post('/login', (req, res) => {\n"
+            "  req.session.role = 'admin';\n"
+            "  res.redirect('/');\n"
+            "});\n"
+            "app.post('/logout', (req, res) => {\n"
+            "  req.session.regenerate(() => {});\n"
+            "  res.redirect('/');\n"
+            "});\n"
+            "app.listen(3000);\n"
+        )
+        hits = self._scan_js(code)
+        self.assertEqual({f["line"] for f in hits}, {4},
+                         "regenerate() in another handler must not "
+                         "silence a login that never regenerates")
+
+    def test_fixture_lines_fire(self):
+        # Fixture lines marked SES001 must fire on their own line.
+        _code, findings = scan(os.path.join(FIX, "js_vuln.js"))
+        hits = {f["line"] for f in findings if f["rule_id"] == "SES001"}
+        with open(os.path.join(FIX, "js_vuln.js"), encoding="utf-8") as fh:
+            lines = fh.readlines()
+        expected_lines = {
+            i for i, line in enumerate(lines, 1)
+            if line.rstrip().endswith("// SES001")
+        }
+        self.assertTrue(expected_lines.issubset(hits),
+                        f"SES001 missing from fixture lines "
+                        f"{sorted(expected_lines - hits)}")
 
 
 class TestXss005Ruby(unittest.TestCase):
