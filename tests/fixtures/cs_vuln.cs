@@ -533,3 +533,17 @@ public class ProfileController : Controller
         return Ok();
     }
 }
+
+// REDOS002 (issue #708): Regex built from user input.
+public class UserRegex
+{
+    public Regex FromRequest(HttpRequest Request)
+    {
+        var pattern = Request.Query["pattern"];
+        var direct = new Regex(Request.Query["q"]); // REDOS002
+        var tainted = new Regex(pattern); // REDOS002
+        var concat = new Regex("^" + pattern + "$"); // REDOS002
+        var interp = new Regex($"^{pattern}$"); // REDOS002
+        return tainted;
+    }
+}

@@ -275,8 +275,8 @@ public class BindLoopbackOnly
         var multiLine = new Regex(
             "(a+)+$",
             RegexOptions.NonBacktracking); // REDOS001-safe: multi-line call
-        var fromVariable = new Regex(pattern); // REDOS001-safe: non-literal
-        var interpolated = new Regex($"(a+)+{pattern}"); // REDOS001-safe: interpolated
+        var fromVariable = new Regex(Regex.Escape(pattern)); // REDOS001-safe: non-literal, REDOS002-safe: escaped
+        var interpolated = new Regex($"(a+)+{Regex.Escape(pattern)}"); // REDOS001-safe: interpolated, REDOS002-safe: escaped hole
         // new Regex("(a+)+$"); // REDOS001-safe: commented out
         if (Regex.IsMatch(s, "(a+)+$", RegexOptions.NonBacktracking)) { } // REDOS001-safe
     }
@@ -497,5 +497,21 @@ public class SafeProfileController : Controller
     public IActionResult Show()
     {
         return Ok();
+    }
+}
+
+// REDOS002-safe (issue #708): fixed, escaped, timed-out and
+// non-backtracking patterns stay silent.
+public class SafeRegex
+{
+    public Regex Fixed(HttpRequest Request)
+    {
+        var pattern = Request.Query["pattern"];
+        var literal = new Regex("^abc$"); // REDOS002-safe: fixed literal
+        var verbatim = new Regex(@"^\d+$"); // REDOS002-safe: verbatim literal
+        var escaped = new Regex("^" + Regex.Escape(pattern) + "$"); // REDOS002-safe: escaped
+        var timed = new Regex(pattern, RegexOptions.None, TimeSpan.FromSeconds(1)); // REDOS002-safe: match timeout
+        var nonBacktracking = new Regex(pattern, RegexOptions.NonBacktracking); // REDOS002-safe: non-backtracking
+        return literal;
     }
 }
