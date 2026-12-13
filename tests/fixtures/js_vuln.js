@@ -352,3 +352,13 @@ const pqcRsa = generateKeyPairSync('rsa', { modulusLength: 2048 }); // CRY008
 const pqcEc = generateKeyPairSync('ec', { namedCurve: 'prime256v1' }); // CRY009
 const pqcDh = createDiffieHellman(2048); // CRY010
 const pqcCipher = 'aes-128-gcm'; // CRY011
+
+// --- Issue #845: DISP001 JS dynamic dispatch ---
+const dispHandlers = { a: () => {}, b: () => {} };
+app.get('/run', (req, res) => {
+  const op = req.query.op;
+  dispHandlers[op](); // DISP001 (tainted index)
+  dispHandlers[req.query.op](); // DISP001 (direct source)
+  dispHandlers[op].call(null); // DISP001 (.call)
+  res.send('ok');
+});

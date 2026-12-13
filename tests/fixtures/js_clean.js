@@ -240,3 +240,19 @@ app.get('/load-allowed', (req, res) => {
 });
 // ffi.Library(req.query.path, {}); // LIB001-safe: commented out
 const libNote = "koffi.load(req.query.lib)"; // LIB001-safe: sink named in a string
+
+// --- Issue #845: DISP001 safe counterparts (must stay silent) ---
+const dispHandlers = { a: () => {}, b: () => {} };
+const DISP_ALLOWED = ['a', 'b'];
+dispHandlers['a'](); // DISP001-safe: literal index
+function dispatchAllowed(req) {
+  const op = req.query.op;
+  if (DISP_ALLOWED.includes(op)) {
+    dispHandlers[op](); // DISP001-safe: allowlisted
+  }
+}
+function dispatchGuarded(req) {
+  const op = req.query.op;
+  if (!DISP_ALLOWED.includes(op)) return;
+  dispHandlers[op](); // DISP001-safe: exit guard
+}

@@ -6,6 +6,20 @@ All notable changes to Loophalt (formerly Loophole) are documented here.
 
 ### Added
 
+- **DISP001 ported to JavaScript (fixes #845)** — `obj[name]()` /
+  `this[name]()` and `obj[name].call(...)` / `.apply(...)` now fire
+  DISP001 (high, CWE-470) when the index is user input: a tainted
+  variable (`const name = req.query.op; handlers[name]()`), a direct
+  source (`handlers[req.query.op]()`), a concatenation or template
+  literal build, optional chaining, and a multi-line index. A literal
+  index, a name checked against an allowlist before the call
+  (`ALLOWED.includes(name)` / `allowed.has(name)` positive and exit
+  guards, equality guards, a literal switch case, a literal-valued
+  map lookup), and a sink named only in a comment or a string stay
+  silent; an allowlist built from user input does not count. JS
+  fixtures extended and covered by selftest; `scan --rules` lists
+  DISP001 with `rb,php,py,go,js`; `CACHE_VERSION` 211.
+
 - **PATH003 ported to Rust (fixes #968)** — a temp-dir path (`env::temp_dir()` or a `/tmp/` literal) built from `process::id()`, rand, time or a fixed name and written via `fs::write`, `File::create` or `OpenOptions` without `create_new(true)` now fires PATH003 (high, CWE-377): the name is guessable, so a local attacker can pre-create a symlink at that path and redirect the write. The build may sit in a variable (tracked forward in file order, so a reassignment to a safe value clears it), arrive across `+=` statements, or sit inline in the sink call. `tempfile::NamedTempFile`/`tempdir()`, `OpenOptions` with `create_new(true)`, a name built from an unknown (e.g. crypto-random) suffix, a build with no write, and commented-out or quoted sink text stay silent. Rust fixtures extended and covered by selftest; `scan --rules` lists PATH003 with `py,js,php,rs`; `CACHE_VERSION` 209.
 
 - **CSRF002 ported to Python (fixes #971)** — a Django view decorated

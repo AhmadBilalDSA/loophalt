@@ -325,7 +325,7 @@ EXPECTED = {
                    "REDOS001", "REDOS002", "LOG001", "LOG002", "ZIP001", "TLS002", "CRY001", "CRY005",
                    "LDAP001", "CSRF001", "HDR001", "DESER001", "DBG001",
                    "CRY002", "CRY003", "SEC003", "SEC004", "XPATH001", "CRY006", "EVAL005",
-                   "EXTRACT001", "LS001", "MSG001", "CLEAR001", "CRY007", "SEC007", "EVAL008", "TIMEOUT001", "DOS001", "TMO001", "LIB001", "CRY008", "CRY009", "CRY010", "CRY011"},
+                   "EXTRACT001", "LS001", "MSG001", "CLEAR001", "CRY007", "SEC007", "EVAL008", "TIMEOUT001", "DOS001", "TMO001", "LIB001", "CRY008", "CRY009", "CRY010", "CRY011", "DISP001"},
     "ts_vuln.ts": {"SQLI001", "SSRF001", "PATH001", "PATH002", "HDR001"},
     "ts_vuln.mts": {"SQLI001", "SSRF001", "PATH001", "PATH002", "HDR001"},
     "ts_vuln.cts": {"SQLI001", "SSRF001", "PATH001", "PATH002", "HDR001"},
@@ -464,7 +464,7 @@ PINNED_MATRIX = {
     ("CRY007", "php"), ("CRY007", "py"), ("CRY007", "rb"), ("CRY007", "rs"), ("CRY008", "js"), ("CRY008", "py"), ("CRY008", "go"), ("CRY008", "php"), ("CRY008", "cs"), ("CRY008", "rb"), ("CRY008", "rs"), ("CRY009", "js"), ("CRY009", "py"), ("CRY009", "go"), ("CRY009", "php"), ("CRY009", "cs"), ("CRY009", "rb"), ("CRY009", "rs"), ("CRY010", "js"), ("CRY010", "py"), ("CRY010", "go"), ("CRY010", "php"), ("CRY010", "cs"), ("CRY010", "rb"), ("CRY010", "rs"), ("CRY011", "js"), ("CRY011", "py"), ("CRY011", "go"), ("CRY011", "php"), ("CRY011", "cs"), ("CRY011", "rb"), ("CRY011", "rs"), ("CSRF001", "go"), ("CSRF001", "js"),
     ("CSRF001", "php"), ("CSRF001", "py"), ("CSRF001", "rs"), ("CSRF002", "rb"), ("CSRF002", "py"), ("DBG001", "go"), ("DBG001", "js"),    ("DBG001", "php"), ("DBG001", "py"), ("DBG001", "rb"), ("DBG001", "cs"), ("DBG001", "rs"), ("DESER001", "js"), ("DESER001", "php"), ("DESER001", "py"), ("DESER001", "cs"),
     ("DESER002", "js"), ("DESER002", "py"), ("DESER003", "rb"), ("DESER004", "cs"),
-    ("DISP001", "cs"), ("DISP001", "go"), ("DISP001", "php"), ("DISP001", "py"), ("DISP001", "rb"), ("DOCK001", "docker"), ("DOCK002", "docker"),
+    ("DISP001", "cs"), ("DISP001", "go"), ("DISP001", "php"), ("DISP001", "py"), ("DISP001", "rb"), ("DISP001", "js"), ("DOCK001", "docker"), ("DOCK002", "docker"),
     ("DOCK003", "docker"), ("DOCK004", "docker"), ("DOCK005", "docker"), ("DOS001", "go"), ("DOS001", "py"), ("DOS001", "cs"), ("DOS001", "js"), ("PLG001", "go"), ("LIB002", "rs"),
     ("ERR001", "go"), ("ERR001", "js"), ("ERR001", "php"), ("ERR001", "py"), ("ERR001", "rb"),
     ("ERR001", "cs"),
@@ -9499,6 +9499,149 @@ class TestFixtures(unittest.TestCase):
         silent. A sink inside the rejection branch, a guard after the
         sink, a reassignment after the guard, an allowlist built from
         request input, and `||` / `&&`-weakened guards still fire."""
+    def test_disp001_js_dynamic_dispatch(self):
+        """DISP001 (issue #845): obj[name]() with a tainted index
+        fires — tainted variable, direct source, this[name](),
+        .call/.apply, optional chaining, concatenation, template
+        literal, multi-line index; literal indexes, allowlisted
+        names (positive includes/has guard, exit guard, literal
+        array/Set, equality guard, short-circuit, switch literal
+        case, literal-valued map lookup), string mentions and
+        comments stay silent. A sink inside the rejection branch, a
+        guard after the sink, and a reassignment after the guard
+        still fire, as do allowlist bypasses: a positive guard
+        weakened by ||, an exit guard weakened by &&, an exit guard
+        nested in another conditional or in an earlier function, an
+        allowlist built from request input, Object.keys() of the
+        handler object, and a switch case reached by fallthrough
+        from default."""
+        sys.path.insert(0, ROOT)
+        import loophalt
+        src = (
+            "const handlers = { a: () => {}, b: () => {} };\n"   # 1
+            "const ALLOWED = ['a', 'b'];\n"                      # 2
+            "const METHODS = { a: 'runA', b: 'runB' };\n"        # 3
+            "function h(req) {\n"                                # 4
+            "const name = req.query.op;\n"                       # 5
+            "handlers[name]();\n"                                # 6 DISP001
+            "handlers['a']();\n"                                 # 7 silent
+            "handlers[req.query.op]();\n"                        # 8 DISP001
+            "this[name]();\n"                                    # 9 DISP001
+            "handlers[name].call(null);\n"                       # 10 DISP001
+            "handlers[name].apply(null, []);\n"                  # 11 DISP001
+            "handlers[name]?.();\n"                              # 12 DISP001
+            "handlers['run_' + name]();\n"                       # 13 DISP001
+            "handlers[`run_${name}`]();\n"                       # 14 DISP001
+            "handlers[\n"                                        # 15 DISP001
+            "name]();\n"                                         # 16
+            "if (ALLOWED.includes(name)) {\n"                    # 17
+            "handlers[name]();\n"                                # 18 silent
+            "}\n"                                                # 19
+            "if (!ALLOWED.includes(name)) return;\n"             # 20
+            "handlers[name]();\n"                                # 21 silent
+            "const method = METHODS[name];\n"                    # 22
+            "handlers[method]();\n"                              # 23 silent
+            "// handlers[name]()\n"                              # 24 silent
+            "const s = \"handlers[name]()\";\n"                  # 25 silent
+            "}\n"                                                # 26
+            "function h2(req) {\n"                               # 27
+            "let name = req.query.op;\n"                         # 28
+            "if (!ALLOWED.includes(name)) {\n"                   # 29
+            "handlers[name]();\n"                                # 30 DISP001
+            "return;\n"                                          # 31
+            "}\n"                                                # 32
+            "handlers[name]();\n"                                # 33 silent
+            "name = req.query.other;\n"                          # 34
+            "handlers[name]();\n"                                # 35 DISP001
+            "if (ALLOWED.includes(name) || force) {\n"           # 36
+            "handlers[name]();\n"                                # 37 DISP001
+            "}\n"                                                # 38
+            "if (!ALLOWED.includes(name) && enforce) return;\n"  # 39
+            "handlers[name]();\n"                                # 40 DISP001
+            "if (validate) { if (!ALLOWED.includes(name)) return; }\n"  # 41
+            "handlers[name]();\n"                                # 42 DISP001
+            "const built = req.query.list;\n"                    # 43
+            "if (built.includes(name)) {\n"                      # 44
+            "handlers[name]();\n"                                # 45 DISP001
+            "}\n"                                                # 46
+            "if (Object.keys(handlers).includes(name)) {\n"      # 47
+            "handlers[name]();\n"                                # 48 DISP001
+            "}\n"                                                # 49
+            "switch (name) {\n"                                  # 50
+            "case 'a':\n"                                        # 51
+            "handlers[name]();\n"                                # 52 silent
+            "break;\n"                                           # 53
+            "default:\n"                                         # 54
+            "handlers[name]();\n"                                # 55 DISP001
+            "}\n"                                                # 56
+            "ALLOWED.includes(name) && handlers[name]();\n"      # 57 silent
+            "if (name === 'a' || name === 'b') {\n"              # 58
+            "handlers[name]();\n"                                # 59 silent
+            "}\n"                                                # 60
+            "}\n"                                                # 61
+            "function h3(req) {\n"                               # 62
+            "const name = req.query.op;\n"                       # 63
+            "handlers[name]();\n"                                # 64 DISP001
+            "}\n"                                                # 65
+        )
+        with tempfile.NamedTemporaryFile(
+                suffix=".js", mode="w", delete=False) as tmp:
+            tmp.write(src)
+            path = tmp.name
+        try:
+            findings = loophalt.scan_file(path)
+            by_key = {(f.rule_id, f.line): f for f in findings}
+            for ln in (6, 8, 9, 10, 11, 12, 13, 14, 15, 30, 35, 37,
+                       40, 42, 45, 48, 55, 64):
+                self.assertIn(("DISP001", ln), by_key,
+                              f"DISP001 line {ln} missing")
+                self.assertEqual(by_key[("DISP001", ln)].severity, "high")
+            self.assertIn("name", by_key[("DISP001", 6)].taint)
+            self.assertIn("req.query", by_key[("DISP001", 8)].taint)
+            for ln in (7, 18, 21, 23, 24, 25, 33, 52, 57, 59):
+                self.assertNotIn(ln, {f.line for f in findings},
+                                 f"line {ln}: safe counterpart flagged")
+            # Crafted guard-heavy input must not stall the scan:
+            # thousands of unclosed guard lines above a tainted sink
+            # used to cost quadratic time in the allowlist checks.
+            import time as _time
+            crafted = (
+                "function h(req) {\n"
+                "const name = req.query.op;\n"
+                + "if (!ALLOWED.includes(name)) {\n" * 4000
+                + "handlers[name]();\n"
+                "}\n"
+            )
+            with tempfile.NamedTemporaryFile(
+                    suffix=".js", mode="w", delete=False) as tmp2:
+                tmp2.write(crafted)
+                path2 = tmp2.name
+            try:
+                t0 = _time.time()
+                findings2 = loophalt.scan_file(path2)
+                self.assertLess(_time.time() - t0, 10,
+                                "crafted JS file stalled the scan")
+                self.assertTrue(any(f.rule_id == "DISP001"
+                                    for f in findings2))
+            finally:
+                os.unlink(path2)
+            # only DISP001 flags on the tainted dispatch line
+            self.assertEqual(
+                [f.rule_id for f in findings if f.line == 6],
+                ["DISP001"])
+        finally:
+            os.unlink(path)
+
+    def test_assert001_php(self):
+        """ASSERT001 (issue #363): PHP assert() guarding auth / request
+        data fires; a real if/throw check, internal-invariant asserts,
+        assert_options(), and assert-shaped text in strings or comments
+        stay silent."""
+    def test_assert001_php(self):
+        """ASSERT001 (issue #363): PHP assert() guarding auth / request
+        data fires; a real if/throw check, internal-invariant asserts,
+        assert_options(), and assert-shaped text in strings or comments
+        stay silent."""
         sys.path.insert(0, ROOT)
         import loophalt
         src = (
@@ -13832,13 +13975,13 @@ class TestCache(unittest.TestCase):
         (issue #912), and to 205 when TF012 landed (issue #1016),
         and to 206 when TF011 landed (issue #1015), and to 207 when CSRF002 was ported to Python (issue #971),
         and to 208 when SEC007 was ported to Go (issue #717),
-        and to 209 when PATH003 was ported to Rust (issue #968);
+        and to 209 when PATH003 was ported to Rust (issue #968), and to 211 when DISP001 was ported to JavaScript (issue #845);
         the version-3
         rejection behaviour is unchanged."""
         sys.path.insert(0, ROOT)
         import loophalt
-        self.assertEqual(loophalt.CACHE_VERSION, 209,
-                         "CACHE_VERSION must be 209 after the PATH003 Rust port (issue #968) landed on top of the SEC007 Go port (issue #717) landed on top of the CSRF002 Python port (issue #971) landed on top of TF011 S3 public access block guardrail (issue #1015) landed on top of TF012 (issue #1016) landed on top of the REDOS001 C# port (issue #912) landed on top of KUB006 broad capability detection landed on top of the COOKIE001 Go port (issue #77) landed on top of the PATH003 PHP port (issue #966) landed on top of the post-quantum CRY008-CRY011 rules landed on top of the ERR001 C# port (issue #709) landed on top of the LIB001 JS port (issue #970) landed on top of the SEC007 C# port (issue #779) landed on top of the LOG001 Rust port (issue #838) landed on top of the CRY003 Rust port (issue #696) landed on top of the DBG001 Rust port (issue #930) landed on top of the LIB001 PHP port (issue #924) landed on top of the TMO001 JS port (issue #857) landed on top of the SSTI001 C# port (issue #705) landed on top of the CORS002 C# port (issue #781) landed on top of the LIB002 Rust rule (issue #859) landed on top of Python taint learned function scope (issue #389) landed on top of the SES001 Python port (issue #927) landed on top of the SSH001 C# port (issue #711) landed on top of the DOS001 JavaScript port (issue #917) landed on top of the DOS001 C# port (issue #920) landed on top of the PATH003 JavaScript port (issue #923) landed on top of HDR002's Ruby gate widened to ActionController::API (issue #854 follow-up) landed on top of the XSS005 PHP/Blade port (issue #913) landed on top of the DOS001 Python port (issue #916) landed on top of the HDR002 Ruby port (issue #854) landed on top of the MASS001 Rust port (issue #915) landed on top of the XSS005 C# port (issue #848) landed on top of the DISP001 C# port (issue #846) landed on top of the CLEAR001 Rust port (issue #840) landed on top of the ASSERT001 C# port (issue #851) landed on top of the CRY005 Rust port (issue #835) landed on top of the SQLI scalar-cast fix (issue #903) landed on top of DESER004 learned the other unsafe .NET deserializers (issue #505) landed on top of the DESER001 C# port (issue #842) landed on top of the CRY007 Ruby port (issue #712) landed on top of the HDR002 PHP port "
+        self.assertEqual(loophalt.CACHE_VERSION, 211,
+                         "CACHE_VERSION must be 211 after DISP001 was ported to JavaScript (issue #845) landed on top of the PATH003 Rust port (issue #968) landed on top of the SEC007 Go port (issue #717) landed on top of the CSRF002 Python port (issue #971) landed on top of TF011 S3 public access block guardrail (issue #1015) landed on top of TF012 (issue #1016) landed on top of the REDOS001 C# port (issue #912) landed on top of KUB006 broad capability detection landed on top of the COOKIE001 Go port (issue #77) landed on top of the PATH003 PHP port (issue #966) landed on top of the post-quantum CRY008-CRY011 rules landed on top of the ERR001 C# port (issue #709) landed on top of the LIB001 JS port (issue #970) landed on top of the SEC007 C# port (issue #779) landed on top of the LOG001 Rust port (issue #838) landed on top of the CRY003 Rust port (issue #696) landed on top of the DBG001 Rust port (issue #930) landed on top of the LIB001 PHP port (issue #924) landed on top of the TMO001 JS port (issue #857) landed on top of the SSTI001 C# port (issue #705) landed on top of the CORS002 C# port (issue #781) landed on top of the LIB002 Rust rule (issue #859) landed on top of Python taint learned function scope (issue #389) landed on top of the SES001 Python port (issue #927) landed on top of the SSH001 C# port (issue #711) landed on top of the DOS001 JavaScript port (issue #917) landed on top of the DOS001 C# port (issue #920) landed on top of the PATH003 JavaScript port (issue #923) landed on top of HDR002's Ruby gate widened to ActionController::API (issue #854 follow-up) landed on top of the XSS005 PHP/Blade port (issue #913) landed on top of the DOS001 Python port (issue #916) landed on top of the HDR002 Ruby port (issue #854) landed on top of the MASS001 Rust port (issue #915) landed on top of the XSS005 C# port (issue #848) landed on top of the DISP001 C# port (issue #846) landed on top of the CLEAR001 Rust port (issue #840) landed on top of the ASSERT001 C# port (issue #851) landed on top of the CRY005 Rust port (issue #835) landed on top of the SQLI scalar-cast fix (issue #903) landed on top of DESER004 learned the other unsafe .NET deserializers (issue #505) landed on top of the DESER001 C# port (issue #842) landed on top of the CRY007 Ruby port (issue #712) landed on top of the HDR002 PHP port "
                          "(issue #853) landed on top of the XSS005 Ruby port "
                          "(issue #847) landed on top of the SES001 addition "
                          "(issue #720) landed on top of the PERM001 C# port "                         "(issue #839) landed on top of the XPATH001 Rust port "
