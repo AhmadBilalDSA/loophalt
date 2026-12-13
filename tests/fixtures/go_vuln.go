@@ -31,7 +31,7 @@ import (
 	"reflect"
 	"regexp"
 	texttemplate "text/template"
-
+	"go.mongodb.org/mongo-driver/bson"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/reiver/go-telnet" // CLEAR001: cleartext Telnet client (issue #497)
 )

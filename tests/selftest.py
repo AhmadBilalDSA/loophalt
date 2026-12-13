@@ -1885,11 +1885,13 @@ class TestFixtures(unittest.TestCase):
         # and the pre-existing request.data line), plus the two SES001
         # (medium) findings from the issue #927 Django login lines,
         # plus the CMD002 finding the issue #389 `global` fixture
-        # line adds.
-        self.assertEqual(len(lines), 124)
+        # line adds, plus the DESER001 (high) on line 110 that
+        # comment-stripped matching (issue #224) now reports — its own
+        # trailing "(no SafeLoader)" comment used to hide it.
+        self.assertEqual(len(lines), 125)
         errors = [l for l in lines if l.startswith("::error ")]
         warnings = [l for l in lines if l.startswith("::warning ")]
-        self.assertEqual(len(errors), 82)
+        self.assertEqual(len(errors), 83)
         self.assertEqual(len(warnings), 42)
         for line in lines:
             self.assertRegex(
@@ -1931,8 +1933,10 @@ class TestFixtures(unittest.TestCase):
         # issue #723 lines, seven high DISP001 findings
         # (issue #359), plus eight high findings from the issue #849
         # lines (four XSS005, four XSS006), plus one critical
-        # CMD002 finding from the issue #389 `global` fixture line.
-        self.assertEqual(len(lines), 82)
+        # CMD002 finding from the issue #389 `global` fixture line,
+        # plus the high DESER001 on line 110 that comment-stripped
+        # matching (issue #224) now reports.
+        self.assertEqual(len(lines), 83)
         self.assertFalse(any(l.startswith("::warning ") for l in lines))
 
     def test_severity_filters_whole_run(self):
@@ -5357,6 +5361,108 @@ class TestFixtures(unittest.TestCase):
         self.assertEqual(self._scan_source(bare, ".rb"), [],
                          "bare :null_session with no HTML render must stay "
                          "silent")
+
+    def test_commented_out_code_is_not_scanned(self):
+        """Issue #224: sinks named only in comments — or in a Python
+        docstring — must not fire, and a `#` comment naming a source
+        must not taint a variable. Live sinks on uncommented lines
+        still fire, and secrets in comments still fire (SEC001-005
+        keep scanning raw lines)."""
+        sys.path.insert(0, ROOT)
+        import loophalt
+        # PHP entrypoints also need security headers or HDR001 fires
+        php = ("<?php\n"
+               "header('Content-Security-Policy: default-src \'self\'');\n"
+               "header('X-Frame-Options: DENY');\n"
+               "header('X-Content-Type-Options: nosniff');\n"
+               "header('Strict-Transport-Security: max-age=31536000');\n")
+        # (suffix, source) pairs that must scan clean
+        clean = [
+            (".py", "q = input()\n# open(q)\n"),
+            (".py", "q = input()\n# cursor.execute(q)\n"),
+            (".py", "q = input()\n\"\"\"\nopen(q)\n\"\"\"\n"),
+            (".py", "def f():\n    \"\"\"open(q)\"\"\"\n    return 1\n"),
+            (".py", "# q = input()\nopen(q)\n"),
+            (".js", "const q = req.query.x;\n// fs.readFile(q);\n"),
+            (".js", "const q = req.query.x;\n/* fs.readFile(q); */\n"),
+            (".js", "const q = req.query.x;\n/* multi\n"
+                    "fs.readFile(q);\n*/\n"),
+            (".go", "package main\nfunc f(r *http.Request) {\n"
+                    "\tq := r.URL.Query().Get(\"f\")\n"
+                    "\t// os.ReadFile(q)\n}\n"),
+            (".php", php + "$u = $_GET['f'];\n"
+                     "// file_get_contents($u);\n"),
+            (".php", php + "$u = $_GET['f'];\n"
+                     "# file_get_contents($u);\n"),
+        ]
+        # (suffix, source, rule) triples whose live sink must still fire
+        live = [
+            (".py", "q = input()\nopen(q)\n", "PATH001"),
+            (".py", "q = input()\ncursor.execute(q)\n", "SQLI002"),
+            (".js", "const q = req.query.x;\nfs.readFile(q);\n",
+             "PATH001"),
+            (".go", "package main\nfunc f(r *http.Request) {\n"
+                    "\tq := r.URL.Query().Get(\"f\")\n"
+                    "\tos.ReadFile(q)\n}\n", "PATH001"),
+            (".php", php + "$u = $_GET['f'];\n"
+                     "file_get_contents($u);\n", "PATH001"),
+            # a `#` / `//` inside a string literal is not a comment:
+            # the taint source survives (issue #151)
+            (".py", "u = \"http://\" + input()\nopen(u)\n", "PATH001"),
+            (".go", "package main\nfunc f(r *http.Request) {\n"
+                    "\tu := \"http://\" + r.URL.Query().Get(\"h\")\n"
+                    "\tos.ReadFile(u)\n}\n", "PATH001"),
+        ]
+        for suffix, source, *want in clean + live:
+            with tempfile.NamedTemporaryFile(
+                    suffix=suffix, mode="w", delete=False) as tmp:
+                tmp.write(source)
+                path = tmp.name
+            try:
+                findings = loophalt.scan_file(path)
+                got = {f.rule_id for f in findings}
+                if want:
+                    self.assertIn(want[0], got,
+                                  f"{suffix} live sink should fire "
+                                  f"{want[0]}:\n{source}")
+                else:
+                    self.assertEqual(findings, [],
+                                     f"{suffix} commented-out code fired "
+                                     f"{sorted(got)}:\n{source}")
+            finally:
+                os.unlink(path)
+        # C# and Rust share the // and /* */ comment syntax
+        self.assertEqual(
+            loophalt._code_lines(["// File.ReadAllText(q);"], "cs"),
+            [" " * 23])
+        self.assertEqual(
+            loophalt._code_lines(
+                ["let x: &'static str = \"a\"; // fs::read(q)"], "rs"),
+            ["let x: &'static str = \"a\"; " + " " * 14])
+        # Rust block comments nest; a C# verbatim string is not a
+        # comment even when it contains //
+        self.assertEqual(
+            loophalt._code_lines(
+                ["/* outer /* nested */ sink(q) */ live();"], "rs"),
+            [" " * 33 + "live();"])
+        self.assertEqual(
+            loophalt._code_lines(
+                ['var p = @"C:\\x // not comment"; // sink(q)'], "cs"),
+            ['var p = @"C:\\x // not comment"; ' + " " * 10])
+        # a hardcoded secret in a comment is still a leak
+        with tempfile.NamedTemporaryFile(
+                suffix=".py", mode="w", delete=False) as tmp:
+            tmp.write("# API_KEY = \"a1b2c3d4e5f6a7b8c9d0e1f2a3b4\"\n"
+                      "q = input()\nopen(q)\n")
+            path = tmp.name
+        try:
+            got = {f.rule_id for f in loophalt.scan_file(path)}
+            self.assertIn("SEC001", got,
+                          "secret in a comment must still fire SEC001")
+            self.assertIn("PATH001", got,
+                          "live sink next to the comment must still fire")
+        finally:
+            os.unlink(path)
 
     def test_dedupe_identical_findings(self):
         """Issue #55: a rule double-emitting the same finding on one
