@@ -20968,8 +20968,42 @@ def _rs_statement_text(code_lines, start):
     return "\n".join(parts)
 
 
+# TIMEOUT001 (Go) — http.Client{...} literals, balanced across lines.
+_GO_CLIENT_LITERAL = re.compile(r"&?http\.Client\s*\{")
+_GO_TIMEOUT_FIELD = re.compile(r"\bTimeout\s*:")
+_GO_TIMEOUT_ZERO = re.compile(r"\bTimeout\s*:\s*0\b")
+
+
+def _go_client_block(lines, start):
+    """Joined text of the http.Client{...} literal opening at lines[start].
+
+    Braces are balanced so multi-line literals are covered; when they
+    never balance, returns the lines from start to the end of the file.
+    """
+    depth = 0
+    seen = False
+    out = []
+    for line in lines[start:]:
+        out.append(line)
+        for ch in line:
+            if ch == "{":
+                depth += 1
+                seen = True
+            elif ch == "}":
+                depth -= 1
+        if seen and depth <= 0:
+            break
+    return "\n".join(out)
+
+
+def _go_client_has_timeout(block):
+    """True when an http.Client{...} literal sets a non-zero Timeout."""
+    return bool(_GO_TIMEOUT_FIELD.search(block)
+                and not _GO_TIMEOUT_ZERO.search(block))
+
+
 def rule_TIMEOUT001(ctx):
-    """HTTP client call with no timeout (Python requests / Ruby HTTParty / JS fetch + axios / Rust reqwest / C# HttpClient)."""
+    """HTTP client call with no timeout (Python requests / Ruby HTTParty / JS fetch + axios / Rust reqwest / C# HttpClient / Go net/http)."""
     out = []
     if ctx.lang == "cs":
         # .NET's HttpClient defaults to 100s (not infinite), so firing at
@@ -21185,6 +21219,51 @@ def rule_TIMEOUT001(ctx):
                     "no default timeout.",
                     "Pass an explicit timeout:, e.g. timeout: 10, sized "
                     "to the slowest legitimate response."))
+        return out
+    if ctx.lang == "go":
+        text = "\n".join(ctx.lines)
+        if "net/http" not in text:
+            return out
+        # A timeout configured anywhere in the file guards the
+        # default-client calls below (file-level heuristic, as the
+        # issue specifies): an http.Client built with a Timeout, or
+        # a context.WithTimeout.
+        guarded = "context.WithTimeout" in text
+        if not guarded:
+            for j, line in enumerate(ctx.lines):
+                if _GO_CLIENT_LITERAL.search(line):
+                    if _go_client_has_timeout(_go_client_block(ctx.lines, j)):
+                        guarded = True
+                        break
+        for i, line in enumerate(ctx.lines, 1):
+            if re.search(r"\bhttp\.(Get|Post)\s*\(", line) or \
+                    re.search(r"\bhttp\.NewRequest\s*\(", line) or \
+                    re.search(r"\b[A-Za-z_]\w*\.Do\s*\(", line):
+                if guarded:
+                    continue
+                out.append(ctx.hit(
+                    "TIMEOUT001", "medium",
+                    "Go HTTP client call without a timeout", i,
+                    "This call uses the default HTTP client (or a client "
+                    "with no Timeout), which has no timeout at all — a "
+                    "stalled server hangs the call forever, piling up "
+                    "goroutines until the service stops responding "
+                    "(client side of Bandit's B113; the server side is "
+                    "DOS001).",
+                    "Use an http.Client with an explicit Timeout, or run "
+                    "the request with a context.WithTimeout."))
+                continue
+            if _GO_CLIENT_LITERAL.search(line):
+                if not _go_client_has_timeout(
+                        _go_client_block(ctx.lines, i - 1)):
+                    out.append(ctx.hit(
+                        "TIMEOUT001", "medium",
+                        "http.Client without a Timeout", i,
+                        "An http.Client with no Timeout field hangs "
+                        "forever on a stalled connection — the zero value "
+                        "means no timeout at all.",
+                        "Set Timeout on the client, e.g. &http.Client{"
+                        "Timeout: 10 * time.Second}."))
         return out
     for i, line in enumerate(ctx.lines, 1):
         if ctx.lang == "py":
@@ -23175,7 +23254,7 @@ RULES = [
     ("PERM001", ("js", "py", "go", "php", "rb", "rs", "cs"), rule_PERM001),
     ("BIND001", ("js", "py", "go", "php", "rb", "rs", "cs"), rule_BIND001),
     ("SSH001", ("js", "py", "go", "php", "rb", "rs", "cs"), rule_SSH001),
-    ("TIMEOUT001", ("py", "rb", "js", "rs", "cs"), rule_TIMEOUT001),
+    ("TIMEOUT001", ("py", "rb", "js", "rs", "cs", "go"), rule_TIMEOUT001),
     ("DOS001", ("go", "py", "cs", "js"), rule_DOS001),
     ("PLG001", ("go",), rule_PLG001),
     ("LIB002", ("rs",), rule_LIB002),
