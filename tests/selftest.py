@@ -365,7 +365,7 @@ EXPECTED = {
                      "REDOS001", "REDOS002", "TLS002", "CRY005", "LOG001", "LOG002", "LDAP001",
                      "RAND004", "JWT001", "JWT002", "NOSQL001", "ERR001", "CORS001", "DBG001",
                      "CRY003", "CRY004", "SEC003", "SEC004", "PATH002", "XPATH001", "CRY006",
-                     "DISP001", "ASSERT001", "HDR001", "CLEAR001", "AUTH001", "EXC001", "CSRF001", "SES001", "XSS005", "LIB001", "CRY008", "CRY009", "CRY010", "CRY011"},
+                     "DISP001", "ASSERT001", "HDR001", "CLEAR001", "AUTH001", "EXC001", "CSRF001", "SES001", "XSS005", "LIB001", "CRY008", "CRY009", "CRY010", "CRY011", "SEC007"},
     "blade_vuln.blade.php": {"XSS005"},
     "mail_php.php": {"CRLF002"},
     "hdr002_vuln.php": {"HDR002", "SEC002"},
@@ -501,7 +501,7 @@ PINNED_MATRIX = {
     ("SEC005", "py"), ("SEC005", "rb"), ("SEC005", "rs"),
     ("SEC006", "cs"), ("SEC006", "go"), ("SEC006", "js"), ("SEC006", "php"),
     ("SEC006", "py"), ("SEC006", "rb"), ("SEC006", "rs"),
-    ("SEC007", "cs"), ("SEC007", "go"), ("SEC007", "js"), ("SEC007", "py"), ("SEC007", "rb"),
+    ("SEC007", "cs"), ("SEC007", "go"), ("SEC007", "js"), ("SEC007", "py"), ("SEC007", "rb"), ("SEC007", "php"),
     ("SES001", "php"), ("SES001", "py"),
     ("SQLI001", "js"), ("SQLI002", "py"), ("SQLI003", "go"), ("SQLI004", "php"),
     ("SQLI005", "rb"), ("SQLI006", "cs"), ("SQLI007", "rs"), ("SSH001", "py"),
@@ -8405,12 +8405,17 @@ class TestFixtures(unittest.TestCase):
                           if f["rule_id"] == "CRY003"}, {"medium"})
 
     def test_sec007_credential_in_url_query(self):
-        """SEC007 (fixes #571; C# port fixes #779): a credential in a
-        URL query string fires — the variable, taint and literal
-        shapes, plus the C# HttpClient / HttpRequestMessage shapes —
-        while the same credential in an Authorization header, a
-        non-sensitive query parameter or a POST body stays silent. The
-        message names the query parameter found."""
+        """SEC007 (fixes #571; Go #717, PHP #718, Ruby #719,
+        C# #779): a credential in a URL query string fires —
+        the variable, taint and literal shapes, plus the C#
+        HttpClient / HttpRequestMessage shapes and, in PHP,
+        curl_init / file_get_contents / fopen on an http(s)
+        URL (concatenation, interpolation, a variable and a
+        .= append) — while the same credential in an
+        Authorization header, a non-sensitive query
+        parameter, a POST body or a non-URL file path stays
+        silent. The message names the query parameter
+        found."""
         sys.path.insert(0, ROOT)
         import loophalt
         cases = {
@@ -8498,7 +8503,25 @@ class TestFixtures(unittest.TestCase):
                     {("SEC007", 5, "medium"), ("SEC007", 6, "medium"),
                      ("SEC007", 8, "medium"), ("SEC007", 9, "medium"),
                      ("SEC007", 10, "medium"), ("SEC007", 11, "medium"),
-                     ("SEC007", 12, "medium")}),        }
+                     ("SEC007", 12, "medium")}),
+            ".php": ("<?php\n"
+                     "$key = getenv(\"API_KEY\");\n"
+                     "$ch = curl_init(\"https://api.example.com/x?api_key=\" . $key);\n"
+                     "$data = file_get_contents(\"https://api.example.com/data?token={$key}\");\n"
+                     "$fh = fopen(\"https://api.example.com/data?password=hunter2\", \"r\");\n"
+                     "$keyUrl = \"https://api.example.com/data?api_key=\" . $key;\n"
+                     "$ch2 = curl_init($keyUrl);\n"
+                     "$appendUrl = \"https://api.example.com/data\";\n"
+                     "$appendUrl .= \"?secret=\" . $key;\n"
+                     "$appendData = file_get_contents($appendUrl);\n"
+                     "$baseUrl = \"https://api.example.com/data\";\n"
+                     "$baseData = file_get_contents($baseUrl . \"?token=\" . $key);\n"
+                     "$ch3 = CURL_INIT(\"https://api.example.com/data?token=\" . $key);\n",
+                     {("SEC007", 3, "medium"), ("SEC007", 4, "medium"),
+                      ("SEC007", 5, "medium"), ("SEC007", 7, "medium"),
+                      ("SEC007", 10, "medium"), ("SEC007", 12, "medium"),
+                      ("SEC007", 13, "medium")}),
+        }
         for suffix, (src, expected) in cases.items():
             with tempfile.NamedTemporaryFile(
                     suffix=suffix, mode="w", delete=False) as tmp:
@@ -8567,7 +8590,22 @@ class TestFixtures(unittest.TestCase):
                     "        var loginBody = new StringContent(\"{\\\"password\\\": \\\"\" + pw + \"\\\"}\");\n"
                     "        var login = await http.PostAsync(\"https://api.example.com/login\", loginBody);\n"
                     "    }\n"
-                    "}\n"),        }
+                    "}\n"),
+            ".php": ("<?php\n"
+                     "$ch = curl_init(\"https://api.example.com/data?page=2\");\n"
+                     "$data = file_get_contents(\"https://api.example.com/data?page=2\");\n"
+                     "$fh = fopen(\"/data/static.json\", \"r\");\n"
+                     "$local = file_get_contents(\"/data/report?token=static\");\n"
+                     "$ctx = stream_context_create([\"http\" => [\"header\" => \"Authorization: Bearer \" . $key]]);\n"
+                     "$auth = file_get_contents(\"https://api.example.com/data\", false, $ctx);\n"
+                     "$login = curl_init(\"https://api.example.com/login\");\n"
+                     "curl_setopt($login, CURLOPT_POSTFIELDS, [\"password\" => $pw]);\n"
+                     "$client->curl_init(\"https://api.example.com/data?api_key=\" . $key);\n"
+                     "// curl_init(\"https://api.example.com/data?api_key=\" . $key);\n"
+                     "$url = \"https://api.example.com/data?api_key=\" . $key;\n"
+                     "$url = \"https://api.example.com/data?page=2\";\n"
+                     "$ch2 = curl_init($url);\n"),
+        }
         for suffix, src in clean.items():
             with tempfile.NamedTemporaryFile(
                     suffix=suffix, mode="w", delete=False) as tmp:

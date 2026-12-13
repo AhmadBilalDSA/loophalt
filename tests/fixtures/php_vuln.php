@@ -263,3 +263,14 @@ $pqcRsa = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_RSA]); // CRY0
 $pqcEc = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC]); // CRY009
 $pqcDh = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_DH]); // CRY010
 $pqcCipher = 'aes-128-gcm'; // CRY011
+
+// --- Issue #718: SEC007 credential in URL query string (PHP) ---
+$key = getenv('API_KEY');
+$ch2 = curl_init("https://api.example.com/x?api_key=" . $key); // SEC007 (concatenated)
+$data2 = file_get_contents("https://api.example.com/data?token={$token}"); // SEC007 (interpolated)
+$fh = fopen("https://api.example.com/data?password=hunter2", "r"); // SEC007 (literal)
+$keyUrl = "https://api.example.com/data?api_key=" . $key;
+$ch3 = curl_init($keyUrl); // SEC007 (variable)
+$appendUrl = "https://api.example.com/data";
+$appendUrl .= "?secret=" . $key;
+$appendData = file_get_contents($appendUrl); // SEC007 (concat-assign variable)

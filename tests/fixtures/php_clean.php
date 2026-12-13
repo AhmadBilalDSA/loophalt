@@ -190,3 +190,12 @@ session_regenerate_id(true); // SES001-safe: rotation is the fix, not the hole
 dl('gd.so'); // LIB001-safe: literal extension name
 dl("mbstring.so"); // LIB001-safe: literal, no interpolation
 // dl($_GET['ext']); // LIB001-safe: sink named only in a comment
+
+// --- Issue #718: SEC007 safe counterparts (must stay silent) ---
+$pageCh = curl_init('https://api.example.com/data?page=2'); // SEC007-safe: non-sensitive query param
+$pageData = file_get_contents('https://api.example.com/data?page=2'); // SEC007-safe: non-sensitive query param
+$localFh = fopen('/data/static.json', 'r'); // SEC007-safe: local file, not a URL
+$authCtx = stream_context_create(['http' => ['header' => 'Authorization: Bearer ' . $api_key]]);
+$authData = file_get_contents('https://api.example.com/data', false, $authCtx); // SEC007-safe: credential in header, not URL
+$loginCh = curl_init('https://api.example.com/login');
+curl_setopt($loginCh, CURLOPT_POSTFIELDS, ['password' => $_POST['password']]); // SEC007-safe: credential in POST body
