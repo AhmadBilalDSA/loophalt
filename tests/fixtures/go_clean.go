@@ -409,6 +409,16 @@ func safeDerived(w http.ResponseWriter, r *http.Request) {
 	os.ReadFile(p) // clean: sanitize() may validate
 }
 
+// --- Issue #717: SEC007 safe counterparts (must stay silent) ---
+func sec007GoSafe(key string) {
+	req, _ := http.NewRequest("GET", "https://api.example.com/data", nil)
+	req.Header.Set("Authorization", "Bearer "+key) // SEC007-safe: credential in header, not URL
+	client := &http.Client{Timeout: 10 * time.Second}
+	client.Do(req)
+	http.Get("https://api.example.com/data?page=2") // SEC007-safe: non-sensitive query param
+	body := strings.NewReader("password=" + key)
+	http.Post("https://api.example.com/login", "application/x-www-form-urlencoded", body) // SEC007-safe: credential in POST body
+
 // --- Issue #714: MASS001 Go port — binding into a dedicated DTO stays silent ---
 var gormDBClean *gorm.DB
 
@@ -531,4 +541,20 @@ func cookieHttpOnlyMultiLineGo(w http.ResponseWriter) {
 		Value:    "abc",
 		HttpOnly: true,
 	})
+}
+
+// --- TIMEOUT001-safe: clients with an explicit timeout stay silent ---
+func fetchWithTimeout() {
+	client := &http.Client{Timeout: 10 * time.Second} // safe: explicit timeout
+	req, _ := http.NewRequest("GET", "https://api.example.com/data", nil)
+	resp, _ := client.Do(req) // safe: client has a Timeout
+	_ = resp
+	_, _ = http.Get("https://api.example.com/data") // safe: file has a timeout client
+}
+
+func fetchWithContextTimeout(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, "GET", "https://api.example.com/data", nil)
+	_ = req
 }

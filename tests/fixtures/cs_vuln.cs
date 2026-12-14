@@ -98,6 +98,7 @@ public class Vulnerable
 
         // TLS002 (issue #701): pinning TLS 1.0/1.1 in .NET
         ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls11; // TLS002
+        ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls10; // TLS002
         ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls | SecurityProtocolType.Tls11; // TLS002
         var tlsOptions = new SslClientAuthenticationOptions { EnabledSslProtocols = SslProtocols.Tls }; // TLS002
         handler.SslProtocols = SslProtocols.Tls10; // TLS002
@@ -523,4 +524,53 @@ public void ScanWithRegex(string s, string pattern)
     Regex.Replace(s, "(x+x+)+y", "safe"); // REDOS001 (pattern argument only)
     Regex.Split(s, "((a+))*b"); // REDOS001
     Regex.Matches(s, $@"(a*)*"); // REDOS001 ($@" literal without holes)
+}
+// Issue #468: state-changing action with no token validation
+public class ProfileController : Controller
+{
+    [HttpPost]
+    public IActionResult Save(string name)
+    {
+        return Ok();
+    }
+}
+
+// REDOS002 (issue #708): Regex built from user input.
+public class UserRegex
+{
+    public Regex FromRequest(HttpRequest Request)
+    {
+        var pattern = Request.Query["pattern"];
+        var direct = new Regex(Request.Query["q"]); // REDOS002
+        var tainted = new Regex(pattern); // REDOS002
+        var concat = new Regex("^" + pattern + "$"); // REDOS002
+        var interp = new Regex($"^{pattern}$"); // REDOS002
+        return tainted;
+    }
+}
+
+// REDOS003 (issue #1079): C# Regex matching with no matchTimeout
+// and no RegexOptions.NonBacktracking.
+public class UnboundedRegex
+{
+    public bool Check(string s)
+    {
+        var plain = new Regex("^[a-z]+$"); // REDOS003
+        bool a = Regex.IsMatch(s, "^[a-z]+$"); // REDOS003
+        var m = Regex.Match(s, "^[0-9]+$"); // REDOS003
+        string r = Regex.Replace(s, "^[a-z]+$", "x"); // REDOS003
+        return a;
+    }
+}
+
+// --- Issue #855: HDR002 security headers set with weak values (C#) ---
+public void ConfigureWeakHeaders(WebApplication app)
+{
+    app.Use(async (ctx, next) =>
+    {
+        ctx.Response.Headers.Add("Strict-Transport-Security", "max-age=60"); // HDR002
+        ctx.Response.Headers["Content-Security-Policy"] = "default-src 'self' 'unsafe-inline'"; // HDR002
+        ctx.Response.Headers.Append("X-Frame-Options", "ALLOWALL"); // HDR002
+        await next();
+    });
 }

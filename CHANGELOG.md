@@ -6,6 +6,8 @@ All notable changes to Loophalt (formerly Loophole) are documented here.
 
 ### Added
 
+- **PATH003 ported to Rust (fixes #968)** — a temp-dir path (`env::temp_dir()` or a `/tmp/` literal) built from `process::id()`, rand, time or a fixed name and written via `fs::write`, `File::create` or `OpenOptions` without `create_new(true)` now fires PATH003 (high, CWE-377): the name is guessable, so a local attacker can pre-create a symlink at that path and redirect the write. The build may sit in a variable (tracked forward in file order, so a reassignment to a safe value clears it), arrive across `+=` statements, or sit inline in the sink call. `tempfile::NamedTempFile`/`tempdir()`, `OpenOptions` with `create_new(true)`, a name built from an unknown (e.g. crypto-random) suffix, a build with no write, and commented-out or quoted sink text stay silent. Rust fixtures extended and covered by selftest; `scan --rules` lists PATH003 with `py,js,php,rs`; `CACHE_VERSION` 209.
+
 - **CSRF002 ported to Python (fixes #971)** — a Django view decorated
   with `@csrf_exempt` now fires CSRF002 (medium, CWE-352): the decorator
   switches off `CsrfViewMiddleware`'s anti-CSRF token check for that
@@ -77,6 +79,22 @@ All notable changes to Loophalt (formerly Loophole) are documented here.
   (`dl('gd.so')`), a sink named only in a comment or a string, and
   method/static calls stay silent. PHP fixtures extended and covered
   by selftest; `scan --rules` lists LIB001 with `py,php`;
+- **SEC007 ported to Go (fixes #717)** — a credential in a URL query
+  string now fires SEC007 (medium, CWE-598) in Go files:
+  `http.Get` / `http.Post` / `http.PostForm` / `http.Head`,
+  `http.NewRequest(method, url, ...)` and
+  `http.NewRequestWithContext(ctx, method, url, ...)` (URL argument
+  second / third), plus `client.Get` / `client.Post` / `client.Do`
+  on an http.Client (gated on the `net/http` import, like SSRF001).
+  A URL built in a variable (`url := "...?api_key=" + key;
+  http.Get(url)`), a `req.URL.RawQuery = "api_key=" + key`
+  assignment picked up at `client.Do(req)`, and the existing
+  sensitive-parameter set all fire; `client.Do(req)` does not
+  duplicate the finding already reported at the `NewRequest` line
+  that built the request. An Authorization header, a non-sensitive
+  query parameter, a credential in a POST body and a sink named
+  only in a comment stay silent. Go fixtures extended and covered
+  by selftest; `scan --rules` lists SEC007 with `py,js,go,rb`;
   `CACHE_VERSION` 142.
 
 - **TMO001 ported to JavaScript (fixes #857)** — Node
@@ -654,7 +672,7 @@ All notable changes to Loophalt (formerly Loophole) are documented here.
   values, a weak value named only in a comment, and a dynamic
   (variable) value stay silent. Fixtures extended and covered by
   selftest; `scan --rules` lists HDR002 with `js, py, go`;
-  `CACHE_VERSION` 53.
+  `CACHE_VERSION` 46.
 
 - **CSRF001 ported to PHP (fixes #165)** — a `$_POST` handler (or a
   `REQUEST_METHOD === "POST"` check) with no CSRF token check anywhere
@@ -1232,25 +1250,17 @@ All notable changes to Loophalt (formerly Loophole) are documented here.
 
 ### Bug fixes
 
-- **Multi-line sink calls are no longer silently missed (fixes
-  #574)** — a sink whose opening paren was the last thing on its
-  line reported nothing, because arguments were extracted from a
-  single line only: `os.system(\n x)`, `subprocess.run(\n x,
-  shell=True)`, `conn.execute(\n "SELECT ..." + q)` and JS
-  `eval(\n q)` all scanned clean. CMD001, CMD002, EVAL001 and the
-  Python/Go SQL sinks (SQLI002/SQLI003) now collect arguments across
-  physical lines until the parens balance — string- and
-  comment-aware, so a `)` or a tainted name mentioned only in a
-  comment neither ends the call early nor flows into it, and
-  sink-shaped text in a string or comment still stays silent.
-  Findings report at the line the call starts on, consistent with
-  the `os.system(x\n)` shape that already worked. A multi-line
-  source assignment (`x = (\n input())`, JS `const z =\n
-  process.argv[3]`) now taints its target in both the file-wide and
-  as-of taint views, and a clean multi-line call
-  (`os.system(\n "ls")`) or clean multi-line assignment stays
-  silent. Covered by `TestIssue574MultilineSinkCalls` in selftest;
-  `CACHE_VERSION` 143.
+- **CMD002 now covers `subprocess.check_call` and the always-shell
+  helpers** — `check_call(cmd, shell=True)` stayed silent while its
+  `call`/`run`/`Popen`/`check_output` twins fired, and
+  `subprocess.getoutput(cmd)` / `getstatusoutput(cmd)` stayed silent
+  even though they take no `shell=` argument because they always run
+  the command through a shell, like `os.system`. All three now fire
+  CMD002 (critical, CWE-78) on a dynamic command; a list-form
+  `check_call`, a literal command, a `shlex.quote()`d value and
+  commented-out or quoted sink text stay silent. Python fixtures
+  extended and covered by selftest.
+
 - **Python taint now respects function scope (fixes #389)** — an
   assignment to a name inside a function body no longer taints the
   same-named module-level variable: the taint replay shadows each

@@ -31,7 +31,7 @@ import (
 	"reflect"
 	"regexp"
 	texttemplate "text/template"
-
+	"go.mongodb.org/mongo-driver/bson"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/reiver/go-telnet" // CLEAR001: cleartext Telnet client (issue #497)
 )
@@ -418,6 +418,19 @@ func derivedPath(w http.ResponseWriter, r *http.Request) {
 	os.ReadFile(s) // PATH001 (Sprintf)
 }
 
+// --- Issue #717: SEC007 credential in URL query string (Go) ---
+func sec007Go(key string) {
+	url := "https://api.example.com/data?api_key=" + key
+	http.Get(url) // SEC007 (variable: sensitive param in query string)
+	http.Post("https://api.example.com/data?token="+key, "application/json", nil) // SEC007 (concat shape)
+	req, _ := http.NewRequest("GET", "https://api.example.com/data?secret="+key, nil) // SEC007 (NewRequest URL arg)
+	client := &http.Client{}
+	client.Do(req) // already flagged at NewRequest above — no duplicate
+	client.Get("https://api.example.com/data?password=" + key) // SEC007 (http.Client sink)
+	req2, _ := http.NewRequest("GET", "https://api.example.com/data", nil)
+	req2.URL.RawQuery = "api_key=" + key
+	client.Do(req2) // SEC007 (RawQuery assigned after construction)
+
 // --- Issue #714: MASS001 Go port — request body bound into a DB model ---
 var gormDB *gorm.DB
 
@@ -517,4 +530,14 @@ func cookieMultiLineGo(w http.ResponseWriter) {
 		Value:  "abc",
 		Secure: true,
 	})
+}
+
+// --- TIMEOUT001: Go HTTP client calls with no timeout (fixes #303) ---
+func fetchWithoutTimeout() {
+	resp, _ := http.Get("https://api.example.com/data") // TIMEOUT001 (default client)
+	_ = resp
+	_, _ = http.Post("https://api.example.com/submit", "application/json", nil) // TIMEOUT001
+	req, _ := http.NewRequest("GET", "https://api.example.com/data", nil) // TIMEOUT001
+	client := &http.Client{} // TIMEOUT001 (no Timeout field)
+	_, _ = client.Do(req) // TIMEOUT001
 }

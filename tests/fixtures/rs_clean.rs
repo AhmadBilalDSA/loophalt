@@ -3,6 +3,7 @@ use std::fs;
 use std::fs::File;
 use std::process::Command;
 use std::time::Duration;
+use zip::ZipArchive;
 
 fn main() {
     // Secrets come from the environment, never from literals.
@@ -61,6 +62,11 @@ fn main() {
     q = "SELECT * FROM users";
     client.query(&q);
 
+    // Safe deserialization formats and constant payloads stay silent (DESER005).
+    let _j: Value = serde_json::from_str(&name).unwrap();
+    let _k: Vec<u8> = bincode::deserialize(b"\x01\x02").unwrap();
+    let _m: Vec<u8> = bincode::deserialize(&[]).unwrap();
+
     // -c on a non-shell program is argument handling, not a shell (CMD007).
     Command::new("git").arg("-c").arg("status").output().unwrap();
     Command::new("curl").arg("https://example.com").output().unwrap();
@@ -117,6 +123,20 @@ fn verified_jwt_hs256(token: &str, key: &DecodingKey) {
 async fn find_static_user(collection: &mongodb::Collection<Document>) {
     let filter = doc! { "role": "viewer" };
     let _cur = collection.find(filter).await.unwrap(); // NOSQL001-safe
+// Zip extraction guarded by a destination-containment check (ZIP001).
+fn extract_zip_guarded(zip_path: &str, dest: &std::path::Path) {
+    let zip_file = File::open(zip_path).unwrap();
+    let mut archive = ZipArchive::new(zip_file).unwrap();
+    for i in 0..archive.len() {
+        let mut entry = archive.by_index(i).unwrap();
+        let target = dest.join(entry.name());
+        let target = target.canonicalize().unwrap();
+        if !target.starts_with(dest) {
+            continue;
+        }
+        let mut out = File::create(&target).unwrap();
+        std::io::copy(&mut entry, &mut out).unwrap();
+    }
 }
 
 fn hash_password_safe(password: &str) -> String {
@@ -279,6 +299,15 @@ fn xpath_fixed_lookup(doc: &sxd_document::dom::Document, user: &str) {
     reassigned = "//user".to_string();
     let _v5 = sxd_xpath::evaluate_xpath(doc, &reassigned).unwrap();
     let _ = (_v, _v2, _v3, _e, _v4, _v5);
+
+// REDIR001 clean (issue #774): literal redirect targets stay silent,
+// for both axum Redirect::to and an actix Found with a literal Location.
+async fn redir001_rust_safe() -> Redirect {
+    Redirect::to("/dashboard")
+}
+
+async fn redir001_rust_actix_safe() -> HttpResponse {
+    HttpResponse::Found().append_header(("Location", "/home"))
 }
 
 // CRY005 clean (issue #835): a random IV, a GCM construction, a
@@ -368,4 +397,48 @@ mod tests {
 fn commented_and_quoted_dbg(x: u32) {
     // dbg!(x); — removed before shipping.
     let _example = "dbg!(x)";
+}
+
+// --- Issue #968: PATH003 Rust port — atomic creation stays silent ---
+fn path003_named_temp_file(data: &[u8]) {
+    let mut f = tempfile::NamedTempFile::new().unwrap();
+    use std::io::Write;
+    f.write_all(data).unwrap();
+}
+
+fn path003_create_new(data: &[u8]) {
+    let p = std::env::temp_dir().join("upload.dat");
+    let _f = std::fs::OpenOptions::new().write(true).create_new(true).open(p).unwrap();
+}
+
+fn path003_unknown_suffix(data: &[u8], suffix: &str) {
+    let p = std::env::temp_dir().join(format!("up-{}", suffix));
+    std::fs::write(p, data).unwrap();
+}
+
+// LOG002 clean (issue #704): structured fields, a sanitised value,
+// Debug formatting and constant messages stay silent.
+fn structured_logging() {
+    let username = std::env::args().nth(1).unwrap();
+    tracing::info!(username = %username, "login"); // LOG002-safe: structured field
+    tracing::info!(%username, "login"); // LOG002-safe: sigil field
+    log::info!(user = username; "login"); // LOG002-safe: log key-value
+    log::info!("login {}", username.replace('\n', " ")); // LOG002-safe: sanitised
+    log::info!("login {:?}", username); // LOG002-safe: Debug escapes newlines
+    log::info!("login ok"); // LOG002-safe: constant message
+}
+
+// ERR001 clean (issue #776): the error is logged server-side and the
+// client only gets a generic message / correlation ID.
+fn err001_safe(err: anyhow::Error, correlation_id: &str) {
+    log::error!("{}", err.to_string());
+    eprintln!("{:?}", err);
+    let _a = HttpResponse::InternalServerError().body("internal error");
+    let _b = (StatusCode::INTERNAL_SERVER_ERROR, "internal error".to_string());
+    let _c = HttpResponse::InternalServerError()
+        .body(format!("internal error (ref {})", correlation_id));
+    // A sink named only in a comment or a string is inert text.
+    // .body(err.to_string())
+    let example = ".body(err.to_string())";
+    let _ = (_a, _b, _c, example);
 }

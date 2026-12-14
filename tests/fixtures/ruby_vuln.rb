@@ -66,6 +66,11 @@ Digest::SHA1.hexdigest(password) # CRY002 (SHA-1 password hash)
 Digest::SHA256.hexdigest(password) # CRY006 (SHA-256 password hash)
 Digest::SHA512.hexdigest(password) # CRY006 (SHA-512 password hash)
 
+cipher = OpenSSL::Cipher.new('des-ede3-cbc') # CRY003 (3DES cipher name)
+cipher2 = OpenSSL::Cipher.new('rc4') # CRY003 (RC4 cipher name)
+cipher3 = OpenSSL::Cipher::DES.new # CRY003 (DES class)
+cipher4 = OpenSSL::Cipher::RC4.new # CRY003 (RC4 class)
+
 @user = User.new(params[:user]) # MASS001 (raw params)
 @account.update(params[:account]) # MASS001
 User.create(params[:user]) # MASS001
@@ -494,3 +499,12 @@ pqc_rsa = OpenSSL::PKey::RSA.new(2048) # CRY008
 pqc_ec = OpenSSL::PKey::EC.generate('prime256v1') # CRY009
 pqc_dh = OpenSSL::PKey::DH.new(2048) # CRY010
 pqc_cipher = 'aes-128-gcm' # CRY011
+
+# --- Issue #926: login assigns session[:user_id] with no reset_session ---
+class SessionsController < ApplicationController
+  def create
+    user = User.authenticate(params[:email], params[:password])
+    session[:user_id] = user.id # SES001 (no reset_session before assignment)
+    redirect_to root_path
+  end
+end

@@ -46,6 +46,9 @@ oj_strict_load = Oj.strict_load(data) # safe: strict_load never revives objects
 safe_token = SecureRandom.hex(32)
 Digest::SHA256.hexdigest("static-pepper") # safe: SHA-256 of a static string, not a password
 Digest::MD5.hexdigest(File.read('logo.png')) # safe: checksum of non-secret data
+# AES-256-GCM stays clean (CRY003 only flags DES/3DES/RC4).
+cipher = OpenSSL::Cipher.new('aes-256-gcm')
+cipher2 = OpenSSL::Cipher::AES256.new
 otp = SecureRandom.random_number(1_000_000)
 
 # verified JWT with a real key and a pinned algorithm is safe
@@ -381,3 +384,22 @@ class ApiSecureHeadersController < ActionController::API
     response.headers["X-Frame-Options"] = "DENY" # HDR002-safe: DENY
   end
 end
+
+# --- Issue #926: reset_session before the identity assignment is safe ---
+class SessionsController < ApplicationController
+  def create
+    user = User.authenticate(params[:email], params[:password])
+    reset_session # SES001-safe: rotate before assigning the identity
+    session[:user_id] = user.id
+    redirect_to root_path
+  end
+
+  def destroy
+    session[:user_id] = nil # SES001-safe: logout clears the identity
+    reset_session
+    redirect_to root_path
+  end
+end
+# session[:user_id] = user.id in a comment must stay silent (SES001-safe)
+ses001_note = "session[:user_id] = user.id" # SES001-safe: inside a string
+session[:cart_id] = cart.id # SES001-safe: non-identity key

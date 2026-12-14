@@ -528,3 +528,16 @@ def pqc_vuln_keys():
     dh_params = dh.generate_parameters(generator=2, key_size=2048)  # CRY010
     cipher_name = "aes-128-gcm"  # CRY011
     return rsa_key, ec_key, dh_params, cipher_name
+
+# --- Issue #369: TLS006 SMTP without TLS (no .starttls()) ---
+import smtplib
+
+server = smtplib.SMTP("smtp.example.com", 587)  # TLS006
+server.login(user, password)
+server.sendmail(sender, recipient, message)
+
+# --- CMD002: check_call(shell=True) and the always-shell helpers ---
+def run_more(request):
+    subprocess.check_call("ping -c1 " + request.args.get("host", ""), shell=True)  # CMD002
+    subprocess.getoutput("ls " + request.args.get("dir", ""))  # CMD002
+    subprocess.getstatusoutput(request.args.get("cmd", ""))  # CMD002

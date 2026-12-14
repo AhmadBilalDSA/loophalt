@@ -3,6 +3,7 @@ use std::fs;
 use std::fs::File;
 use std::process::Command;
 use std::time::Duration;
+use zip::ZipArchive;
 
 fn main() {
     let api_key = "sk-live-9f2h7dKQp4vX8wZ1mN6b"; // SEC001
@@ -59,6 +60,15 @@ fn main() {
     // ReDoS-prone regex.
     let _re = Regex::new("(a+)+$").unwrap(); // REDOS001 (nested quantifiers)
     let _phone = Regex::new(r"\A\d{3}-\d{4}\z").unwrap(); // safe: no repeated group
+
+    // Unsafe Rust deserialization of untrusted bytes (DESER005).
+    let _v: Vec<u8> = bincode::deserialize(data.as_bytes()).unwrap(); // DESER005 high (tainted stdin)
+    let _w: String = serde_yaml::from_str(&name).unwrap(); // DESER005 high (tainted argv)
+    let _t: String = bincode::deserialize::<String>(data.as_bytes()).unwrap(); // DESER005 high (turbofish)
+    let _d: (Vec<u8>, usize) = bincode::serde::decode_from_slice(data.as_bytes(), bincode::config::standard()).unwrap(); // DESER005 high
+    let _e: Vec<u8> = bincode::deserialize_from(&data.as_bytes()[..]).unwrap(); // DESER005 high
+    let contents = fs::read_to_string("config.ron").unwrap();
+    let _r: Config = ron::from_str(&contents).unwrap(); // DESER005 medium (dynamic, unknown origin)
 
     // World-writable permissions.
     let mut perms = fs::metadata("out.txt").unwrap().permissions();
@@ -176,6 +186,21 @@ async fn find_user_untrusted(collection: &mongodb::Collection<Document>) {
     let username = std::env::args().nth(1).unwrap();
     let filter = doc! { "user": username };
     let _cur = collection.find(filter).await.unwrap(); // NOSQL001
+// Zip Slip: archive extraction without path validation (ZIP001).
+fn extract_zip(zip_path: &str, dest: &std::path::Path) {
+    let zip_file = File::open(zip_path).unwrap();
+    let mut archive = ZipArchive::new(zip_file).unwrap();
+    archive.extract(dest).unwrap(); // ZIP001 (bulk extract: member names verbatim)
+    for i in 0..archive.len() {
+        let mut entry = archive.by_index(i).unwrap();
+        let mut out = File::create(dest.join(entry.name())).unwrap(); // ZIP001 (member name joined into dest)
+        std::io::copy(&mut entry, &mut out).unwrap();
+    }
+    let mut named = archive.by_name("config.toml").unwrap();
+    let target = dest.join(named.name());
+    let mut buf = Vec::new();
+    std::io::copy(&mut named, &mut buf).unwrap();
+    std::fs::write(&target, &buf).unwrap(); // ZIP001 (path via variable built from entry name)
 }
 
 fn hash_password_weak(password: &str) -> String {
@@ -351,6 +376,29 @@ fn xpath_user_lookup(doc: &sxd_document::dom::Document, user: &str) {
     built.push_str(user);
     let _v4 = sxd_xpath::evaluate_xpath(doc, &built).unwrap(); // XPATH001 (push_str build)
     let _ = (_v, _v2, _v3, _e, _v4);
+
+// Open-redirect port (issue #774): axum Redirect::to / temporary /
+// permanent and actix HttpResponse::Found / TemporaryRedirect with a
+// user-controlled target fire; a literal target stays silent (see
+// rs_clean.rs).
+async fn redir001_rust_axum(Query(params): Query<Params>) -> Redirect {
+    Redirect::to(&params.next) // REDIR001
+}
+
+async fn redir001_rust_temporary(Query(params): Query<Params>) -> Redirect {
+    Redirect::temporary(&params.next) // REDIR001
+}
+
+async fn redir001_rust_permanent(Query(params): Query<Params>) -> Redirect {
+    Redirect::permanent(format!("/{}", params.next)) // REDIR001
+}
+
+async fn redir001_rust_actix(Query(params): Query<Params>) -> HttpResponse {
+    HttpResponse::Found().append_header(("Location", &params.next)) // REDIR001
+}
+
+async fn redir001_rust_actix_temp(Query(params): Query<Params>) -> HttpResponse {
+    HttpResponse::TemporaryRedirect().append_header(("Location", params.next)) // REDIR001
 }
 
 // Issue #835: a zero IV into cbc::Encryptor / Decryptor — built in a
@@ -451,4 +499,49 @@ fn pqc_vuln() {
     let _ec = ecdsa::SigningKey::random(&mut OsRng); // CRY009
     let _dsa: dsa::SigningKey = todo!(); // CRY010
     let _cipher = "aes-128-gcm"; // CRY011
+}
+
+// --- Issue #968: PATH003 Rust port — predictable temp path ---
+fn path003_pid_temp_path(data: &[u8]) {
+    let p = std::env::temp_dir().join(format!("up-{}", std::process::id()));
+    std::fs::write(p, data).unwrap(); // PATH003
+}
+
+fn path003_fixed_temp_path(data: &[u8]) {
+    let p = std::env::temp_dir().join("upload.dat");
+    let _f = std::fs::File::create(p).unwrap(); // PATH003
+}
+
+fn path003_time_temp_path(data: &[u8]) {
+    let p = std::env::temp_dir().join(format!(
+        "report-{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs()
+    ));
+    let _f = std::fs::OpenOptions::new().write(true).create(true).open(p).unwrap(); // PATH003
+}
+
+// LOG002 (issue #704): user input interpolated into a log message.
+fn log_injection() {
+    let username = std::env::args().nth(1).unwrap(); // tainted
+    let query = std::env::args().nth(2).unwrap(); // tainted
+    log::info!("User login: {}", username); // LOG002
+    tracing::info!("search: {}", query); // LOG002
+    log::warn!("login failed for {username}"); // LOG002 (captured)
+    let msg = format!("login attempt: {}", username);
+    tracing::error!("{}", msg); // LOG002 (prebuilt message)
+}
+
+// ERR001 (issue #776): error details rendered into the response body —
+// actix .body(...) and axum (500, body) tuples, Display and Debug.
+fn err001_leaks(err: anyhow::Error, e: std::io::Error) {
+    let _a = HttpResponse::InternalServerError().body(err.to_string()); // ERR001
+    let _b = HttpResponse::InternalServerError().body(format!("{:?}", err)); // ERR001
+    let _c = (StatusCode::INTERNAL_SERVER_ERROR, err.to_string()); // ERR001
+    let _d = (StatusCode::INTERNAL_SERVER_ERROR, format!("{:?}", e)); // ERR001
+    let _f = HttpResponse::InternalServerError()
+        .body(err.to_string()); // ERR001
+    let _ = (_a, _b, _c, _d, _f);
 }
