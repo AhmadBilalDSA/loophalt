@@ -59,3 +59,13 @@ resource "aws_lambda_function_url" "u" {
   function_name      = "f"
   authorization_type = "NONE"
 }
+
+resource "google_compute_firewall" "app" {
+  name          = "app"
+  network       = "default"
+  source_ranges = ["0.0.0.0/0"]
+  allow {
+    protocol = "tcp"
+    ports    = ["22"]
+  }
+}
