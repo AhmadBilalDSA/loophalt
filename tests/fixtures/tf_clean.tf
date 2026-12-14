@@ -74,3 +74,16 @@ resource "aws_lambda_function_url" "safe" {
   function_name      = "f"
   authorization_type = "AWS_IAM"
 }
+
+resource "aws_cloudtrail" "safe" {
+  name                          = "main"
+  s3_bucket_name                = "logs"
+  enable_logging                = true
+  # enable_logging = false
+  description                   = "enable_logging = false"
+}
+
+resource "aws_cloudwatch_log_group" "other" {
+  name                          = "app"
+  enable_logging                = false
+}

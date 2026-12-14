@@ -59,3 +59,9 @@ resource "aws_lambda_function_url" "u" {
   function_name      = "f"
   authorization_type = "NONE"
 }
+
+resource "aws_cloudtrail" "main" {
+  name                          = "main"
+  s3_bucket_name                = "logs"
+  enable_logging                = false
+}
