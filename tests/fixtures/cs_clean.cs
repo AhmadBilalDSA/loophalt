@@ -14,6 +14,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Web;
 using Microsoft.IdentityModel.Tokens;
+using Microsoft.CodeAnalysis.CSharp.Scripting;
 using MongoDB.Bson;
 using MongoDB.Driver;
 using Newtonsoft.Json;
@@ -143,6 +144,10 @@ public class Clean
         var http = new HttpClient();
         var health = await http.GetAsync("https://api.example.com/health");
         var status = await http.GetStringAsync("https://status.example.com/");
+        // EVAL001-safe (issue #700): constant script strings stay silent
+        var fixedResult = await CSharpScript.EvaluateAsync<int>("1+1"); // EVAL001-safe
+        var fixedScript = CSharpScript.Create("return 42;"); // EVAL001-safe
+        await fixedScript.RunAsync(); // EVAL001-safe
     }
 }
 
