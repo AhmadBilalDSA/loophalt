@@ -23744,6 +23744,33 @@ def rule_KUB006(ctx):
     return out
 
 
+def rule_KUB015(ctx):
+    """Kubernetes windowsOptions hostProcess: true runs the container
+    as a host process."""
+    out = []
+    for number, path, value in _yaml_block_values(ctx):
+        if path[-2:] == ("windowsOptions", "hostProcess"):
+            unsafe = value.lower() == "true"
+        elif path[-1:] == ("windowsOptions",) and value.startswith("{"):
+            unsafe = bool(re.search(r"\bhostProcess:\s*true\b", value,
+                                    re.IGNORECASE))
+        else:
+            continue
+        if unsafe:
+            out.append(ctx.hit(
+                "KUB015", "high",
+                "Kubernetes windowsOptions hostProcess: true runs the "
+                "container as a host process", number,
+                "A Windows HostProcess container runs directly on the "
+                "host with broad host privileges, effectively removing "
+                "the container boundary; it is meant for node-management "
+                "DaemonSets, not ordinary workloads.",
+                "Remove hostProcess: true (or set it to false) and run "
+                "the workload as a regular Windows container; reserve "
+                "HostProcess for trusted node-management DaemonSets."))
+    return out
+
+
 def rule_KUB001(ctx):
     """Privileged container."""
     out = []
@@ -24207,6 +24234,7 @@ RULES = [
     ("KUB004", ("yaml",), rule_KUB004),
     ("KUB007", ("yaml",), rule_KUB007),
     ("KUB006", ("yaml",), rule_KUB006),
+    ("KUB015", ("yaml",), rule_KUB015),
     ("XPATH001", ("js", "py", "php", "rb", "cs", "rs"), rule_XPATH001),
     ("SES001", ("php", "py", "rb"), rule_SES001),
 
@@ -24261,6 +24289,7 @@ RULE_CWE = {
     "TF001": "CWE-732", "TF002": "CWE-200", "TF003": "CWE-311",
     "TF004": "CWE-284", "TF007": "CWE-306", "TF012": "CWE-200", "TF011": "CWE-284", "KUB001": "CWE-250", "KUB002": "CWE-250",
     "KUB003": "CWE-200", "KUB004": "CWE-829", "KUB007": "CWE-693", "KUB006": "CWE-250",
+    "KUB015": "CWE-250",
     # SQL injection (CWE-89).
     "SQLI001": "CWE-89", "SQLI002": "CWE-89", "SQLI003": "CWE-89",
     "SQLI004": "CWE-89", "SQLI005": "CWE-89", "SQLI006": "CWE-89", "SQLI007": "CWE-89",
@@ -27260,6 +27289,10 @@ def suggest_fix(finding, lines, lang=None):
     if rid == "KUB002" and "allowPrivilegeEscalation:" in raw:
         return raw, raw.replace("allowPrivilegeEscalation: true",
                                 "allowPrivilegeEscalation: false"), None
+    if rid == "KUB015" and "hostProcess:" in raw:
+        return raw, re.sub(r"(hostProcess:\s*)true\b", r"\g<1>false",
+                           raw, flags=re.IGNORECASE), \
+            "the workload must not need host-level access"
     if rid == "KUB003":
         for a in ("hostNetwork: true", "hostPID: true", "hostIPC: true"):
             if a in raw:
