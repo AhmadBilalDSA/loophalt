@@ -23681,6 +23681,115 @@ def rule_TF004(ctx):
     return out
 
 
+def _tf015_mask(line):
+    """Blank string contents, keeping only the tokens TF015 reads.
+
+    A pattern named inside a longer string (a description quoting
+    ``Resource = "*"``) is documentation, not a policy, so every
+    quoted string collapses to "" unless it is exactly one of the
+    key/value tokens the rule matches on.
+    """
+    keep = {"*", "Deny", "Resource", "Effect"}
+
+    def repl(match):
+        text = match.group(0)
+        return text if text[1:-1] in keep else text[0] * 2
+
+    line = re.sub(r'"(?:\\.|[^"\\])*"', repl, line)
+    return re.sub(r"'(?:\\.|[^'\\])*'", repl, line)
+
+
+def rule_TF015(ctx):
+    """IAM policy granting actions on every resource (Resource "*").
+
+    Covers the jsonencode HCL form (``Resource = "*"`` / a list
+    holding ``"*"``), JSON policy documents (``"Resource": "*"``,
+    e.g. in a heredoc), and aws_iam_policy_document statements
+    (``resources = ["*"]``, including a list split over lines).
+    Scoped ARNs stay silent, as do NotResource / not_resources
+    exclusions, commented-out lines, the pattern named only inside
+    a string, and a statement whose Effect is Deny — denying every
+    resource is a guardrail, not a grant.
+    """
+    key = r"""(?<![A-Za-z0-9_])["']?Resource["']?\s*[:=]\s*"""
+    resources = r"(?<![A-Za-z0-9_])resources\s*=\s*"
+    single = re.compile(key + r"""["']\*["']""")
+    inline_list = re.compile(
+        r"(?:" + key + r"|" + resources + r""")\[[^\]]*["']\*["']""")
+    list_start = re.compile(r"(?:" + key + r"|" + resources + r")\[")
+    deny = re.compile(
+        r"""(?<![A-Za-z0-9_])["']?[Ee]ffect["']?\s*[:=]\s*["']Deny["']""")
+    candidates = []   # (lineno, enclosing-brace stack, count)
+    deny_stacks = []  # (lineno, enclosing-brace stack) per Deny
+    stack = []
+    in_list = False
+    in_block_comment = False
+    for i, line in _iac_lines(ctx):
+        stripped = line.strip()
+        if in_block_comment:
+            if "*/" in stripped:
+                in_block_comment = False
+            continue
+        if stripped.startswith("/*"):
+            in_block_comment = "*/" not in stripped[2:]
+            continue
+        if stripped.startswith("//"):
+            continue
+        masked = _tf015_mask(line)
+        here = tuple(stack)
+        if deny.search(masked):
+            deny_stacks.append((i, here))
+        candidate = 0
+        if in_list:
+            candidate = int('"*"' in masked or "'*'" in masked)
+            if "]" in masked:
+                in_list = False
+        elif single.search(masked) or inline_list.search(masked):
+            # Count per brace segment, so an Allow and a Deny
+            # statement sharing one line are judged separately.
+            candidate = sum(
+                len(single.findall(segment))
+                + len(inline_list.findall(segment))
+                for segment in re.split(r"[{}]", masked)
+                if not deny.search(segment))
+        else:
+            start = list_start.search(masked)
+            if start and "]" not in masked[start.end():]:
+                candidate = int('"*"' in masked[start.end():]
+                                or "'*'" in masked[start.end():])
+                in_list = True
+        if candidate:
+            candidates.append((i, here, candidate))
+        for pos, char in enumerate(masked):
+            if char == "{":
+                stack.append((i, pos))
+            elif char == "}" and stack:
+                stack.pop()
+    out = []
+    for i, here, count in candidates:
+        # A Deny in the same statement (its enclosing braces are a
+        # prefix of the candidate's, whichever line comes first)
+        # makes the wildcard an exclusion, not a grant. A bare
+        # brace-less Deny only covers brace-less candidates. A Deny
+        # on the candidate's own line was already judged per brace
+        # segment above, so it is not re-applied here.
+        if any(deny_line != i
+               and here[:len(deny_stack)] == deny_stack
+               and (deny_stack or not here)
+               for deny_line, deny_stack in deny_stacks):
+            continue
+        for _ in range(count):
+            out.append(ctx.hit(
+                "TF015", "medium", "IAM policy allows all resources (*)", i,
+                "Resource \"*\" applies the statement's actions to every "
+                "resource in the account — a scoped action such as "
+                "s3:GetObject or kms:Decrypt still reaches every bucket "
+                "or key, far beyond least privilege.",
+                "Scope Resource (or resources) to the exact ARNs the "
+                "workload uses, e.g. \"arn:aws:s3:::my-uploads/*\"."))
+    return out
+
+
 def rule_TF012(ctx):
     """EC2 instance explicitly requesting a public IP address."""
     out = []
@@ -24332,6 +24441,7 @@ RULES = [
     ("TF002", ("tf",), rule_TF002),
     ("TF003", ("tf",), rule_TF003),
     ("TF004", ("tf",), rule_TF004),
+    ("TF015", ("tf",), rule_TF015),
     ("TF007", ("tf",), rule_TF007),
     ("TF012", ("tf",), rule_TF012),
     ("TF011", ("tf",), rule_TF011),
@@ -24393,7 +24503,7 @@ RULE_CWE = {
     # wildcard IAM (CWE-284), privileged containers (CWE-250),
     # unpinned images (CWE-829).
     "TF001": "CWE-732", "TF002": "CWE-200", "TF003": "CWE-311",
-    "TF004": "CWE-284", "TF007": "CWE-306", "TF012": "CWE-200", "TF011": "CWE-284", "KUB001": "CWE-250", "KUB002": "CWE-250",
+    "TF004": "CWE-284", "TF015": "CWE-284", "TF007": "CWE-306", "TF012": "CWE-200", "TF011": "CWE-284", "KUB001": "CWE-250", "KUB002": "CWE-250",
     "KUB003": "CWE-200", "KUB004": "CWE-829", "KUB007": "CWE-693", "KUB006": "CWE-250",
     # SQL injection (CWE-89).
     "SQLI001": "CWE-89", "SQLI002": "CWE-89", "SQLI003": "CWE-89",
