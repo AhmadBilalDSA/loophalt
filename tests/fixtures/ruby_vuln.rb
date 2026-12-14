@@ -499,3 +499,12 @@ pqc_rsa = OpenSSL::PKey::RSA.new(2048) # CRY008
 pqc_ec = OpenSSL::PKey::EC.generate('prime256v1') # CRY009
 pqc_dh = OpenSSL::PKey::DH.new(2048) # CRY010
 pqc_cipher = 'aes-128-gcm' # CRY011
+
+# --- Issue #926: login assigns session[:user_id] with no reset_session ---
+class SessionsController < ApplicationController
+  def create
+    user = User.authenticate(params[:email], params[:password])
+    session[:user_id] = user.id # SES001 (no reset_session before assignment)
+    redirect_to root_path
+  end
+end
