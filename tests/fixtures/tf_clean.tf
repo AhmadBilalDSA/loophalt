@@ -74,3 +74,32 @@ resource "aws_lambda_function_url" "safe" {
   function_name      = "f"
   authorization_type = "AWS_IAM"
 }
+
+resource "google_compute_firewall" "scoped" {
+  name          = "scoped"
+  network       = "default"
+  source_ranges = ["10.0.0.0/8"]
+  allow {
+    protocol = "tcp"
+    ports    = ["443"]
+  }
+}
+
+resource "google_compute_firewall" "deny-open" {
+  name          = "deny-open"
+  network       = "default"
+  source_ranges = ["0.0.0.0/0"]
+  deny {
+    protocol = "tcp"
+  }
+}
+
+resource "google_compute_firewall" "commented" {
+  name = "commented"
+  # source_ranges = ["0.0.0.0/0"]
+  description   = "source_ranges = [\"0.0.0.0/0\"] with allow { }"
+  source_ranges = ["192.168.0.0/16"] # not 0.0.0.0/0
+  allow {
+    protocol = "tcp"
+  }
+}
