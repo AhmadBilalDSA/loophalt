@@ -351,7 +351,7 @@ EXPECTED = {
     "mktemp_vuln.js": {"PATH003", "PATH001"},
     "mktemp_vuln.php": {"PATH003", "PATH001"},
     "tf_vuln.tf": {"SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", "TF001", "TF002", "TF003", "TF004", "TF007", "TF012", "TF011", },
-    "k8s_vuln.yaml": {"KUB006", "KUB007", "KUB001", "KUB002", "KUB003", "KUB004", "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", },
+    "k8s_vuln.yaml": {"KUB014", "KUB006", "KUB007", "KUB001", "KUB002", "KUB003", "KUB004", "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", },
     "go_vuln.go": {"SEC006", "SEC001", "SEC002", "SEC005", "SQLI003", "CMD003", "CRY003", "CRY004", "RAND003",
                    "TLS004", "TLS002", "REDOS001", "LOG001", "LOG002", "XSS005", "AUTH001",
                    "HDR001", "UPL001", "CRY005", "ERR001", "CORS001", "JWT002",
@@ -480,7 +480,7 @@ PINNED_MATRIX = {
      ("JWT001", "rs"),
     ("JWT002", "go"), ("JWT002", "js"), ("JWT002", "php"), ("JWT002", "py"),
     ("JWT002", "rb"), ("KUB001", "yaml"), ("KUB002", "yaml"), ("KUB003", "yaml"),
-    ("KUB004", "yaml"), ("KUB007", "yaml"), ("KUB006", "yaml"), ("LDAP001", "js"), ("LDAP001", "php"), ("LDAP001", "py"),
+    ("KUB004", "yaml"), ("KUB007", "yaml"), ("KUB006", "yaml"), ("KUB014", "yaml"), ("LDAP001", "js"), ("LDAP001", "php"), ("LDAP001", "py"),
     ("LDAP001", "rb"), ("LDAP001", "cs"), ("LDAP001", "rs"), ("LOG001", "go"), ("LOG001", "js"), ("LOG001", "php"),
     ("LOG001", "py"), ("LOG001", "rb"), ("LOG001", "cs"), ("LOG001", "rs"), ("LOG002", "go"), ("LOG002", "js"), ("LOG002", "php"),
     ("LOG002", "py"), ("LOG002", "rb"), ("LOG002", "cs"), ("LOG002", "rs"), ("LS001", "js"), ("MASS001", "go"), ("MASS001", "py"), ("MASS001", "rb"), ("MASS001", "rs"), ("MSG001", "js"),
@@ -1894,8 +1894,8 @@ class TestFixtures(unittest.TestCase):
         self.assertTrue(results, "SARIF has no results")
         self.assertTrue(all("ruleId" in r for r in results))
         # every rule carries full metadata, not just the ones that fired
-        self.assertEqual(len(rules), 137, "SARIF should list all 137 rules")
-        self.assertEqual(len({r["id"] for r in rules}), 137,
+        self.assertEqual(len(rules), 138, "SARIF should list all 138 rules")
+        self.assertEqual(len({r["id"] for r in rules}), 138,
                          "SARIF rule IDs must be unique")
         for rule in rules:
             with self.subTest(rule=rule["id"]):
@@ -2213,7 +2213,7 @@ class TestFixtures(unittest.TestCase):
         validate_sarif(doc, self)
 
     def test_sarif_zero_findings_full_rules(self):
-        """A clean scan (0 results) still lists all 137 rules with full        descriptions and help links (issue #7), and the empty document
+        """A clean scan (0 results) still lists all 138 rules with full        descriptions and help links (issue #7), and the empty document
         validates — zero results is a valid SARIF document, not a
         defect (Sourcery follow-up to PRs #65/#67)."""
         code, sarif = scan_sarif(os.path.join(FIX, "py_clean.py"))
@@ -2221,7 +2221,7 @@ class TestFixtures(unittest.TestCase):
         rules = sarif["runs"][0]["tool"]["driver"]["rules"]
         self.assertEqual(sarif["runs"][0]["results"], [])
         validate_sarif(sarif, self)
-        self.assertEqual(len(rules), 137)
+        self.assertEqual(len(rules), 138)
         self.assertTrue(all(
             r.get("fullDescription", {}).get("text", "").strip()
             and r.get("help", {}).get("text", "").strip()
@@ -2632,7 +2632,7 @@ class TestFixtures(unittest.TestCase):
             [sys.executable, SCANNER, "scan", "--rules", "."],
             capture_output=True, text=True, cwd=ROOT)
         self.assertEqual(proc.returncode, 0)
-        self.assertIn("137 rules total", proc.stdout)
+        self.assertIn("138 rules total", proc.stdout)
         total = re.search(r"\b(\d+) rules total\b", proc.stdout)
         self.assertIsNotNone(total, "--rules output has no rule count")
         with open(os.path.join(ROOT, "action.yml"), encoding="utf-8") as fh:
@@ -2973,8 +2973,8 @@ class TestFixtures(unittest.TestCase):
             capture_output=True, text=True, cwd=ROOT)
         self.assertEqual(proc.returncode, 0)
         ids = sorted(set(re.findall(r"\b[A-Z]+\d{3}\b", proc.stdout)))
-        self.assertEqual(len(ids), 137,
-                         "--rules should list 137 rule IDs")
+        self.assertEqual(len(ids), 138,
+                         "--rules should list 138 rule IDs")
         for rid in ids:
             with self.subTest(rule=rid):
                 proc = subprocess.run(
@@ -21703,6 +21703,25 @@ class TestKubernetesSeccomp(unittest.TestCase):
                 self.assertEqual(len(hits), expected)
 
 
+
+class TestKubernetesAppArmor(unittest.TestCase):
+    def test_block_settings(self):
+        cases = [('securityContext:\n  appArmorProfile:\n    type: Unconfined\n', 1),
+                 ("appArmorProfile:\n  type: 'Unconfined' # unsafe\n", 1),
+                 ('appArmorProfile:\n  type: RuntimeDefault\n', 0),
+                 ('appArmorProfile:\n  type: Localhost\n', 0),
+                 ('# appArmorProfile:\n#   type: Unconfined\n', 0),
+                 ('note: "appArmorProfile: type: Unconfined"\n', 0),
+                 ('note: |\n  appArmorProfile:\n    type: Unconfined\n', 0),
+                 ('appArmorProfile:\n  type: RuntimeDefault\nother:\n  type: Unconfined\n', 0)]
+        for source, expected in cases:
+            with self.subTest(source=source), tempfile.TemporaryDirectory() as directory:
+                path = os.path.join(directory, "pod.yaml")
+                with open(path, "w", encoding="utf-8") as stream:
+                    stream.write(source)
+                _, findings = scan(path)
+                hits = [f for f in findings if f["rule_id"] == "KUB014"]
+                self.assertEqual(len(hits), expected)
 
 
 class TestIssue705Ssti001CSharp(unittest.TestCase):
