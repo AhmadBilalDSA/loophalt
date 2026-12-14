@@ -279,3 +279,8 @@ $appendData = file_get_contents($appendUrl); // SEC007 (concat-assign variable)
 $ch = curl_init($url); // TIMEOUT001 (no CURLOPT_TIMEOUT anywhere in file)
 $body = file_get_contents('https://api.example.com/data'); // TIMEOUT001 (URL literal, no timeout)
 $body2 = file_get_contents($url); // TIMEOUT001 (variable URL, no timeout)
+
+// --- Issue #1083: DBG001 phpinfo() config disclosure ---
+phpinfo(); // DBG001
+
+
