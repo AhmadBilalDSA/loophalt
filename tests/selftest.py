@@ -344,6 +344,11 @@ EXPECTED = {
     # app-level heuristic there (issue #971). The view also formats
     # SQL, which keeps the file above the critical/high gate.
     "py_django_csrf_vuln.py": {"CSRF002", "SQLI002"},
+    # Same reason as the Django fixture above: ruby_vuln.rb names a
+    # token check for CSRF002, which would silence CSRF001 there
+    # (issue #1074). The route also interpolates SQL, keeping the
+    # file above the critical/high gate.
+    "ruby_sinatra_csrf_vuln.rb": {"CSRF001", "SQLI005"},
     "deser_torch_vuln.py": {"DESER001"},
     "mktemp_vuln.py": {"PATH003"},
     # PATH001 also fires on the inline concatenation below: any dynamic
@@ -411,6 +416,7 @@ CLEAN = ["py_concat_clean.py", "php_concat_clean.php",
          "cs_clean.cs", "cs_razor_clean.cshtml",
          "rs_clean.rs", "Dockerfile_clean", "vue_clean.vue",
          "svelte_clean.svelte", "py_django_csrf_clean.py",
+         "ruby_sinatra_csrf_clean.rb",
          "deser_torch_clean.py"]
 
 # Rule x language firing matrix (issue #99). The EXPECTED lists above
@@ -465,7 +471,7 @@ PINNED_MATRIX = {
     ("CRY006", "go"), ("CRY006", "js"), ("CRY006", "php"), ("CRY006", "py"),
     ("CRY006", "rb"), ("CRY006", "rs"), ("CRY007", "cs"), ("CRY007", "go"), ("CRY007", "js"),
     ("CRY007", "php"), ("CRY007", "py"), ("CRY007", "rb"), ("CRY007", "rs"), ("CRY008", "js"), ("CRY008", "py"), ("CRY008", "go"), ("CRY008", "php"), ("CRY008", "cs"), ("CRY008", "rb"), ("CRY008", "rs"), ("CRY009", "js"), ("CRY009", "py"), ("CRY009", "go"), ("CRY009", "php"), ("CRY009", "cs"), ("CRY009", "rb"), ("CRY009", "rs"), ("CRY010", "js"), ("CRY010", "py"), ("CRY010", "go"), ("CRY010", "php"), ("CRY010", "cs"), ("CRY010", "rb"), ("CRY010", "rs"), ("CRY011", "js"), ("CRY011", "py"), ("CRY011", "go"), ("CRY011", "php"), ("CRY011", "cs"), ("CRY011", "rb"), ("CRY011", "rs"), ("CSRF001", "go"), ("CSRF001", "js"),
-    ("CSRF001", "php"), ("CSRF001", "py"), ("CSRF001", "rs"), ("CSRF001", "cs"), ("CSRF002", "rb"), ("CSRF002", "py"), ("DBG001", "go"), ("DBG001", "js"),    ("DBG001", "php"), ("DBG001", "py"), ("DBG001", "rb"), ("DBG001", "cs"), ("DBG001", "rs"), ("DESER001", "js"), ("DESER001", "php"), ("DESER001", "py"), ("DESER001", "cs"),
+    ("CSRF001", "php"), ("CSRF001", "py"), ("CSRF001", "rs"), ("CSRF001", "cs"), ("CSRF001", "rb"), ("CSRF002", "rb"), ("CSRF002", "py"), ("DBG001", "go"), ("DBG001", "js"),    ("DBG001", "php"), ("DBG001", "py"), ("DBG001", "rb"), ("DBG001", "cs"), ("DBG001", "rs"), ("DESER001", "js"), ("DESER001", "php"), ("DESER001", "py"), ("DESER001", "cs"),
     ("DESER002", "js"), ("DESER002", "py"), ("DESER003", "rb"), ("DESER004", "cs"),
     ("DISP001", "cs"), ("DISP001", "go"), ("DISP001", "php"), ("DISP001", "py"), ("DISP001", "rb"), ("DOCK001", "docker"), ("DOCK002", "docker"),
     ("DOCK003", "docker"), ("DOCK004", "docker"), ("DOCK005", "docker"), ("DOS001", "go"), ("DOS001", "py"), ("DOS001", "cs"), ("DOS001", "js"), ("PLG001", "go"), ("LIB002", "rs"), ("DESER005", "rs"),
@@ -4363,6 +4369,106 @@ class TestFixtures(unittest.TestCase):
         self.assertEqual([f for f in findings if f["rule_id"] == "CSRF001"],
                          [],
                          "CSRF001 must stay silent on rs_clean.rs")
+
+    def test_csrf001_rb(self):
+        """Issue #1074: CSRF001 Ruby port — a Sinatra app with a
+        state-changing route and no token defence fires once, at the
+        first such route (classic and modular styles); Rack
+        protection middleware, a token helper, GET-only routes, a
+        route named only in a comment or a string, a Rails-shaped
+        file (CSRF002 territory), and a client POST call stay
+        silent, while protection named only in a comment or a
+        string does not silence the finding."""
+        classic = "require 'sinatra'\nenable :sessions\n\n"
+        cases = [
+            (classic + "post '/transfer' do\n"
+             "  transfer(session[:user_id], params[:amount])\nend\n",
+             "post '/transfer'"),
+            # modular style, first state-changing route wins, once
+            ("require 'sinatra/base'\n\n"
+             "class App < Sinatra::Base\n"
+             "  get '/balance' do\n    'ok'\n  end\n\n"
+             "  put '/settings' do\n    update_settings\n  end\n\n"
+             "  delete '/account' do\n    delete_account\n  end\n"
+             "end\n",
+             "put '/settings'"),
+            (classic + "patch('/profile') { update_profile }\n",
+             "patch('/profile')"),
+            # protection named only in a comment is not a defence
+            (classic + "# use Rack::Protection::AuthenticityToken\n"
+             "post '/transfer' do\n  transfer\nend\n",
+             "post '/transfer'"),
+            # protection named only in a string is not a defence
+            (classic + "note = 'Rack::Protection::AuthenticityToken'\n"
+             "post '/transfer' do\n  transfer\nend\n",
+             "post '/transfer'"),
+            # token middleware covers the whole file
+            (classic + "use Rack::Protection::AuthenticityToken\n\n"
+             "post '/transfer' do\n  transfer\nend\n",
+             None),
+            (classic + "use Rack::Protection\n\n"
+             "post '/transfer' do\n  transfer\nend\n",
+             None),
+            # a token helper covers the whole file
+            (classic + "post '/transfer' do\n"
+             "  halt 403 unless valid_csrf_token?(params[:token])\n"
+             "  transfer\nend\n",
+             None),
+            # GET-only apps stay silent
+            (classic + "get '/balance' do\n  'ok'\nend\n",
+             None),
+            # a route named only in a comment or a string is inert
+            (classic + "# post '/transfer' do\n"
+             "note = \"post '/also-not-a-route' do\"\n"
+             "get '/balance' do\n  'ok'\nend\n",
+             None),
+            # Rails shapes are CSRF002 territory, never double-fire
+            ("class TransfersController < ApplicationController\n"
+             "  def create\n    transfer\n  end\nend\n",
+             None),
+            ("Rails.application.routes.draw do\n"
+             "  post 'transfer', to: 'transfers#create'\nend\n",
+             None),
+            # a client POST call is not a route registration
+            (classic + "get '/sync' do\n"
+             "  RestClient.post('https://example.com/hook', {})\n"
+             "end\n",
+             None),
+        ]
+        for source, want in cases:
+            findings = self._scan_source(source, ".rb")
+            hits = [f for f in findings if f["rule_id"] == "CSRF001"]
+            lines = source.splitlines()
+            if want is None:
+                self.assertEqual(
+                    hits, [],
+                    "CSRF001 must stay silent, got "
+                    f"{[(f['rule_id'], f['line']) for f in hits]}:\n{source}")
+            else:
+                self.assertEqual(
+                    len(hits), 1,
+                    "CSRF001 must fire exactly once, got "
+                    f"{[(f['rule_id'], f['line']) for f in hits]}:\n{source}")
+                hit_line = lines[hits[0]["line"] - 1]
+                self.assertIn(
+                    want, hit_line,
+                    "CSRF001 hit the wrong line "
+                    f"(want {want!r} on {hit_line!r}):\n{source}")
+        # Fixture lines: CSRF001 fires exactly once on the Sinatra
+        # vulnerable fixture, at the POST route, and never on the
+        # clean counterpart.
+        _code, findings = scan(os.path.join(
+            FIX, "ruby_sinatra_csrf_vuln.rb"))
+        hits = [f for f in findings if f["rule_id"] == "CSRF001"]
+        self.assertEqual([f["line"] for f in hits], [15],
+                         "CSRF001 must fire exactly once on "
+                         "ruby_sinatra_csrf_vuln.rb")
+        _code, findings = scan(os.path.join(
+            FIX, "ruby_sinatra_csrf_clean.rb"))
+        self.assertEqual([f for f in findings if f["rule_id"] == "CSRF001"],
+                         [],
+                         "CSRF001 must stay silent on "
+                         "ruby_sinatra_csrf_clean.rb")
 
     def test_csrf001_php(self):
         """Issue #165: CSRF001 PHP port — a PHP POST handler with no
