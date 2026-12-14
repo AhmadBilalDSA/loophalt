@@ -448,7 +448,7 @@ That writes one object per rule with `id`, `languages`, `severity`,
 | <a name="rule-xss003"></a>XSS003 | high | React `dangerouslySetInnerHTML` with dynamic value |
 | <a name="rule-xss004"></a>XSS004 | high | PHP `echo`/`<?=` of `$_GET`/`$_POST`/`$_COOKIE` and `$_SERVER` (`PHP_SELF`, `REQUEST_URI`, `HTTP_REFERER`, `HTTP_USER_AGENT`) |
 | <a name="rule-cmd001"></a>CMD001 | critical | JS `child_process.exec/spawn` with dynamic command |
-| <a name="rule-cmd002"></a>CMD002 | critical | Python `os.system` / `shell=True` with dynamic command |
+| <a name="rule-cmd002"></a>CMD002 | critical | Python `os.system` / `subprocess.getoutput` / `shell=True` with dynamic command |
 | <a name="rule-cmd003"></a>CMD003 | critical | Go `exec.Command("sh","-c", …)` / tainted args |
 | <a name="rule-cmd004"></a>CMD004 | critical | PHP `system/exec/shell_exec/passthru`/backtick operator with `$` input |
 | <a name="rule-cmd005"></a>CMD005 | critical | Ruby `system`/backticks/`exec`/`Open3` with interpolated or tainted command (critical) or dynamic command of unknown origin (high) |
@@ -488,7 +488,7 @@ That writes one object per rule with `id`, `languages`, `severity`,
 | <a name="rule-jwt001"></a>JWT001 | high | JWT decoded without verification (`jwt.decode`; Go `ParseUnverified` / nil key function; Rust `dangerous_insecure_decode` / `Validation::new(Algorithm::None)`; C# `JwtSecurityToken` / `ReadJwtToken`) |
 | <a name="rule-tls001"></a>TLS001 | high | Disabled TLS verification (JS, Python, PHP, Ruby `verify_mode = OpenSSL::SSL::VERIFY_NONE`, Rust `danger_accept_invalid_certs(true)`) |
 | <a name="rule-dbg001"></a>DBG001 | medium | Debug mode enabled (`debug=True`, `DEBUG = True`, Go `net/http/pprof` / `expvar` debug endpoints, Rails `consider_all_requests_local = true`, Ruby `binding.pry` / `byebug` / `debugger`, ASP.NET Core `UseDeveloperExceptionPage()` without an `IsDevelopment()` gate, Rust `dbg!()` left in code) |
-| <a name="rule-err001"></a>ERR001 | medium | Stack traces / exception details sent to client (Rust: actix `.body(err.to_string())` / axum `(StatusCode::INTERNAL_SERVER_ERROR, err.to_string())`, incl. `format!("{:?}", err)` Debug rendering) |
+| <a name="rule-err001"></a>ERR001 | medium | Stack traces / exception details sent to client |
 | <a name="rule-proto001"></a>PROTO001 | high | Prototype pollution via deep-merge of user input (JS/TS) |
 | <a name="rule-deser001"></a>DESER001 | high | Unsafe deserialization (`pickle`, `shelve`, `unserialize`, `yaml.load`, `torch.load`, `joblib.load`, `numpy.load` with `allow_pickle=True`) — PHP `unserialize()` on dynamic data of unknown origin is medium; C# `JsonConvert.DeserializeObject` / `PopulateObject` under `TypeNameHandling.All` / `Auto` / `Arrays` / `Objects` |
 | <a name="rule-nosql001"></a>NOSQL001 | high | NoSQL injection — input flowing into MongoDB-style queries (JS/TS, Python, PHP, Go mongo-driver, C# MongoDB.Driver) |
@@ -508,7 +508,7 @@ That writes one object per rule with `id`, `languages`, `severity`,
 | <a name="rule-ldap001"></a>LDAP001 | high | LDAP injection via unescaped input (JS, Python, PHP, Ruby, C#, Rust) |
 | <a name="rule-xpath001"></a>XPATH001 | high | XPath injection — user input concatenated into an XPath expression (Python lxml, JS `document.evaluate`, PHP `DOMXPath::query`, Ruby Nokogiri `.xpath`/`.search`/`.at_xpath`/`.at`, C# `SelectSingleNode`/`XPathNavigator`, Rust sxd-xpath `evaluate_xpath`/`Factory::build`) |
 | <a name="rule-hdr001"></a>HDR001 | medium | Missing security headers (Express/Flask/Go net/http/PHP request handlers/ASP.NET Core minimal APIs/Rust axum and actix-web; app-level heuristic, entrypoint files only except PHP — PHP fires on any request-handling file, with no entrypoint gate) |
-| <a name="rule-hdr002"></a>HDR002 | medium | Security header set with a weak value — HSTS max-age below one year or missing, CSP with 'unsafe-inline'/'unsafe-eval', X-Frame-Options other than DENY/SAMEORIGIN (Express/Flask/Go net/http/PHP header()/Rails response.headers/ASP.NET, app-level heuristic) |
+| <a name="rule-hdr002"></a>HDR002 | medium | Security header set with a weak value — HSTS max-age below one year or missing, CSP with 'unsafe-inline'/'unsafe-eval', X-Frame-Options other than DENY/SAMEORIGIN (Express/Flask/Go net/http/PHP header()/Rails response.headers, app-level heuristic) |
 | <a name="rule-ssti001"></a>SSTI001 | high | Server-side template injection — input used AS the template (EJS/Pug/Jinja2/Go templates/Twig/Ruby ERB/Rust Tera/Handlebars/C# RazorLight/Scriban) |
 | <a name="rule-cookie001"></a>COOKIE001 | medium | Cookie set without HttpOnly, or HttpOnly/Secure explicitly disabled (JS/Python/PHP/Rust, Rails `cookies[...]`, Go `http.Cookie`/`http.SetCookie`) |
 | <a name="rule-rand004"></a>RAND004 | medium | `rand()`/`mt_rand()`/`uniqid()` for tokens/secrets (PHP) |
@@ -563,7 +563,7 @@ That writes one object per rule with `id`, `languages`, `severity`,
 | <a name="rule-kub007"></a>KUB007 | high | Kubernetes seccomp profile is Unconfined |
 | <a name="rule-kub006"></a>KUB006 | high | Kubernetes container adds broad capabilities |
 | <a name="rule-tmo001"></a>TMO001 | medium | Go `http.ListenAndServe` / `http.Server`, and Node `http.Server`, with no timeouts (Slowloris, app-level heuristic) |
-| <a name="rule-ses001"></a>SES001 | medium | Session fixation — PHP `session_id()` called with user-controlled input; Python Django login that writes `request.session[...]` after `authenticate()` with no `cycle_key()`/`flush()`; Rails login assigning `session[:user_id]` without `reset_session` first (CWE-384) |
+| <a name="rule-ses001"></a>SES001 | medium | Session fixation — PHP `session_id()` called with user-controlled input; Python Django login that writes `request.session[...]` after `authenticate()` with no `cycle_key()`/`flush()` (CWE-384) |
 
 Each finding carries: rule id, severity, `file:line`, code snippet, taint
 path (when tracked), *why it matters*, and a *fix suggestion*.
