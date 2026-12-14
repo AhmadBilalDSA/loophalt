@@ -13316,6 +13316,8 @@ _REDIR_SINKS = {
     "rb": [re.compile(r"(?<![\w.])redirect_to\b")],
     "cs": [re.compile(r"\bResponse\.Redirect\s*\("),
            re.compile(r"(?<![\w.])Redirect(?:Permanent)?\s*\(")],
+    "rs": [re.compile(r"Redirect::(?:to|temporary|permanent)\s*\("),
+           re.compile(r"HttpResponse::(?:Found|TemporaryRedirect|PermanentRedirect)\s*\(")],
 }
 
 
@@ -13323,7 +13325,7 @@ def rule_REDIR001(ctx):
     """Redirect target taken from user input."""
     out = []
     for i, line in enumerate(ctx.lines, 1):
-        if ctx.lang in ("rb", "cs"):
+        if ctx.lang in ("rb", "cs", "rs"):
             line = _code_line(line, ctx.lang)  # a sink named in a comment is silent
         for pat in _REDIR_SINKS[ctx.lang]:
             m = pat.search(line)
@@ -13338,7 +13340,7 @@ def rule_REDIR001(ctx):
             taint_var, taint_src = ctx.flow(args, i)
             dynamic = (taint_var or taint_src
                        or re.search(r"\+\s*['\"\$]|['\"]\s*\+\s*\$|\$\{"
-                                    r"|%\s*\(|f['\"]|\.\s*\$|(?:\$@?|@\$)\"",
+                                    r"|%\s*\(|f['\"]|\.\s*\$|(?:\$@?|@\$)\"|format!\s*\(",
                                     args))
             if dynamic:
                 out.append(ctx.hit(
@@ -23785,7 +23787,7 @@ RULES = [
     ("DESER001", ("js", "py", "php", "cs"), rule_DESER001),
     ("NOSQL001", ("js", "py", "php", "go", "cs", "rs"), rule_NOSQL001),
     ("XXE001", ("py", "php", "cs"), rule_XXE001),
-    ("REDIR001", ("js", "py", "go", "php", "rb", "cs"), rule_REDIR001),
+    ("REDIR001", ("js", "py", "go", "php", "rb", "cs", "rs"), rule_REDIR001),
     ("ZIP001", ("js", "py", "php", "go", "rb", "cs"), rule_ZIP001),
     ("CSRF001", ("js", "py", "go", "php", "rs", "cs"), rule_CSRF001),
     ("CSRF002", ("rb", "py"), rule_CSRF002),
