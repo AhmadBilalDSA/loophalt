@@ -74,3 +74,18 @@ resource "aws_lambda_function_url" "safe" {
   function_name      = "f"
   authorization_type = "AWS_IAM"
 }
+
+# Public blob access off, commented out, and named only in a string
+# must all stay silent, as must the flag on another resource type.
+resource "azurerm_storage_account" "safe" {
+  name                            = "safestore"
+  allow_nested_items_to_be_public = false
+  allow_blob_public_access        = false
+  # allow_nested_items_to_be_public = true
+  description                     = "allow_nested_items_to_be_public = true"
+}
+
+resource "azurerm_storage_container" "c" {
+  name                            = "c"
+  allow_nested_items_to_be_public = true
+}

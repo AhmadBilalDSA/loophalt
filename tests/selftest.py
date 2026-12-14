@@ -350,7 +350,7 @@ EXPECTED = {
     # path argument to a file sink counts as user-influenced there.
     "mktemp_vuln.js": {"PATH003", "PATH001"},
     "mktemp_vuln.php": {"PATH003", "PATH001"},
-    "tf_vuln.tf": {"SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", "TF001", "TF002", "TF003", "TF004", "TF007", "TF012", "TF011", },
+    "tf_vuln.tf": {"SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", "TF001", "TF002", "TF003", "TF004", "TF007", "TF012", "TF011", "TF019", },
     "k8s_vuln.yaml": {"KUB006", "KUB007", "KUB001", "KUB002", "KUB003", "KUB004", "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", },
     "go_vuln.go": {"SEC006", "SEC001", "SEC002", "SEC005", "SQLI003", "CMD003", "CRY003", "CRY004", "RAND003",
                    "TLS004", "TLS002", "REDOS001", "LOG001", "LOG002", "XSS005", "AUTH001",
@@ -511,7 +511,7 @@ PINNED_MATRIX = {
     ("SSH001", "rs"), ("SSH001", "cs"),
     ("SSRF001", "go"), ("SSRF001", "js"), ("SSRF001", "php"), ("SSRF001", "py"),
     ("SSRF001", "rb"), ("SSRF001", "cs"), ("SSRF001", "rs"), ("SSTI001", "cs"), ("SSTI001", "go"), ("SSTI001", "js"), ("SSTI001", "php"),
-    ("SSTI001", "py"), ("SSTI001", "rb"), ("SSTI001", "rs"), ("TF001", "tf"), ("TF002", "tf"), ("TF003", "tf"), ("TF004", "tf"), ("TF007", "tf"), ("TF012", "tf"), ("TF011", "tf"),
+    ("SSTI001", "py"), ("SSTI001", "rb"), ("SSTI001", "rs"), ("TF001", "tf"), ("TF002", "tf"), ("TF003", "tf"), ("TF004", "tf"), ("TF007", "tf"), ("TF012", "tf"), ("TF011", "tf"), ("TF019", "tf"),
     ("TIMEOUT001", "go"), ("TIMEOUT001", "js"), ("TIMEOUT001", "php"), ("TIMEOUT001", "py"), ("TIMEOUT001", "rb"), ("TIMEOUT001", "rs"), ("TLS001", "js"), ("TLS001", "php"), ("TLS001", "py"),
     ("TLS001", "rb"), ("TLS001", "rs"), ("TLS002", "cs"), ("TLS002", "go"), ("TLS002", "js"),
     ("TLS002", "php"), ("TLS002", "py"), ("TLS002", "rb"), ("TLS002", "rs"), ("TLS003", "js"),
@@ -21668,6 +21668,51 @@ class TestTf007(unittest.TestCase):
             'resource "aws_lambda_function_url" "c" {\n'
             '  # authorization_type = "NONE"\n'
             '  description = "authorization_type = \\"NONE\\""\n'
+            '}\n')), 0)
+
+
+class TestTf019(unittest.TestCase):
+    """Issue #1069: TF019 — azurerm_storage_account with public blob
+    access allowed fires for both attribute spellings, while false,
+    commented-out, string-literal and other-resource forms stay silent."""
+
+    def test_issue1069_tf019(self):
+        sys.path.insert(0, ROOT)
+        import loophalt
+
+        def tf19(src):
+            with tempfile.NamedTemporaryFile(
+                    suffix=".tf", mode="w", delete=False) as tmp:
+                tmp.write(src)
+                path = tmp.name
+            try:
+                return [f for f in loophalt.scan_file(path)
+                        if f.rule_id == "TF019"]
+            finally:
+                os.unlink(path)
+
+        self.assertEqual(len(tf19(
+            'resource "azurerm_storage_account" "app" {\n'
+            '  name = "appstore"\n'
+            '  allow_nested_items_to_be_public = true\n'
+            '}\n')), 1)
+        self.assertEqual(len(tf19(
+            'resource "azurerm_storage_account" "legacy" {\n'
+            '  allow_blob_public_access = true\n'
+            '}\n')), 1)
+        self.assertEqual(len(tf19(
+            'resource "azurerm_storage_account" "safe" {\n'
+            '  allow_nested_items_to_be_public = false\n'
+            '  allow_blob_public_access = false\n'
+            '}\n')), 0)
+        self.assertEqual(len(tf19(
+            'resource "azurerm_storage_account" "c" {\n'
+            '  # allow_nested_items_to_be_public = true\n'
+            '  description = "allow_nested_items_to_be_public = true"\n'
+            '}\n')), 0)
+        self.assertEqual(len(tf19(
+            'resource "azurerm_storage_container" "c" {\n'
+            '  allow_nested_items_to_be_public = true\n'
             '}\n')), 0)
 
 

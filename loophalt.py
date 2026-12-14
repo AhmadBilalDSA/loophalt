@@ -23760,6 +23760,64 @@ def rule_TF007(ctx):
     return out
 
 
+def rule_TF019(ctx):
+    """Azure storage account allowing public blob access."""
+    if ctx.lang != "tf":
+        return []
+    out = []
+    pat = re.compile(
+        r"\b(allow_nested_items_to_be_public|allow_blob_public_access)"
+        r"\s*=\s*true\b")
+    in_storage = False
+    depth = 0
+    for i, line in _iac_lines(ctx):
+        # Drop string literals and trailing comments first, so a quoted
+        # or commented-out assignment cannot fire the rule.
+        code = re.sub(r'"(?:\\.|[^"\\])*"', '""', line)
+        code = re.sub(r"'(?:\\.|[^'\\])*'", "''", code)
+        code = re.split(r"#|//", code, 1)[0]
+        if re.search(r'^\s*resource\s+"azurerm_storage_account"'
+                     r'\s+"[^"]+"\s*\{', line):
+            in_storage = True
+            depth = code.count("{") - code.count("}")
+            if pat.search(code):
+                out.append(ctx.hit(
+                    "TF019", "high",
+                    "Azure storage account allows public blob access", i,
+                    "allow_nested_items_to_be_public = true (older name "
+                    "allow_blob_public_access) on an "
+                    "azurerm_storage_account lets containers and blobs "
+                    "be made publicly readable by anyone on the "
+                    "internet, with no authentication.",
+                    "Set allow_nested_items_to_be_public = false so "
+                    "public access is blocked at the account level, "
+                    "and grant access through scoped SAS tokens or "
+                    "managed identities instead."))
+            if depth <= 0:
+                in_storage = False
+                depth = 0
+            continue
+        if in_storage:
+            if pat.search(code):
+                out.append(ctx.hit(
+                    "TF019", "high",
+                    "Azure storage account allows public blob access", i,
+                    "allow_nested_items_to_be_public = true (older name "
+                    "allow_blob_public_access) on an "
+                    "azurerm_storage_account lets containers and blobs "
+                    "be made publicly readable by anyone on the "
+                    "internet, with no authentication.",
+                    "Set allow_nested_items_to_be_public = false so "
+                    "public access is blocked at the account level, "
+                    "and grant access through scoped SAS tokens or "
+                    "managed identities instead."))
+            depth += code.count("{") - code.count("}")
+            if depth <= 0:
+                in_storage = False
+                depth = 0
+    return out
+
+
 def _yaml_scalar_text(text, quote=None):
     """Strip an inline comment without treating quoted # text as a comment."""
     pos = 0
@@ -24335,6 +24393,7 @@ RULES = [
     ("TF007", ("tf",), rule_TF007),
     ("TF012", ("tf",), rule_TF012),
     ("TF011", ("tf",), rule_TF011),
+    ("TF019", ("tf",), rule_TF019),
     ("KUB001", ("yaml",), rule_KUB001),
     ("KUB002", ("yaml",), rule_KUB002),
     ("KUB003", ("yaml",), rule_KUB003),
@@ -24393,7 +24452,7 @@ RULE_CWE = {
     # wildcard IAM (CWE-284), privileged containers (CWE-250),
     # unpinned images (CWE-829).
     "TF001": "CWE-732", "TF002": "CWE-200", "TF003": "CWE-311",
-    "TF004": "CWE-284", "TF007": "CWE-306", "TF012": "CWE-200", "TF011": "CWE-284", "KUB001": "CWE-250", "KUB002": "CWE-250",
+    "TF004": "CWE-284", "TF007": "CWE-306", "TF012": "CWE-200", "TF011": "CWE-284", "TF019": "CWE-732", "KUB001": "CWE-250", "KUB002": "CWE-250",
     "KUB003": "CWE-200", "KUB004": "CWE-829", "KUB007": "CWE-693", "KUB006": "CWE-250",
     # SQL injection (CWE-89).
     "SQLI001": "CWE-89", "SQLI002": "CWE-89", "SQLI003": "CWE-89",

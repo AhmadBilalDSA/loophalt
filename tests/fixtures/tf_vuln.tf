@@ -59,3 +59,13 @@ resource "aws_lambda_function_url" "u" {
   function_name      = "f"
   authorization_type = "NONE"
 }
+
+resource "azurerm_storage_account" "app" {
+  name                            = "appstore"
+  allow_nested_items_to_be_public = true
+}
+
+resource "azurerm_storage_account" "legacy" {
+  name                     = "legacystore"
+  allow_blob_public_access = true
+}
