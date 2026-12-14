@@ -18,7 +18,7 @@ This project is tested with BrowserStack.
 **Loophalt** is a zero-dependency static security scanner that finds the holes
 in your code — hardcoded secrets, SQL injection, XSS, command injection, weak
 crypto and more — across **JavaScript/TypeScript, Python, Go, PHP, Ruby, Rust, C#
-and Dockerfiles, plus Terraform and Kubernetes manifests**. 137 rules, taint tracking, SARIF output — one Python file, no dependencies, no network calls.
+and Dockerfiles, plus Terraform and Kubernetes manifests**. 138 rules, taint tracking, SARIF output — one Python file, no dependencies, no network calls.
 It also explains *why* each finding matters, suggests a fix, and can print
 mechanical fix suggestions as diffs without ever touching your files.
 
@@ -415,7 +415,7 @@ Loophalt found 3 issue(s): 1 critical, 2 high, 0 medium
   (no shell). Never concatenate input into a command string.
 ```
 
-## Rules (137)
+## Rules (138)
 The catalogue is also available as JSON — the same fields
 `scan --explain` shows — so docs and tooling need not maintain the
 list by hand:
@@ -500,6 +500,7 @@ That writes one object per rule with `id`, `languages`, `severity`,
 | <a name="rule-upl001"></a>UPL001 | high | File upload accepted without type validation |
 | <a name="rule-redos001"></a>REDOS001 | medium | ReDoS — regex with nested quantifiers (C#: literal `new Regex(...)` / static `Regex.IsMatch` / `Match` / `Matches` / `Replace` / `Split` patterns, including verbatim `@"..."`) |
 | <a name="rule-redos002"></a>REDOS002 | high | ReDoS / pattern injection — `RegExp` built from user input (JS, Python, Go, PHP, Ruby, C# `new Regex()`) |
+| <a name="rule-redos003"></a>REDOS003 | medium | ReDoS — C# `Regex.IsMatch` / `Match` / `Matches` / `Replace` / `Split` and `new Regex()` with no `TimeSpan` matchTimeout and no `RegexOptions.NonBacktracking` |
 | <a name="rule-jwt002"></a>JWT002 | high | JWT `none` algorithm / weak secret / verification disabled — Go: `WithValidMethods(["none"])`, `WithoutClaimsValidation()` |
 | <a name="rule-tls002"></a>TLS002 | medium | Weak/outdated TLS versions (SSLv3, TLS 1.0/1.1; Ruby `ssl_version = :TLSv1`) |
 | <a name="rule-cry005"></a>CRY005 | medium | ECB mode or zero/static IV |

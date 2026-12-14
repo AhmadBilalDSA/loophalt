@@ -270,13 +270,13 @@ public class BindLoopbackOnly
     // --- Issue #912: REDOS001-safe regex forms (C#) ---
     public void CheckPatterns(string s, string pattern)
     {
-        var plain = new Regex("^[a-z]+$"); // REDOS001-safe: no nested quantifier
+        var plain = new Regex("^[a-z]+$", RegexOptions.None, TimeSpan.FromSeconds(1)); // REDOS001-safe: no nested quantifier, REDOS003-safe: match timeout
         var nonBacktracking = new Regex("(a+)+$", RegexOptions.NonBacktracking); // REDOS001-safe
         var multiLine = new Regex(
             "(a+)+$",
             RegexOptions.NonBacktracking); // REDOS001-safe: multi-line call
-        var fromVariable = new Regex(Regex.Escape(pattern)); // REDOS001-safe: non-literal, REDOS002-safe: escaped
-        var interpolated = new Regex($"(a+)+{Regex.Escape(pattern)}"); // REDOS001-safe: interpolated, REDOS002-safe: escaped hole
+        var fromVariable = new Regex(Regex.Escape(pattern), RegexOptions.None, TimeSpan.FromSeconds(1)); // REDOS001-safe: non-literal, REDOS002-safe: escaped, REDOS003-safe: match timeout
+        var interpolated = new Regex($"(a+)+{Regex.Escape(pattern)}", RegexOptions.None, TimeSpan.FromSeconds(1)); // REDOS001-safe: interpolated, REDOS002-safe: escaped hole, REDOS003-safe: match timeout
         // new Regex("(a+)+$"); // REDOS001-safe: commented out
         if (Regex.IsMatch(s, "(a+)+$", RegexOptions.NonBacktracking)) { } // REDOS001-safe
     }
@@ -507,12 +507,28 @@ public class SafeRegex
     public Regex Fixed(HttpRequest Request)
     {
         var pattern = Request.Query["pattern"];
-        var literal = new Regex("^abc$"); // REDOS002-safe: fixed literal
-        var verbatim = new Regex(@"^\d+$"); // REDOS002-safe: verbatim literal
-        var escaped = new Regex("^" + Regex.Escape(pattern) + "$"); // REDOS002-safe: escaped
+        var literal = new Regex("^abc$", RegexOptions.None, TimeSpan.FromSeconds(1)); // REDOS002-safe: fixed literal, REDOS003-safe: match timeout
+        var verbatim = new Regex(@"^\d+$", RegexOptions.None, TimeSpan.FromSeconds(1)); // REDOS002-safe: verbatim literal, REDOS003-safe: match timeout
+        var escaped = new Regex("^" + Regex.Escape(pattern) + "$", RegexOptions.None, TimeSpan.FromSeconds(1)); // REDOS002-safe: escaped, REDOS003-safe: match timeout
         var timed = new Regex(pattern, RegexOptions.None, TimeSpan.FromSeconds(1)); // REDOS002-safe: match timeout
         var nonBacktracking = new Regex(pattern, RegexOptions.NonBacktracking); // REDOS002-safe: non-backtracking
         return literal;
+    }
+}
+
+// REDOS003-safe (issue #1079): a TimeSpan matchTimeout or
+// RegexOptions.NonBacktracking bounds the match; a commented-out
+// call and the sink named only in a string stay silent.
+public class BoundedRegex
+{
+    public bool Check(string s, string pattern)
+    {
+        bool a = Regex.IsMatch(s, "^[a-z]+$", RegexOptions.None, TimeSpan.FromSeconds(1)); // REDOS003-safe: match timeout
+        var m = Regex.Match(s, pattern, RegexOptions.NonBacktracking); // REDOS003-safe: non-backtracking
+        string r = Regex.Replace(s, "^[a-z]+$", "x", RegexOptions.None, TimeSpan.FromSeconds(1)); // REDOS003-safe: match timeout
+        // bool b = Regex.IsMatch(s, "^[a-z]+$"); // REDOS003-safe: commented out
+        string example = "Regex.IsMatch(s, pattern)"; // REDOS003-safe: named only in a string
+        return a;
     }
 }
 

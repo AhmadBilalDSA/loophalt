@@ -385,7 +385,7 @@ EXPECTED = {
                      "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "CRY004", "CRY006", "CRY007", "REDOS001", "ZIP001", "LOG001", "LOG002", "SSRF001", "XPATH001", "XSS007", "REDOS002", "TIMEOUT001", "UPL001", "BIND001", "SSTI001", "CORS002", "CSRF002", "DBG001", "AUTH001", "CMP001", "SEC007", "COOKIE001", "XSS005", "HDR002", "CRY008", "CRY009", "CRY010", "CRY011", "SES001"},
     "ruby_vuln.erb": {"CMD005", "SQLI005", "EVAL004", "DESER003", "RAND005", "XSS007", "SSTI001", "MASS001", "XSS005"},    "cs_vuln.cs": {"CRY004", "CRY005", "SEC006", "CMD006", "SQLI006", "XSS008", "DESER004", "TLS005", "LOG001",
                    "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "CRY001", "CRY002", "CRY003",
-                   "CRY006", "CRY007", "AUTH001", "NOSQL001", "EXC001", "LDAP001", "UPL001", "PATH002", "REDIR001", "JWT001", "SSRF001", "BIND001", "JWT002", "TIMEOUT001", "XPATH001", "XXE001", "TLS002", "CLEAR001", "LOG002", "CMP001", "DBG001", "CRLF001", "ZIP001", "PERM001", "DESER001", "ASSERT001", "DISP001", "XSS005", "DOS001", "SSH001", "CORS002", "SSTI001", "SEC007", "ERR001", "CRY008", "CRY009", "CRY010", "CRY011", "REDOS001", "CSRF001", "REDOS002", "HDR002"},
+                   "CRY006", "CRY007", "AUTH001", "NOSQL001", "EXC001", "LDAP001", "UPL001", "PATH002", "REDIR001", "JWT001", "SSRF001", "BIND001", "JWT002", "TIMEOUT001", "XPATH001", "XXE001", "TLS002", "CLEAR001", "LOG002", "CMP001", "DBG001", "CRLF001", "ZIP001", "PERM001", "DESER001", "ASSERT001", "DISP001", "XSS005", "DOS001", "SSH001", "CORS002", "SSTI001", "SEC007", "ERR001", "CRY008", "CRY009", "CRY010", "CRY011", "REDOS001", "CSRF001", "REDOS002", "HDR002", "REDOS003"},
     "cs_razor_vuln.cshtml": {"XSS005"},
     "cs_bare_vuln.cs": {"HDR001", "SEC002"},
     "rs_vuln.rs": {"SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006",
@@ -493,7 +493,7 @@ PINNED_MATRIX = {
     ("REDIR001", "js"), ("REDIR001", "php"), ("REDIR001", "py"), ("REDIR001", "rb"),
     ("REDIR002", "js"), ("REDOS001", "cs"), ("REDOS001", "go"), ("REDOS001", "js"), ("REDOS001", "php"),
     ("REDOS001", "py"), ("REDOS001", "rb"), ("REDOS001", "rs"), ("REDOS002", "go"),
-    ("REDOS002", "js"), ("REDOS002", "php"), ("REDOS002", "py"), ("REDOS002", "rb"), ("REDOS002", "cs"), ("SEC001", "cs"),
+    ("REDOS002", "js"), ("REDOS002", "php"), ("REDOS002", "py"), ("REDOS002", "rb"), ("REDOS002", "cs"), ("REDOS003", "cs"), ("SEC001", "cs"),
     ("SEC001", "go"), ("SEC001", "js"), ("SEC001", "php"), ("SEC001", "py"),
     ("SEC001", "rb"), ("SEC001", "rs"), ("SEC002", "cs"), ("SEC002", "go"),
     ("SEC002", "js"), ("SEC002", "php"), ("SEC002", "py"), ("SEC002", "rb"),
@@ -1894,8 +1894,8 @@ class TestFixtures(unittest.TestCase):
         self.assertTrue(results, "SARIF has no results")
         self.assertTrue(all("ruleId" in r for r in results))
         # every rule carries full metadata, not just the ones that fired
-        self.assertEqual(len(rules), 137, "SARIF should list all 137 rules")
-        self.assertEqual(len({r["id"] for r in rules}), 137,
+        self.assertEqual(len(rules), 138, "SARIF should list all 138 rules")
+        self.assertEqual(len({r["id"] for r in rules}), 138,
                          "SARIF rule IDs must be unique")
         for rule in rules:
             with self.subTest(rule=rule["id"]):
@@ -2213,7 +2213,7 @@ class TestFixtures(unittest.TestCase):
         validate_sarif(doc, self)
 
     def test_sarif_zero_findings_full_rules(self):
-        """A clean scan (0 results) still lists all 137 rules with full        descriptions and help links (issue #7), and the empty document
+        """A clean scan (0 results) still lists all 138 rules with full        descriptions and help links (issue #7), and the empty document
         validates — zero results is a valid SARIF document, not a
         defect (Sourcery follow-up to PRs #65/#67)."""
         code, sarif = scan_sarif(os.path.join(FIX, "py_clean.py"))
@@ -2221,7 +2221,7 @@ class TestFixtures(unittest.TestCase):
         rules = sarif["runs"][0]["tool"]["driver"]["rules"]
         self.assertEqual(sarif["runs"][0]["results"], [])
         validate_sarif(sarif, self)
-        self.assertEqual(len(rules), 137)
+        self.assertEqual(len(rules), 138)
         self.assertTrue(all(
             r.get("fullDescription", {}).get("text", "").strip()
             and r.get("help", {}).get("text", "").strip()
@@ -2632,7 +2632,7 @@ class TestFixtures(unittest.TestCase):
             [sys.executable, SCANNER, "scan", "--rules", "."],
             capture_output=True, text=True, cwd=ROOT)
         self.assertEqual(proc.returncode, 0)
-        self.assertIn("137 rules total", proc.stdout)
+        self.assertIn("138 rules total", proc.stdout)
         total = re.search(r"\b(\d+) rules total\b", proc.stdout)
         self.assertIsNotNone(total, "--rules output has no rule count")
         with open(os.path.join(ROOT, "action.yml"), encoding="utf-8") as fh:
@@ -2973,8 +2973,8 @@ class TestFixtures(unittest.TestCase):
             capture_output=True, text=True, cwd=ROOT)
         self.assertEqual(proc.returncode, 0)
         ids = sorted(set(re.findall(r"\b[A-Z]+\d{3}\b", proc.stdout)))
-        self.assertEqual(len(ids), 137,
-                         "--rules should list 137 rule IDs")
+        self.assertEqual(len(ids), 138,
+                         "--rules should list 138 rule IDs")
         for rid in ids:
             with self.subTest(rule=rid):
                 proc = subprocess.run(
@@ -21957,6 +21957,104 @@ class TestIssue912Redos001CSharp(unittest.TestCase):
             {f["severity"] for f in findings
              if f["rule_id"] == "REDOS001"}, {"medium"})
 
+
+
+
+class TestIssue1079Redos003CSharp(unittest.TestCase):
+    """Issue #1079: REDOS003 C# Regex matching with no matchTimeout."""
+
+    def _scan_cs(self, src, rule="REDOS003"):
+        sys.path.insert(0, ROOT)
+        import loophalt
+        with tempfile.NamedTemporaryFile(
+                suffix=".cs", mode="w", delete=False) as tmp:
+            tmp.write(src)
+            path = tmp.name
+        try:
+            return [f for f in loophalt.scan_file(path)
+                    if f.rule_id == rule]
+        finally:
+            os.unlink(path)
+
+    def test_unbounded_calls_fire(self):
+        cases = [
+            'class C { bool Check(string input) { return Regex.IsMatch(input, "^[a-z]+$"); } }\n',
+            'var m = Regex.Match(s, "^[0-9]+$");\n',
+            'var m = Regex.Matches(s, "^[0-9]+$");\n',
+            'string r = Regex.Replace(s, "^[a-z]+$", "x");\n',
+            'string r = Regex.Replace(s, pattern, "x", RegexOptions.IgnoreCase);\n',
+            'var parts = Regex.Split(s, ",");\n',
+            'var r = new Regex("^[a-z]+$");\n',
+            'var r = new Regex(pattern);\n',
+            'var r = new Regex(pattern, RegexOptions.Compiled);\n',
+            'var r = new System.Text.RegularExpressions.Regex("^[a-z]+$");\n',
+            'bool a = Regex.IsMatch(s, pattern, RegexOptions.IgnoreCase);\n',
+            'var r = new Regex(\n    "^[a-z]+$");\n',
+            'bool a = Regex.IsMatch(\n    s, "^[a-z]+$");\n',
+        ]
+        for src in cases:
+            hits = self._scan_cs(src)
+            self.assertEqual(len(hits), 1,
+                             f"expected 1 REDOS003 for:\n{src}")
+            self.assertEqual(hits[0].severity, "medium")
+
+    def test_bounded_and_inert_forms_stay_silent(self):
+        clean = (
+            'bool a = Regex.IsMatch(s, "^[a-z]+$", RegexOptions.None, TimeSpan.FromSeconds(1));\n'
+            'var m = Regex.Match(s, pattern, RegexOptions.NonBacktracking);\n'
+            'string r = Regex.Replace(s, "^[a-z]+$", "x", RegexOptions.None, TimeSpan.FromSeconds(1));\n'
+            'bool b = Regex.IsMatch(s, pattern, matchTimeout: TimeSpan.FromSeconds(1));\n'
+            'var t = new Regex(pattern, RegexOptions.None, TimeSpan.FromSeconds(1));\n'
+            'var n = new Regex(pattern, RegexOptions.NonBacktracking);\n'
+            'var multi = new Regex(\n'
+            '    pattern,\n'
+            '    RegexOptions.None,\n'
+            '    TimeSpan.FromSeconds(1));\n'
+            '// bool c = Regex.IsMatch(s, "^[a-z]+$");\n'
+            'string example = "Regex.IsMatch(s, pattern)";\n'
+            'string named = "matchTimeout: TimeSpan";\n'
+        )
+        self.assertEqual(self._scan_cs(clean), [],
+                         "bounded C# regex forms should stay silent")
+
+    def test_no_double_report_with_redos001_or_redos002(self):
+        # REDOS001 already reports the nested-quantifier literal.
+        src = 'var r = new Regex("(a+)+$");\n'
+        self.assertEqual(len(self._scan_cs(src, "REDOS001")), 1)
+        self.assertEqual(self._scan_cs(src), [])
+        src = 'Regex.IsMatch(s, "(a+)+$");\n'
+        self.assertEqual(len(self._scan_cs(src, "REDOS001")), 1)
+        self.assertEqual(self._scan_cs(src), [])
+        # REDOS002 already reports the user-built new Regex() pattern.
+        src = ('var pat = Request.Query["q"];\n'
+               'var r = new Regex(pat);\n')
+        self.assertEqual(len(self._scan_cs(src, "REDOS002")), 1)
+        self.assertEqual(self._scan_cs(src), [])
+        src = 'var r = new Regex("^" + pat + "$");\n'
+        self.assertEqual(len(self._scan_cs(src, "REDOS002")), 1)
+        self.assertEqual(self._scan_cs(src), [])
+
+    def test_csharp_fixture_lines(self):
+        """Every REDOS003-marked line in cs_vuln.cs fires REDOS003, and
+        no other line in the fixture does."""
+        _code, findings = scan(os.path.join(FIX, "cs_vuln.cs"))
+        hit_lines = {f["line"] for f in findings
+                     if f["rule_id"] == "REDOS003"}
+        with open(os.path.join(FIX, "cs_vuln.cs"),
+                  encoding="utf-8") as fh:
+            lines = fh.readlines()
+        expected_lines = {
+            i for i, line in enumerate(lines, 1)
+            if line.rstrip().endswith("// REDOS003")
+        }
+        self.assertEqual(
+            hit_lines, expected_lines,
+            "cs_vuln.cs: REDOS003 fixture lines mismatch: "
+            f"missing {sorted(expected_lines - hit_lines)}, "
+            f"extra {sorted(hit_lines - expected_lines)}")
+        self.assertEqual(
+            {f["severity"] for f in findings
+             if f["rule_id"] == "REDOS003"}, {"medium"})
 
 
 class TestHdr002Cs(unittest.TestCase):

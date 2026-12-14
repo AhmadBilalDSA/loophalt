@@ -14676,9 +14676,10 @@ def _cs_blank_strings(line):
     return "".join(chars)
 
 
-_CS_REDOS_NEW_CALL = re.compile(r"new\s+Regex\s*\(")
+_CS_REDOS_NEW_CALL = re.compile(
+    r"new\s+(?:[\w.]+\.)?Regex\s*\(")
 _CS_REDOS_STATIC_CALL = re.compile(
-    r"\bRegex\s*\.\s*(?:IsMatch|Match|Matches|Replace|Split)\s*\(")
+    r"\bRegex\s*\.\s*(IsMatch|Match|Matches|Replace|Split)\s*\(")
 
 
 def _cs_call_paren_text(lines, start_idx, call, max_lines=5):
@@ -15269,6 +15270,138 @@ def rule_REDOS002(ctx):
             "Validate the input against an allowlist, or escape it with an "
             "escapeRegExp helper before passing it to new RegExp().",
             taint=_taint_note(taint_var, taint_src, "new RegExp()")))
+    return out
+
+
+# ---------------------------------------------------------------------------
+# REDOS003 — C# Regex matching with no matchTimeout (issue #1079)
+# ---------------------------------------------------------------------------
+
+def _cs_redos002_dynamic(ctx, pattern_arg, lineno):
+    """True when REDOS002's C# branch would already report this
+    `new Regex(...)` pattern argument as built from user input, so
+    REDOS003 does not double-report the same call."""
+    f = re.sub(r"^\s*pattern\s*:\s*", "", pattern_arg.strip())
+    # Remove Regex.Escape(...) spans, as in rule_REDOS002: what they
+    # wrap is escaped, so only the remainder can carry raw input.
+    while True:
+        m_esc = re.search(r"\bRegex\s*\.\s*Escape\s*\(", f)
+        if not m_esc:
+            break
+        depth, esc_end, in_str = 0, None, None
+        j = m_esc.end() - 1
+        while j < len(f):
+            ch = f[j]
+            if in_str:
+                if ch == "\\":
+                    j += 1
+                elif ch == in_str:
+                    in_str = None
+            elif ch in "\"'":
+                in_str = ch
+            elif ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+                if depth == 0:
+                    esc_end = j + 1
+                    break
+            j += 1
+        if esc_end is None:
+            break
+        f = f[:m_esc.start()] + '""' + f[esc_end:]
+    interp = False
+    if re.search(r'(?:\$@|@\$|\$)"', f):
+        body = f.replace("{{", "\x00").replace("}}", "\x01")
+        interp = any(
+            expr.strip().strip('"+() ')
+            for expr in re.findall(r"\{([^{}]*)\}", body))
+    if not interp and _cs_literal_only(f):
+        return False  # fixed literal pattern
+    taint_var, taint_src = ctx.flow(f, lineno)
+    fmt_dynamic = False
+    m_fmt = re.search(
+        r"\b(?:string|String)\s*\.\s*(Format|Concat)\s*\(", f)
+    if m_fmt:
+        fmt_args, _fmt_end = _call_args_at(
+            f, r"\b(?:string|String)\s*\.\s*" + m_fmt.group(1),
+            m_fmt.start(), lang="cs")
+        if fmt_args is not None:
+            fmt_parts = [p.strip() for p in
+                         _split_top_level_args(fmt_args)]
+            if m_fmt.group(1) == "Format":
+                fmt_parts = fmt_parts[1:]
+            fmt_dynamic = any(
+                not _cs_literal_only(p) for p in fmt_parts)
+    return (
+        taint_var is not None or taint_src is not None
+        or interp
+        or fmt_dynamic
+        or (re.search(r"\+\s*\"|\"\s*\+", f) is not None
+            and not _cs_literal_only(f))
+        or f in ctx.formatted_at(lineno)
+    )
+
+
+def rule_REDOS003(ctx):
+    """C# Regex.IsMatch/Match/Matches/Replace/Split and new Regex()
+    with no TimeSpan matchTimeout and no RegexOptions.NonBacktracking."""
+    out = []
+    for i, line in enumerate(ctx.lines, 1):
+        code = _code_line(line, "cs")
+        calls = _cs_regex_calls(code)
+        if not calls:
+            continue
+        for call, pattern_index in calls:
+            args = _cs_call_paren_text(ctx.lines, i - 1, call)
+            parts = [p.strip() for p in _split_top_level_args(args)]
+            if len(parts) <= pattern_index or not parts[pattern_index]:
+                continue
+            # Positional index of the TimeSpan matchTimeout argument:
+            # new Regex(pattern, options, timeout); the static
+            # IsMatch/Match/Matches/Split(input, pattern, options,
+            # timeout); Replace(input, pattern, replacement, options,
+            # timeout). A named matchTimeout:, a spelled-out TimeSpan
+            # or RegexOptions.NonBacktracking anywhere in the call
+            # (string text blanked, so a pattern cannot fake them)
+            # also bounds the match.
+            if pattern_index == 0:
+                timeout_index = 2
+            elif call.group(1) == "Replace":
+                timeout_index = 4
+            else:
+                timeout_index = 3
+            blanked = _cs_blank_strings(", ".join(parts))
+            if len(parts) > timeout_index or re.search(
+                    r"\bNonBacktracking\b|\bmatchTimeout\s*:"
+                    r"|\bTimeSpan\b", blanked):
+                continue  # timeout / non-backtracking: bounded
+            pattern_arg = parts[pattern_index]
+            # Do not double-report a call REDOS001 already flags: a
+            # literal nested-quantifier pattern is that rule's finding.
+            if any(_nested_quantifier(cand)
+                   for cand in _cs_string_literals(pattern_arg)):
+                continue
+            # Nor one REDOS002 already flags: a new Regex() pattern
+            # built from user input (the static calls are not
+            # REDOS002's, so they still fire here).
+            if pattern_index == 0 and _cs_redos002_dynamic(
+                    ctx, pattern_arg, i):
+                continue
+            out.append(ctx.hit(
+                "REDOS003", "medium",
+                "C# Regex matching with no matchTimeout", i,
+                "Regex.IsMatch/Match/Replace (or a new Regex()) with "
+                "no TimeSpan matchTimeout runs unbounded: even a "
+                "merely slow pattern against attacker-controlled "
+                "input can pin a thread in backtracking, which is "
+                "why Microsoft's guidance is to always pass a "
+                "timeout or use RegexOptions.NonBacktracking.",
+                "Pass a TimeSpan matchTimeout (for example "
+                "TimeSpan.FromSeconds(1)) as the last argument, or "
+                "use RegexOptions.NonBacktracking where the pattern "
+                "allows it."))
+            break
     return out
 
 
@@ -24139,6 +24272,7 @@ RULES = [
     ("UPL001", ("js", "py", "php", "go", "rb", "cs"), rule_UPL001),
     ("REDOS001", ("js", "py", "go", "php", "rb", "rs", "cs"), rule_REDOS001),
     ("REDOS002", ("js", "py", "go", "php", "rb", "cs"), rule_REDOS002),
+    ("REDOS003", ("cs",), rule_REDOS003),
     ("JWT002", ("js", "py", "php", "go", "rb", "rs", "cs"), rule_JWT002),
     ("TLS002", ("js", "py", "go", "php", "rb", "cs", "rs"), rule_TLS002),
     ("CRY005", ("js", "py", "php", "go", "cs", "rs"), rule_CRY005),
@@ -24318,6 +24452,8 @@ RULE_CWE = {
     # RegExp built from user input (CWE-1333; merged into main after
     # the PR base, so the map covers it to stay complete on rebase).
     "REDOS002": "CWE-1333",
+    # C# Regex matching with no matchTimeout (CWE-1333).
+    "REDOS003": "CWE-1333",
     "LOG001": "CWE-532",
     "LOG002": "CWE-117",
     "LDAP001": "CWE-90",

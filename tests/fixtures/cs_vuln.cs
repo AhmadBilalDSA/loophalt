@@ -549,6 +549,20 @@ public class UserRegex
     }
 }
 
+// REDOS003 (issue #1079): C# Regex matching with no matchTimeout
+// and no RegexOptions.NonBacktracking.
+public class UnboundedRegex
+{
+    public bool Check(string s)
+    {
+        var plain = new Regex("^[a-z]+$"); // REDOS003
+        bool a = Regex.IsMatch(s, "^[a-z]+$"); // REDOS003
+        var m = Regex.Match(s, "^[0-9]+$"); // REDOS003
+        string r = Regex.Replace(s, "^[a-z]+$", "x"); // REDOS003
+        return a;
+    }
+}
+
 // --- Issue #855: HDR002 security headers set with weak values (C#) ---
 public void ConfigureWeakHeaders(WebApplication app)
 {
