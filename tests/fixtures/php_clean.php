@@ -210,6 +210,3 @@ curl_setopt($loginCh, CURLOPT_POSTFIELDS, ['password' => $_POST['password']]); /
 $note = 'phpinfo() was removed before shipping'; // DBG001-safe: string
 $page->phpinfo(); // DBG001-safe: method call, not the builtin
 
-
-
-
