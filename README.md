@@ -18,7 +18,7 @@ This project is tested with BrowserStack.
 **Loophalt** is a zero-dependency static security scanner that finds the holes
 in your code — hardcoded secrets, SQL injection, XSS, command injection, weak
 crypto and more — across **JavaScript/TypeScript, Python, Go, PHP, Ruby, Rust, C#
-and Dockerfiles, plus Terraform and Kubernetes manifests**. 137 rules, taint tracking, SARIF output — one Python file, no dependencies, no network calls.
+and Dockerfiles, plus Terraform and Kubernetes manifests**. 138 rules, taint tracking, SARIF output — one Python file, no dependencies, no network calls.
 It also explains *why* each finding matters, suggests a fix, and can print
 mechanical fix suggestions as diffs without ever touching your files.
 
@@ -415,7 +415,7 @@ Loophalt found 3 issue(s): 1 critical, 2 high, 0 medium
   (no shell). Never concatenate input into a command string.
 ```
 
-## Rules (137)
+## Rules (138)
 The catalogue is also available as JSON — the same fields
 `scan --explain` shows — so docs and tooling need not maintain the
 list by hand:
@@ -553,6 +553,7 @@ That writes one object per rule with `id`, `languages`, `severity`,
 | <a name="rule-extract001"></a>EXTRACT001 | medium | Archive `extractall` without a path-traversal filter |
 | <a name="rule-tf001"></a>TF001 | high | Terraform: S3 bucket with a public ACL (`public-read`) |
 | <a name="rule-tf002"></a>TF002 | high | Terraform: security-group ingress open to `0.0.0.0/0` |
+| <a name="rule-tf014"></a>TF014 | high | Terraform: security-group egress open to `0.0.0.0/0` on all protocols |
 | <a name="rule-tf003"></a>TF003 | medium | Terraform: RDS `storage_encrypted = false` |
 | <a name="rule-tf004"></a>TF004 | medium | Terraform: IAM policy with wildcard actions (`"Action": "*"`) |
 | <a name="rule-tf007"></a>TF007 | high | Terraform: Lambda function URL with `authorization_type = "NONE"` |
