@@ -391,7 +391,7 @@ EXPECTED = {
     "rs_vuln.rs": {"SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006",
                    "SQLI007", "CMD007", "TLS001", "TLS003", "CRY001", "CRY002", "CRY006",
                    "PATH001", "PATH002", "REDOS001", "PERM001", "BIND001", "HDR001", "CORS001", "CORS002", "JWT002", "COOKIE001", "JWT001", "NOSQL001", "SSRF001", "TIMEOUT001", "CRY007", "CRY004",
-                   "SSTI001", "SSH001", "LDAP001", "AUTH001", "CSRF001", "CRY005", "TLS002", "CLEAR001", "XPATH001", "MASS001", "LIB002", "DBG001", "CRY003", "LOG001", "CRY008", "CRY009", "CRY010", "CRY011", "PATH003", "LOG002", "ERR001"},
+                   "SSTI001", "SSH001", "LDAP001", "AUTH001", "CSRF001", "CRY005", "TLS002", "CLEAR001", "XPATH001", "MASS001", "LIB002", "DBG001", "CRY003", "LOG001", "CRY008", "CRY009", "CRY010", "CRY011", "PATH003", "LOG002", "ERR001", "REDIR001"},
     "Dockerfile_vuln": {"DOCK001", "DOCK002", "DOCK003", "DOCK004", "DOCK005",
                         "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006"},
     "vue_vuln.vue": {"EVAL001"},
@@ -527,6 +527,7 @@ PINNED_MATRIX = {
     ("JWT002", "rs"),
     ("PATH002", "cs"),
     ("REDIR001", "cs"),
+    ("REDIR001", "rs"),
     ("NOSQL001", "rs"),
     ("JWT002", "cs"),
     ("TIMEOUT001", "cs"),
@@ -19160,6 +19161,108 @@ class TestRedir001Cs(unittest.TestCase):
             '}\n'
         )
         self.assertEqual(self._scan_cs(clean), [])
+
+
+class TestRedir001Rs(unittest.TestCase):
+    """Issue #774: REDIR001 Rust — axum Redirect::to / temporary /
+    permanent and actix HttpResponse::Found / TemporaryRedirect /
+    PermanentRedirect with a user-controlled Location header."""
+
+    def _scan_rs(self, src):
+        sys.path.insert(0, ROOT)
+        import loophalt
+        with tempfile.NamedTemporaryFile(
+                suffix=".rs", mode="w", delete=False) as tmp:
+            tmp.write(src)
+            path = tmp.name
+        try:
+            return [f for f in loophalt.scan_file(path)
+                    if f.rule_id == "REDIR001"]
+        finally:
+            os.unlink(path)
+
+    def test_tainted_redirects_flag_medium_with_taint(self):
+        cases = [
+            "async fn go(Query(params): Query<Params>) -> Redirect {\n"
+            "    Redirect::to(&params.next)\n"
+            "}\n",
+            "async fn go(Query(params): Query<Params>) -> Redirect {\n"
+            "    Redirect::temporary(&params.next)\n"
+            "}\n",
+            "async fn go(Query(params): Query<Params>) -> Redirect {\n"
+            "    Redirect::permanent(&params.next)\n"
+            "}\n",
+            "async fn go(Query(params): Query<Params>) -> Redirect {\n"
+            "    Redirect::to(format!(\"/{}\", params.next))\n"
+            "}\n",
+            "async fn go(Query(params): Query<Params>) -> HttpResponse {\n"
+            "    HttpResponse::Found().append_header((\"Location\", &params.next))\n"
+            "}\n",
+            "async fn go(Query(params): Query<Params>) -> HttpResponse {\n"
+            "    HttpResponse::TemporaryRedirect().append_header((\"Location\", params.next))\n"
+            "}\n",
+            "async fn go() -> Redirect {\n"
+            "    let q = Query(params);\n"
+            "    Redirect::to(&q.next)\n"
+            "}\n",
+            "async fn go() -> Redirect {\n"
+            "    let url = std::env::args().nth(1).unwrap();\n"
+            "    Redirect::to(&url)\n"
+            "}\n",
+        ]
+        for src in cases:
+            hits = self._scan_rs(src)
+            self.assertEqual(len(hits), 1, f"expected 1 REDIR001 for:\n{src}")
+            self.assertEqual(hits[0].severity, "medium")
+            self.assertTrue(hits[0].taint)
+
+    def test_format_built_and_concatenated_targets_flag(self):
+        # A format! / concatenation build flags even when the variable
+        # itself carries no taint — the target is dynamic, not a literal.
+        cases = [
+            "async fn go() -> Redirect {\n"
+            "    let dest = get_dest();\n"
+            "    Redirect::to(format!(\"/{}\", dest))\n"
+            "}\n",
+            "async fn go() -> Redirect {\n"
+            "    let dest = get_dest();\n"
+            "    Redirect::to(dest.to_string() + \"/x\")\n"
+            "}\n",
+        ]
+        for src in cases:
+            hits = self._scan_rs(src)
+            self.assertEqual(len(hits), 1, f"expected 1 REDIR001 for:\n{src}")
+            self.assertEqual(hits[0].severity, "medium")
+
+    def test_literal_and_commented_redirects_stay_silent(self):
+        clean = (
+            "async fn go() -> Redirect {\n"
+            "    Redirect::to(\"/dashboard\")\n"
+            "}\n"
+            "async fn go2() -> HttpResponse {\n"
+            "    HttpResponse::Found().append_header((\"Location\", \"/home\"))\n"
+            "}\n"
+            "async fn go3(Query(params): Query<Params>) -> Redirect {\n"
+            "    // Redirect::to(&params.next)\n"
+            "    Redirect::to(\"/home\")\n"
+            "}\n"
+        )
+        self.assertEqual(self._scan_rs(clean), [])
+
+    def test_fixture_lines_fire(self):
+        # Every REDIR001-marked line in rs_vuln.rs fires on its own line.
+        _code, findings = scan(os.path.join(FIX, "rs_vuln.rs"))
+        hits = {f["line"] for f in findings if f["rule_id"] == "REDIR001"}
+        with open(os.path.join(FIX, "rs_vuln.rs"), encoding="utf-8") as fh:
+            lines = fh.readlines()
+        expected_lines = {
+            i for i, line in enumerate(lines, 1)
+            if "// REDIR001" in line
+        }
+        self.assertTrue(expected_lines.issubset(hits),
+                        f"REDIR001 missing from fixture lines {sorted(expected_lines - hits)}")
+        self.assertEqual({f["severity"] for f in findings
+                          if f["rule_id"] == "REDIR001"}, {"medium"})
 
 
 class TestCrlf001Cs(unittest.TestCase):
