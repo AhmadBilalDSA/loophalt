@@ -23718,7 +23718,7 @@ def rule_KUB014(ctx):
     for number, path, value in _yaml_block_values(ctx):
         if path[-2:] != ("appArmorProfile", "type"):
             continue
-        unsafe = value.strip(""'") == "Unconfined"
+        unsafe = value.strip("\"'") == "Unconfined"
         if unsafe:
             out.append(ctx.hit(
                 "KUB014", "high", "Kubernetes AppArmor profile is Unconfined", number,
