@@ -23760,6 +23760,119 @@ def rule_TF007(ctx):
     return out
 
 
+def rule_TF018(ctx):
+    """GCP firewall allow rule open to the whole internet."""
+    if ctx.lang != "tf":
+        return []
+    out = []
+    in_fw = False
+    pending_fw = False
+    depth = 0
+    has_allow = False
+    is_egress = False
+    open_ranges = []
+    in_source_list = False
+
+    def flush():
+        if has_allow and not is_egress:
+            for lineno, cidr in open_ranges:
+                out.append(ctx.hit(
+                    "TF018", "high",
+                    f"GCP firewall allows traffic from {cidr}", lineno,
+                    "A google_compute_firewall allow rule with "
+                    "source_ranges open to the whole internet exposes "
+                    "every allowed port to scanning and attack from "
+                    "any source address — the GCP equivalent of an "
+                    "open security-group ingress rule.",
+                    "Restrict source_ranges to the networks that "
+                    "legitimately connect (office, VPN, load "
+                    "balancer), one rule per port."))
+
+    for i, line in _iac_lines(ctx):
+        # Drop a trailing comment (# or //) outside string literals,
+        # so a CIDR named only in a comment cannot fire the rule.
+        code_chars = []
+        in_string = False
+        pos = 0
+        while pos < len(line):
+            char = line[pos]
+            if in_string:
+                code_chars.append(char)
+                if char == "\\" and pos + 1 < len(line):
+                    code_chars.append(line[pos + 1])
+                    pos += 2
+                    continue
+                if char == '"':
+                    in_string = False
+            elif char == '"':
+                in_string = True
+                code_chars.append(char)
+            elif char == "#" or line[pos:pos + 2] == "//":
+                break
+            else:
+                code_chars.append(char)
+            pos += 1
+        code = "".join(code_chars)
+        # Mask string contents for keyword/brace detection, so the
+        # pattern named only inside a string stays silent and braces
+        # in strings cannot corrupt the block depth.
+        masked = re.sub(r'"(?:\\.|[^"\\])*"', '""', code)
+
+        if not in_fw:
+            if pending_fw:
+                if "{" not in masked:
+                    continue
+                pending_fw = False
+                in_fw = True
+                depth = 0
+                has_allow = False
+                is_egress = False
+                open_ranges = []
+                in_source_list = False
+            elif re.search(r'^\s*resource\s+"google_compute_firewall"'
+                           r'\s+"[^"]+"', code):
+                if "{" not in masked:
+                    pending_fw = True
+                    continue
+                in_fw = True
+                depth = 0
+                has_allow = False
+                is_egress = False
+                open_ranges = []
+                in_source_list = False
+            else:
+                continue
+
+        if re.search(r"\ballow\s*\{", masked):
+            has_allow = True
+        if re.search(r'\bdirection\s*=\s*"EGRESS"', code):
+            is_egress = True
+        start = re.search(r"\bsource_ranges\s*=\s*\[", masked)
+        if start:
+            segment = code[start.end():]
+            for cidr in re.findall(r'"(0\.0\.0\.0/0|::/0)"', segment):
+                open_ranges.append((i, cidr))
+            in_source_list = "]" not in masked[start.end():]
+        elif in_source_list:
+            for cidr in re.findall(r'"(0\.0\.0\.0/0|::/0)"', code):
+                open_ranges.append((i, cidr))
+            if "]" in masked:
+                in_source_list = False
+
+        depth += masked.count("{") - masked.count("}")
+        if depth <= 0:
+            flush()
+            in_fw = False
+            depth = 0
+            has_allow = False
+            is_egress = False
+            open_ranges = []
+            in_source_list = False
+    if in_fw:
+        flush()
+    return out
+
+
 def _yaml_scalar_text(text, quote=None):
     """Strip an inline comment without treating quoted # text as a comment."""
     pos = 0
@@ -24335,6 +24448,7 @@ RULES = [
     ("TF007", ("tf",), rule_TF007),
     ("TF012", ("tf",), rule_TF012),
     ("TF011", ("tf",), rule_TF011),
+    ("TF018", ("tf",), rule_TF018),
     ("KUB001", ("yaml",), rule_KUB001),
     ("KUB002", ("yaml",), rule_KUB002),
     ("KUB003", ("yaml",), rule_KUB003),
@@ -24393,7 +24507,7 @@ RULE_CWE = {
     # wildcard IAM (CWE-284), privileged containers (CWE-250),
     # unpinned images (CWE-829).
     "TF001": "CWE-732", "TF002": "CWE-200", "TF003": "CWE-311",
-    "TF004": "CWE-284", "TF007": "CWE-306", "TF012": "CWE-200", "TF011": "CWE-284", "KUB001": "CWE-250", "KUB002": "CWE-250",
+    "TF004": "CWE-284", "TF007": "CWE-306", "TF012": "CWE-200", "TF011": "CWE-284", "TF018": "CWE-200", "KUB001": "CWE-250", "KUB002": "CWE-250",
     "KUB003": "CWE-200", "KUB004": "CWE-829", "KUB007": "CWE-693", "KUB006": "CWE-250",
     # SQL injection (CWE-89).
     "SQLI001": "CWE-89", "SQLI002": "CWE-89", "SQLI003": "CWE-89",
@@ -24858,6 +24972,7 @@ _ALL_RULE_META = None
 CATALOGUE_TEXT = {
     "CMD004": {"title": "Command injection via a PHP shell function"},
     "TF011": {"title": "Terraform: S3 public access block guardrail disabled"},
+    "TF018": {"title": "Terraform: GCP firewall allows traffic from 0.0.0.0/0"},
     "CMD006": {"title": "Shell invocation via a C# process API"},
     "CRY007": {"title": "Weak bcrypt/argon2 cost factor"},
     "EVAL007": {"title": "Ruby require()/require_relative()/load() with a user-controlled path"},
