@@ -23525,6 +23525,37 @@ def rule_TF011(ctx):
     return out
 
 
+def rule_TF007(ctx):
+    """Terraform aws_lambda_function_url with authorization_type = "NONE"."""
+    if ctx.lang != "tf":
+        return []
+    out = []
+    in_lambda_url = False
+    depth = 0
+    for i, line in _iac_lines(ctx):
+        if re.search(r'^\s*resource\s+"aws_lambda_function_url"\s+"[^"]+"\s*\{', line):
+            in_lambda_url = True
+            depth = line.count("{") - line.count("}")
+            continue
+        if in_lambda_url:
+            if re.search(r'^\s*authorization_type\s*=\s*"NONE"', line):
+                out.append(ctx.hit(
+                    "TF007", "high",
+                    'Lambda function URL allows unauthenticated access (authorization_type = "NONE")',
+                    i,
+                    "Setting authorization_type = \"NONE\" on an "
+                    "aws_lambda_function_url publishes the Lambda endpoint "
+                    "without IAM authentication, allowing anyone with the URL "
+                    "to invoke it directly (CWE-306).",
+                    'Set `authorization_type = "AWS_IAM"` or place the '
+                    "function behind an authenticated API Gateway."))
+            depth += line.count("{") - line.count("}")
+            if depth <= 0:
+                in_lambda_url = False
+                depth = 0
+    return out
+
+
 def _yaml_scalar_text(text, quote=None):
     """Strip an inline comment without treating quoted # text as a comment."""
     pos = 0
@@ -24095,6 +24126,7 @@ RULES = [
     ("TF002", ("tf",), rule_TF002),
     ("TF003", ("tf",), rule_TF003),
     ("TF004", ("tf",), rule_TF004),
+    ("TF007", ("tf",), rule_TF007),
     ("TF012", ("tf",), rule_TF012),
     ("TF011", ("tf",), rule_TF011),
     ("KUB001", ("yaml",), rule_KUB001),
@@ -24155,7 +24187,7 @@ RULE_CWE = {
     # wildcard IAM (CWE-284), privileged containers (CWE-250),
     # unpinned images (CWE-829).
     "TF001": "CWE-732", "TF002": "CWE-200", "TF003": "CWE-311",
-    "TF004": "CWE-284", "TF012": "CWE-200", "TF011": "CWE-284", "KUB001": "CWE-250", "KUB002": "CWE-250",
+    "TF004": "CWE-284", "TF007": "CWE-306", "TF012": "CWE-200", "TF011": "CWE-284", "KUB001": "CWE-250", "KUB002": "CWE-250",
     "KUB003": "CWE-200", "KUB004": "CWE-829", "KUB007": "CWE-693", "KUB006": "CWE-250",
     # SQL injection (CWE-89).
     "SQLI001": "CWE-89", "SQLI002": "CWE-89", "SQLI003": "CWE-89",

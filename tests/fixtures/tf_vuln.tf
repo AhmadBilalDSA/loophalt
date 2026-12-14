@@ -54,3 +54,8 @@ resource "aws_s3_bucket_public_access_block" "b" {
   ignore_public_acls      = false
   restrict_public_buckets = false
 }
+
+resource "aws_lambda_function_url" "u" {
+  function_name      = "f"
+  authorization_type = "NONE"
+}
