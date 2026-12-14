@@ -21073,6 +21073,82 @@ class TestIssue913Xss005PhpBlade(unittest.TestCase):
 
 
 
+class TestDock005PackageManagers(unittest.TestCase):
+    """DOCK005: sudo installed via any mainstream package manager,
+    not only apt-get/apk. Removal and query verbs stay silent."""
+
+    def _dock005_lines(self, src):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "Dockerfile")
+            with open(path, "w", encoding="utf-8") as stream:
+                stream.write(src)
+            _, findings = scan(path)
+        return sorted(f["line"] for f in findings
+                      if f["rule_id"] == "DOCK005")
+
+    def test_install_verbs_fire(self):
+        src = (
+            "FROM python:3.12.1\n"                       # 1
+            "USER app\n"                                 # 2
+            "RUN apt install -y sudo\n"                  # 3
+            "RUN apt-get -y install sudo\n"              # 4
+            "RUN apk --no-cache add sudo\n"              # 5
+            "RUN yum install -y sudo\n"                  # 6
+            "RUN dnf -y install sudo\n"                  # 7
+            "RUN microdnf install sudo\n"                # 8
+            "RUN tdnf install -y sudo\n"                 # 9
+            "RUN zypper install -y sudo\n"               # 10
+            "RUN zypper in sudo\n"                       # 11
+            "RUN pacman -Sy --noconfirm sudo\n"          # 12
+            "RUN pacman --sync --noconfirm sudo\n"       # 13
+            "RUN yum update -y && yum install -y sudo\n"  # 14
+        )
+        self.assertEqual(self._dock005_lines(src),
+                         list(range(3, 15)))
+
+    def test_removal_query_and_mentions_stay_silent(self):
+        src = (
+            "FROM python:3.12.1\n"
+            "USER app\n"
+            "RUN yum remove -y sudo\n"
+            "RUN dnf erase sudo\n"
+            "RUN apt-get purge -y sudo\n"
+            "RUN apk del sudo\n"
+            "RUN zypper remove sudo\n"
+            "RUN pacman -R sudo\n"
+            "RUN pacman -Ss sudo\n"
+            "RUN pacman -Si sudo\n"
+            "RUN yum install -y curl && echo sudo\n"
+            "RUN dnf install -y curl; echo sudo\n"
+            "RUN apt-get install -y curl | tee sudo.log\n"
+            "RUN sudo yum install -y curl\n"
+            "RUN yum install -y curl # sudo\n"
+        )
+        self.assertEqual(self._dock005_lines(src), [])
+
+    def test_dockerfile_fixture_lines(self):
+        """Every DOCK005-marked line in Dockerfile_vuln fires
+        DOCK005, and no other line in the fixture does."""
+        _code, findings = scan(os.path.join(FIX, "Dockerfile_vuln"))
+        hit_lines = {f["line"] for f in findings
+                     if f["rule_id"] == "DOCK005"}
+        with open(os.path.join(FIX, "Dockerfile_vuln"),
+                  encoding="utf-8") as fh:
+            lines = fh.readlines()
+        expected_lines = {
+            i for i, line in enumerate(lines, 1)
+            if "# DOCK005" in line
+        }
+        self.assertEqual(
+            hit_lines, expected_lines,
+            "Dockerfile_vuln: DOCK005 fixture lines mismatch: "
+            f"missing {sorted(expected_lines - hit_lines)}, "
+            f"extra {sorted(hit_lines - expected_lines)}")
+        self.assertEqual(
+            {f["severity"] for f in findings
+             if f["rule_id"] == "DOCK005"}, {"medium"})
+
+
 class TestKubernetesSeccomp(unittest.TestCase):
     def test_block_settings(self):
         cases = [('securityContext:\n  seccompProfile:\n    type: Unconfined\n', 1),
