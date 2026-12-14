@@ -382,15 +382,16 @@ EXPECTED = {
     "v2_vuln.go": {"SSTI001", "CORS002", "CMP001", "XSS005", "HDR002"},
     "ruby_vuln.rb": {"SEC006", "CMD005", "EVAL004", "EVAL007", "SQLI005", "DESER003", "RAND005", "CRY001", "CRY002", "CRY003", "MASS001",
                      "DISP001", "REDIR001", "CLEAR001", "TLS001", "JWT002", "PATH001", "ERR001", "LDAP001", "TLS002", "TLS003", "CRLF001",
-                     "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "CRY004", "CRY006", "CRY007", "REDOS001", "ZIP001", "LOG001", "LOG002", "SSRF001", "XPATH001", "XSS007", "REDOS002", "TIMEOUT001", "UPL001", "BIND001", "SSTI001", "CORS002", "CSRF002", "DBG001", "AUTH001", "CMP001", "SEC007", "COOKIE001", "XSS005", "HDR002", "CRY008", "CRY009", "CRY010", "CRY011"},
+                     "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "CRY004", "CRY006", "CRY007", "REDOS001", "ZIP001", "LOG001", "LOG002", "SSRF001", "XPATH001", "XSS007", "REDOS002", "TIMEOUT001", "UPL001", "BIND001", "SSTI001", "CORS002", "CSRF002", "DBG001", "AUTH001", "CMP001", "SEC007", "COOKIE001", "XSS005", "HDR002", "CRY008", "CRY009", "CRY010", "CRY011", "SES001"},
     "ruby_vuln.erb": {"CMD005", "SQLI005", "EVAL004", "DESER003", "RAND005", "XSS007", "SSTI001", "MASS001", "XSS005"},    "cs_vuln.cs": {"CRY004", "CRY005", "SEC006", "CMD006", "SQLI006", "XSS008", "DESER004", "TLS005", "LOG001",
                    "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "CRY001", "CRY002", "CRY003",
-                   "CRY006", "CRY007", "AUTH001", "NOSQL001", "HDR001", "EXC001", "LDAP001", "UPL001", "PATH002", "REDIR001", "JWT001", "SSRF001", "BIND001", "JWT002", "TIMEOUT001", "XPATH001", "XXE001", "TLS002", "CLEAR001", "LOG002", "CMP001", "DBG001", "CRLF001", "ZIP001", "PERM001", "DESER001", "ASSERT001", "DISP001", "XSS005", "DOS001", "SSH001", "CORS002", "SSTI001", "SEC007", "ERR001", "CRY008", "CRY009", "CRY010", "CRY011", "REDOS001", "CSRF001", "REDOS002"},
+                   "CRY006", "CRY007", "AUTH001", "NOSQL001", "EXC001", "LDAP001", "UPL001", "PATH002", "REDIR001", "JWT001", "SSRF001", "BIND001", "JWT002", "TIMEOUT001", "XPATH001", "XXE001", "TLS002", "CLEAR001", "LOG002", "CMP001", "DBG001", "CRLF001", "ZIP001", "PERM001", "DESER001", "ASSERT001", "DISP001", "XSS005", "DOS001", "SSH001", "CORS002", "SSTI001", "SEC007", "ERR001", "CRY008", "CRY009", "CRY010", "CRY011", "REDOS001", "CSRF001", "REDOS002", "HDR002"},
     "cs_razor_vuln.cshtml": {"XSS005"},
+    "cs_bare_vuln.cs": {"HDR001", "SEC002"},
     "rs_vuln.rs": {"SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006",
                    "SQLI007", "CMD007", "TLS001", "TLS003", "CRY001", "CRY002", "CRY006",
                    "PATH001", "PATH002", "REDOS001", "PERM001", "BIND001", "HDR001", "CORS001", "CORS002", "JWT002", "COOKIE001", "JWT001", "NOSQL001", "SSRF001", "TIMEOUT001", "CRY007", "CRY004",
-                   "SSTI001", "SSH001", "LDAP001", "AUTH001", "CSRF001", "CRY005", "TLS002", "CLEAR001", "XPATH001", "MASS001", "LIB002", "DBG001", "CRY003", "LOG001", "CRY008", "CRY009", "CRY010", "CRY011", "PATH003", "LOG002"},
+                   "SSTI001", "SSH001", "LDAP001", "AUTH001", "CSRF001", "CRY005", "TLS002", "CLEAR001", "XPATH001", "MASS001", "LIB002", "DBG001", "CRY003", "LOG001", "CRY008", "CRY009", "CRY010", "CRY011", "PATH003", "LOG002", "ERR001"},
     "Dockerfile_vuln": {"DOCK001", "DOCK002", "DOCK003", "DOCK004", "DOCK005",
                         "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006"},
     "vue_vuln.vue": {"EVAL001"},
@@ -469,13 +470,13 @@ PINNED_MATRIX = {
     ("DISP001", "cs"), ("DISP001", "go"), ("DISP001", "php"), ("DISP001", "py"), ("DISP001", "rb"), ("DOCK001", "docker"), ("DOCK002", "docker"),
     ("DOCK003", "docker"), ("DOCK004", "docker"), ("DOCK005", "docker"), ("DOS001", "go"), ("DOS001", "py"), ("DOS001", "cs"), ("DOS001", "js"), ("PLG001", "go"), ("LIB002", "rs"),
     ("ERR001", "go"), ("ERR001", "js"), ("ERR001", "php"), ("ERR001", "py"), ("ERR001", "rb"),
-    ("ERR001", "cs"),
+    ("ERR001", "cs"), ("ERR001", "rs"),
     ("EVAL001", "go"), ("EVAL001", "js"), ("EVAL001", "php"), ("EVAL001", "py"),
     ("EVAL002", "js"), ("EVAL003", "php"), ("EVAL004", "rb"), ("EVAL005", "js"),
     ("EVAL006", "py"), ("EVAL007", "rb"), ("EVAL008", "js"), ("EVAL009", "php"), ("LIB001", "py"), ("LIB001", "php"), ("LIB001", "js"), ("EXC001", "cs"), ("EXC001", "go"), ("EXC001", "js"), ("EXC001", "php"), ("EXC001", "py"), ("EXTRACT001", "js"), ("EXTRACT001", "py"),
     ("HDR001", "go"), ("HDR001", "js"), ("HDR001", "php"), ("HDR001", "py"),
     ("HDR001", "cs"), ("HDR001", "rs"),
-    ("HDR002", "go"), ("HDR002", "js"), ("HDR002", "py"), ("HDR002", "php"), ("HDR002", "rb"), ("JWT001", "cs"), ("JWT001", "go"), ("JWT001", "js"), ("JWT001", "php"), ("JWT001", "py"),
+    ("HDR002", "go"), ("HDR002", "js"), ("HDR002", "py"), ("HDR002", "php"), ("HDR002", "rb"), ("HDR002", "cs"), ("JWT001", "cs"), ("JWT001", "go"), ("JWT001", "js"), ("JWT001", "php"), ("JWT001", "py"),
      ("JWT001", "rs"),
     ("JWT002", "go"), ("JWT002", "js"), ("JWT002", "php"), ("JWT002", "py"),
     ("JWT002", "rb"), ("KUB001", "yaml"), ("KUB002", "yaml"), ("KUB003", "yaml"),
@@ -504,7 +505,7 @@ PINNED_MATRIX = {
     ("SEC006", "cs"), ("SEC006", "go"), ("SEC006", "js"), ("SEC006", "php"),
     ("SEC006", "py"), ("SEC006", "rb"), ("SEC006", "rs"),
     ("SEC007", "cs"), ("SEC007", "go"), ("SEC007", "js"), ("SEC007", "py"), ("SEC007", "rb"), ("SEC007", "php"),
-    ("SES001", "php"), ("SES001", "py"),
+    ("SES001", "php"), ("SES001", "py"), ("SES001", "rb"),
     ("SQLI001", "js"), ("SQLI002", "py"), ("SQLI003", "go"), ("SQLI004", "php"),
     ("SQLI005", "rb"), ("SQLI006", "cs"), ("SQLI007", "rs"), ("SSH001", "py"),
     ("SSH001", "rs"), ("SSH001", "cs"),
@@ -4724,6 +4725,84 @@ class TestFixtures(unittest.TestCase):
         self.assertEqual(
             {f["severity"] for f in findings
              if f["rule_id"] == "AUTH001"}, {"medium"})
+
+    def test_err001_rs(self):
+        """Issue #776: ERR001 Rust port -- an error value rendered
+        into the response body fires (medium): actix
+        ``HttpResponse::InternalServerError().body(err.to_string())``
+        / ``.body(format!("{:?}", err))`` (including a multi-line
+        builder chain) and axum ``(StatusCode::INTERNAL_SERVER_ERROR,
+        err.to_string())`` / ``format!("{:?}", e)`` tuples. Logging
+        the error server-side and returning a generic message or a
+        correlation ID stay silent."""
+        # (source, ERR001 hit lines; [] = silent)
+        cases = [
+            # the issue's shapes: actix body (Display + Debug) and
+            # axum 500 tuples (Display + Debug)
+            ("fn handler(err: anyhow::Error, e: std::io::Error) {\n"
+             "    let _a = HttpResponse::InternalServerError().body(err.to_string());\n"
+             "    let _b = HttpResponse::InternalServerError().body(format!(\"{:?}\", err));\n"
+             "    let _c = (StatusCode::INTERNAL_SERVER_ERROR, err.to_string());\n"
+             "    let _d = (StatusCode::INTERNAL_SERVER_ERROR, format!(\"{:?}\", e));\n"
+             "}\n",
+             [2, 3, 4, 5]),
+            # multi-line actix chain fires on the .body line; inline
+            # capture and a prefixed format! leak too
+            ("fn handler(err: anyhow::Error) {\n"
+             "    let _a = HttpResponse::InternalServerError()\n"
+             "        .body(err.to_string());\n"
+             "    let _b = HttpResponse::InternalServerError().body(format!(\"{err:?}\"));\n"
+             "    let _c = (StatusCode::INTERNAL_SERVER_ERROR, format!(\"failed: {}\", err));\n"
+             "}\n",
+             [3, 4, 5]),
+            # generic message / correlation ID and server-side
+            # logging of the same error stay silent
+            ("fn handler(err: anyhow::Error, correlation_id: &str) {\n"
+             "    log::error!(\"{}\", err.to_string());\n"
+             "    eprintln!(\"{:?}\", err);\n"
+             "    let _a = HttpResponse::InternalServerError().body(\"internal error\");\n"
+             "    let _b = (StatusCode::INTERNAL_SERVER_ERROR, \"internal error\".to_string());\n"
+             "    let _c = HttpResponse::InternalServerError()\n"
+             "        .body(format!(\"internal error (ref {})\", correlation_id));\n"
+             "}\n",
+             []),
+            # a sink named only in a comment or a string literal is
+            # inert text and stays silent
+            ("fn handler(err: anyhow::Error) {\n"
+             "    // .body(err.to_string())\n"
+             "    let example = \".body(err.to_string())\";\n"
+             "    let _ = example;\n"
+             "}\n",
+             []),
+        ]
+        for source, want in cases:
+            findings = self._scan_source(source, ".rs")
+            hits = [f for f in findings if f["rule_id"] == "ERR001"]
+            got = [f["line"] for f in hits]
+            self.assertEqual(
+                got, want,
+                f"ERR001 hit lines {got}, want {want}:\n{source}")
+            for hit in hits:
+                self.assertEqual(hit["severity"], "medium")
+        # Fixture lines marked ERR001 must fire on their own line,
+        # and no other rs_vuln line may fire ERR001.
+        _code, findings = scan(os.path.join(FIX, "rs_vuln.rs"))
+        hits = {f["line"] for f in findings if f["rule_id"] == "ERR001"}
+        with open(os.path.join(FIX, "rs_vuln.rs"),
+                  encoding="utf-8") as fh:
+            lines = fh.readlines()
+        expected_lines = {
+            i for i, line in enumerate(lines, 1)
+            if line.rstrip().endswith("// ERR001")
+        }
+        self.assertEqual(
+            hits, expected_lines,
+            "ERR001 fixture lines mismatch: "
+            f"missing {sorted(expected_lines - hits)}, "
+            f"extra {sorted(hits - expected_lines)}")
+        self.assertEqual(
+            {f["severity"] for f in findings
+             if f["rule_id"] == "ERR001"}, {"medium"})
 
     def test_zip001_go(self):
         """Issue #158: ZIP001 Go port — os.Create / os.OpenFile /
@@ -20507,7 +20586,6 @@ class TestIssue720Ses001(unittest.TestCase):
         self.assertEqual(self._ses001(code), [],
                          "safe session_id() forms should stay silent")
 
-
 class TestIssue927Ses001Python(unittest.TestCase):
     """SES001: a Django login that never rotates the session key."""
 
@@ -20633,6 +20711,82 @@ class TestIssue971Csrf002Python(unittest.TestCase):
         )
         self.assertEqual(self._scan_py(code), [],
                          "safe Django CSRF shapes should stay silent")
+
+
+class TestIssue926Ses001Ruby(unittest.TestCase):
+    """SES001 ported to Ruby (issue #926): a Rails login action that
+    assigns session[:user_id] without reset_session first."""
+
+    @staticmethod
+    def _scan_rb(code):
+        sys.path.insert(0, ROOT)
+        import loophalt
+        with tempfile.NamedTemporaryFile(suffix=".rb", mode="w",
+                                         delete=False) as tmp:
+            tmp.write(code)
+            path = tmp.name
+        try:
+            return [f for f in loophalt.scan_file(path)
+                    if f.rule_id == "SES001"]
+        finally:
+            os.unlink(path)
+
+    def test_login_without_reset_session_fires(self):
+        cases = [
+            # The issue example: authenticate, then assign, no reset.
+            ("class SessionsController < ApplicationController\n"
+             "  def create\n"
+             "    user = User.authenticate(params[:email], "
+             "params[:password])\n"
+             "    session[:user_id] = user.id\n"
+             "    redirect_to root_path\n"
+             "  end\n"
+             "end\n"),
+            # Login-named action, string key, similar identity key.
+            ("def login\n"
+             "  session[\"current_user_id\"] = user.id\n"
+             "end\n"),
+            # A reset only after the assignment is too late, and a
+            # reset in a different action does not cover this one.
+            ("def create\n"
+             "  user = User.authenticate(params[:email], "
+             "params[:password])\n"
+             "  session[:user_id] = user.id\n"
+             "  reset_session\n"
+             "end\n"
+             "def destroy\n"
+             "  reset_session\n"
+             "end\n"),
+        ]
+        for src in cases:
+            hits = self._scan_rb(src)
+            self.assertEqual(len(hits), 1, src)
+            self.assertEqual(hits[0].severity, "medium")
+            self.assertEqual(hits[0].cwe, "CWE-384")
+
+    def test_safe_forms_stay_silent(self):
+        clean = (
+            "class SessionsController < ApplicationController\n"
+            "  def create\n"
+            "    user = User.authenticate(params[:email], "
+            "params[:password])\n"
+            "    reset_session\n"
+            "    session[:user_id] = user.id\n"
+            "  end\n"
+            "  def destroy\n"
+            "    session[:user_id] = nil\n"
+            "    reset_session\n"
+            "  end\n"
+            "end\n"
+            "# session[:user_id] = user.id (commented out)\n"
+            "note = \"session[:user_id] = user.id\"\n"
+            "session[:cart_id] = cart.id\n"
+        )
+        self.assertEqual(self._scan_rb(clean), [])
+        # No login evidence in the action: not flagged without it.
+        self.assertEqual(
+            self._scan_rb("def show\n  session[:user_id] = user.id\nend\n"),
+            [])
 
 
 class TestXss005Ruby(unittest.TestCase):
@@ -21204,6 +21358,53 @@ class TestIssue912Redos001CSharp(unittest.TestCase):
         self.assertEqual(
             {f["severity"] for f in findings
              if f["rule_id"] == "REDOS001"}, {"medium"})
+
+
+
+class TestHdr002Cs(unittest.TestCase):
+    """Issue #855: HDR002 C# weak security-header values."""
+
+    def _scan_cs(self, src):
+        sys.path.insert(0, ROOT)
+        import loophalt
+        with tempfile.NamedTemporaryFile(
+                suffix=".cs", mode="w", delete=False) as tmp:
+            tmp.write(src)
+            path = tmp.name
+        try:
+            return [f for f in loophalt.scan_file(path)
+                    if f.rule_id == "HDR002"]
+        finally:
+            os.unlink(path)
+
+    def test_weak_values_fire_medium(self):
+        src = (
+            "var builder = WebApplication.CreateBuilder(args);\n"
+            "var app = builder.Build();\n"
+            "app.Use(async (ctx, next) => {\n"
+            '    ctx.Response.Headers.Add("Strict-Transport-Security", "max-age=60");\n'
+            '    ctx.Response.Headers["Content-Security-Policy"] = "default-src \'self\' \'unsafe-eval\'";\n'
+            '    ctx.Response.Headers.Append("X-Frame-Options", "ALLOWALL");\n'
+            "    await next();\n});\napp.Run();\n")
+        hits = self._scan_cs(src)
+        self.assertEqual(len(hits), 3, f"expected 3 HDR002 for:\n{src}")
+        self.assertTrue(all(h.severity == "medium" for h in hits))
+
+    def test_strong_comment_and_non_app_silent(self):
+        strong = (
+            "var builder = WebApplication.CreateBuilder(args);\n"
+            "var app = builder.Build();\n"
+            "app.Use(async (ctx, next) => {\n"
+            '    ctx.Response.Headers.Add("Strict-Transport-Security", "max-age=31536000; includeSubDomains");\n'
+            '    ctx.Response.Headers["Content-Security-Policy"] = "default-src \'self\'";\n'
+            '    ctx.Response.Headers.Append("X-Frame-Options", "DENY");\n'
+            '    // ctx.Response.Headers.Add("Strict-Transport-Security", "max-age=60");\n'
+            "    await next();\n});\napp.Run();\n")
+        self.assertEqual(self._scan_cs(strong), [])
+        # Not a served app: no builder / app.Use / controller.
+        self.assertEqual(self._scan_cs(
+            'class Plain { void M(HttpResponse Response) { '
+            'Response.Headers.Add("Strict-Transport-Security", "max-age=60"); } }\n'), [])
 
 
 if __name__ == "__main__":
