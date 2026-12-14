@@ -18032,11 +18032,177 @@ def _tmo001_js(ctx):
         "request.")]
 
 
+# Python branch (issue #1078): gunicorn's worker timeout. Unlike the
+# Go/Node branches — a server started with no timeout at all — the
+# Python shape is an explicit opt-out: gunicorn's --timeout defaults
+# to 30s and 0 disables the worker-kill timeout entirely, so a hung
+# or slow-loris worker is never recycled. The flag is judged only in
+# a launch context (a subprocess/os launch call, a command list whose
+# first element is gunicorn, or GUNICORN_CMD_ARGS), so the pattern
+# named only in a string stays silent; a module-level timeout = 0
+# fires only in a gunicorn config context (a gunicorn-named config
+# file, or other gunicorn config keys alongside it), so an unrelated
+# timeout variable stays silent too.
+_TMO_PY_LAUNCH = re.compile(
+    r"(?:\bsubprocess\s*\.\s*(?:run|Popen|call|check_call|"
+    r"check_output|getoutput|getstatusoutput)"
+    r"|\bos\s*\.\s*(?:system|popen|execl|execle|execlp|execv|execve|"
+    r"execvp|spawnl|spawnle|spawnlp|spawnv|spawnve|spawnvp)"
+    r"|(?<![\w.])(?:Popen|check_call|check_output))\s*\(")
+_TMO_PY_GUNICORN = re.compile(
+    r"(?<!\\)['\"](?:[^'\"]*(?:;|&&|\|\|)\s*)?"
+    r"(?:\w+=\S+\s+)*(?:sudo\s+)?(?:[\w./-]*/)?gunicorn\b")
+_TMO_PY_CMD_FIRST = re.compile(
+    r"^(?:[\w./-]*/)?gunicorn(?:\.exe)?$")
+_TMO_PY_FLAG_EQ = re.compile(
+    r"--timeout(?![-\w])\s*=\s*(\d+(?:\.\d+)?)(?![\d.])")
+_TMO_PY_FLAG_LIST = re.compile(
+    r"--timeout(?![-\w])(?<!\\)['\"]\s*,\s*(?:(?<!\\)['\"](\d+)['\"]"
+    r"|(\d+)\b)")
+_TMO_PY_FLAG_SHELL = re.compile(
+    r"--timeout(?![-\w])\s+(\d+(?:\.\d+)?)(?![\d.])")
+_TMO_PY_ENV_ARGS = re.compile(
+    r"\bGUNICORN_CMD_ARGS\b['\"]?\s*\]?\s*=\s*(?<!\\)['\"]([^'\"]*)['\"]")
+_TMO_PY_CONFIG_KEYS = (
+    "bind", "workers", "worker_class", "worker_connections",
+    "wsgi_app", "proc_name", "graceful_timeout", "keepalive",
+    "max_requests", "preload_app", "daemon", "accesslog",
+    "errorlog", "loglevel", "threads", "backlog", "chdir")
+_TMO_PY_TIMEOUT_ASSIGN = re.compile(
+    r"(?m)^timeout\s*(?::[^=\n]+)?=\s*(\d+(?:\.\d+)?)\s*$")
+_TMO_PY_CONFIG_KEY = re.compile(
+    r"(?m)^(" + "|".join(_TMO_PY_CONFIG_KEYS) + r")\s*"
+    r"(?::[^=\n]+)?=")
+
+
+def _tmo_py_span(text, start, open_ch, close_ch):
+    """(start, end) of the bracket span opening at text[start],
+    string-aware; end is just past the matching close bracket, or
+    len(text) when unbalanced."""
+    depth = 0
+    quote = None
+    i = start
+    while i < len(text):
+        ch = text[i]
+        if quote:
+            if ch == "\\":
+                i += 2
+                continue
+            if ch == quote:
+                quote = None
+        elif ch in "'\"":
+            quote = ch
+        elif ch == open_ch:
+            depth += 1
+        elif ch == close_ch:
+            depth -= 1
+            if depth == 0:
+                return (start, i + 1)
+        i += 1
+    return (start, len(text))
+
+
+def _tmo_py_flag_values(span_text):
+    """[(offset, value)] for every --timeout value in a launch
+    context, in order: --timeout=0, the list form "--timeout", "0",
+    and the shell form --timeout 0. The last value wins, as it does
+    for gunicorn's own argument parsing, so a later finite
+    --timeout overrides an earlier zero (and vice versa)."""
+    found = []
+    for pat in (_TMO_PY_FLAG_EQ, _TMO_PY_FLAG_LIST, _TMO_PY_FLAG_SHELL):
+        for m in pat.finditer(span_text):
+            value = next(g for g in m.groups() if g is not None)
+            found.append((m.start(), float(value)))
+    found.sort()
+    # The list form's "--timeout", "0" also matches nothing else, but
+    # a shell-form match inside an = form would double-count one
+    # flag; keep the first match at each offset.
+    deduped = []
+    for offset, value in found:
+        if not deduped or deduped[-1][0] != offset:
+            deduped.append((offset, value))
+    return deduped
+
+
+def _tmo001_py(ctx):
+    """gunicorn started with --timeout 0 / timeout = 0 (issue #1078).
+
+    One finding per launch/config occurrence, at the --timeout flag
+    or the timeout assignment. A finite timeout, an unrelated
+    timeout = 0 with no gunicorn config context, commented-out code
+    (blanked by _code_lines) and the pattern named only in a string
+    all stay silent.
+    """
+    text = "\n".join(ctx.lines)
+    lowered = text.lower()
+    if "gunicorn" not in lowered and "timeout" not in lowered:
+        return []
+    # Launch contexts: (span_start, span_text, needs_gunicorn).
+    contexts = []
+    for m in _TMO_PY_LAUNCH.finditer(text):
+        start, end = _tmo_py_span(text, m.end() - 1, "(", ")")
+        contexts.append((start, text[start:end], True))
+    if "gunicorn" in lowered:
+        # A command list/tuple whose first element names gunicorn:
+        # CMD = ["gunicorn", "--timeout", "0", "app:app"].
+        for m in re.finditer(r"[\[(]", text):
+            open_ch = m.group(0)
+            close_ch = "]" if open_ch == "[" else ")"
+            start, end = _tmo_py_span(text, m.start(), open_ch, close_ch)
+            span = text[start:end]
+            first = re.match(
+                r"[\[(]\s*(?<!\\)['\"]([^'\"]*)['\"]", span)
+            if first and _TMO_PY_CMD_FIRST.match(first.group(1)):
+                contexts.append((start, span, False))
+        for m in _TMO_PY_ENV_ARGS.finditer(text):
+            contexts.append((m.start(1), m.group(1), False))
+    targets = []
+    seen_flags = set()
+    for start, span, needs_gunicorn in contexts:
+        if needs_gunicorn and not _TMO_PY_GUNICORN.search(span):
+            continue
+        values = _tmo_py_flag_values(span)
+        if not values or values[-1][1] != 0:
+            continue
+        flag_at = start + values[-1][0]
+        if flag_at in seen_flags:
+            continue
+        seen_flags.add(flag_at)
+        targets.append(text.count("\n", 0, flag_at) + 1)
+    # Gunicorn config context: timeout = 0 at module level in a
+    # gunicorn-named config file, or alongside at least two other
+    # gunicorn config keys (bind/workers/...). The last assignment
+    # wins, as in the launch form.
+    assigns = list(_TMO_PY_TIMEOUT_ASSIGN.finditer(text))
+    if assigns and float(assigns[-1].group(1)) == 0:
+        basename = os.path.basename(ctx.path or "").lower()
+        config_keys = {m.group(1)
+                       for m in _TMO_PY_CONFIG_KEY.finditer(text)}
+        if "gunicorn" in basename or len(config_keys) >= 2:
+            targets.append(
+                text.count("\n", 0, assigns[-1].start()) + 1)
+    return [ctx.hit(
+        "TMO001", "medium",
+        "gunicorn worker timeout disabled (Slowloris)", line,
+        "gunicorn --timeout 0 (or timeout = 0 in its config) "
+        "disables the worker-kill timeout entirely, so a hung or "
+        "slow-loris worker is never recycled and a handful of slow "
+        "clients exhausts the server. (Heuristic.)",
+        "Set a finite worker timeout, e.g. --timeout 30 (the "
+        "default), sized to the slowest legitimate request; use "
+        "--graceful-timeout for shutdown draining instead of "
+        "disabling the timeout.")
+        for line in sorted(set(targets))]
+
+
 def rule_TMO001(ctx):
     """HTTP server started with no timeouts (Slowloris) — Go
-    http.ListenAndServe / http.Server, and Node http.Server."""
+    http.ListenAndServe / http.Server, Node http.Server, and
+    gunicorn --timeout 0."""
     if ctx.lang == "js":
         return _tmo001_js(ctx)
+    if ctx.lang == "py":
+        return _tmo001_py(ctx)
     raw = "\n".join(ctx.lines)
     # Blank multi-line /* */ comments and backtick raw strings first:
     # the per-line // strip and string blanking below cannot see
@@ -24321,7 +24487,7 @@ RULES = [
     ("DOCK003", ("docker",), rule_DOCK003),
     ("DOCK004", ("docker",), rule_DOCK004),
     ("DOCK005", ("docker",), rule_DOCK005),
-    ("TMO001", ("go", "js"), rule_TMO001),
+    ("TMO001", ("go", "js", "py"), rule_TMO001),
     ("XSS007", ("rb",), rule_XSS007),
     ("XSS008", ("cs",), rule_XSS008),
     ("LS001", ("js",), rule_LS001),

@@ -337,7 +337,7 @@ EXPECTED = {
                    "CRY005", "LOG001", "LOG002", "LDAP001", "HDR001", "XSS006",
                    "CRY003", "CRY004", "XPATH001", "CRY006", "EXTRACT001", "SSH001", "ASSERT001",
                    "CLEAR001", "CRY007", "SEC007", "EXC001", "MASS001", "LIB001", "DISP001", "XSS005",
-                   "DOS001", "SES001", "CRY008", "CRY009", "CRY010", "CRY011", "TLS006"},
+                   "DOS001", "SES001", "CRY008", "CRY009", "CRY010", "CRY011", "TLS006", "TMO001"},
     "py_suppress_next.py": {"EVAL001", "SEC001"},
     # Django @csrf_exempt lives in its own fixture: naming a CSRF
     # defence anywhere in py_vuln.py would silence CSRF001's
@@ -517,7 +517,7 @@ PINNED_MATRIX = {
     ("TLS002", "php"), ("TLS002", "py"), ("TLS002", "rb"), ("TLS002", "rs"), ("TLS003", "js"),
     ("TLS003", "php"), ("TLS003", "py"), ("TLS003", "rb"), ("TLS003", "rs"),
     ("TLS004", "go"),
-    ("TLS005", "cs"), ("TLS006", "js"), ("TLS006", "py"), ("TMO001", "go"), ("TMO001", "js"), ("UPL001", "cs"), ("UPL001", "go"), ("UPL001", "js"),
+    ("TLS005", "cs"), ("TLS006", "js"), ("TLS006", "py"), ("TMO001", "go"), ("TMO001", "js"), ("TMO001", "py"), ("UPL001", "cs"), ("UPL001", "go"), ("UPL001", "js"),
     ("UPL001", "php"), ("UPL001", "py"), ("UPL001", "rb"), ("XPATH001", "js"), ("XPATH001", "php"),
     ("XPATH001", "py"), ("XPATH001", "rb"), ("XSS001", "js"), ("XSS002", "js"), ("XSS003", "js"),
     ("XSS004", "php"), ("XSS005", "cs"), ("XSS005", "go"), ("XSS005", "js"), ("XSS005", "php"), ("XSS005", "py"), ("XSS005", "rb"), ("XSS006", "py"),
@@ -1953,12 +1953,14 @@ class TestFixtures(unittest.TestCase):
         # trailing "(no SafeLoader)" comment used to hide it, plus
         # the one medium TLS006 finding the issue #369 fixture line
         # adds, plus the three critical CMD002 findings from the
-        # check_call/getoutput/getstatusoutput fixture lines.
-        self.assertEqual(len(lines), 129)
+        # check_call/getoutput/getstatusoutput fixture lines, plus
+        # the one medium TMO001 finding the issue #1078 gunicorn
+        # fixture line adds.
+        self.assertEqual(len(lines), 130)
         errors = [l for l in lines if l.startswith("::error ")]
         warnings = [l for l in lines if l.startswith("::warning ")]
         self.assertEqual(len(errors), 86)
-        self.assertEqual(len(warnings), 43)
+        self.assertEqual(len(warnings), 44)
         for line in lines:
             self.assertRegex(
                 line,
@@ -8403,6 +8405,103 @@ class TestFixtures(unittest.TestCase):
         self.assertEqual(second_bare, [],
                          "a timeout anywhere in the file silences "
                          "the file-level check")
+
+    def test_tmo001_py(self):
+        """Issue #1078: TMO001 ported to Python — gunicorn started
+        with --timeout 0 (list, = and shell forms, a command list,
+        GUNICORN_CMD_ARGS) or timeout = 0 in a gunicorn config
+        context fires; a finite timeout, a later finite --timeout
+        overriding an earlier zero, an unrelated timeout = 0, and
+        the pattern in a comment or a plain string stay silent."""
+        sys.path.insert(0, ROOT)
+        import loophalt
+
+        def tmo_findings(src, name="app.py"):
+            with tempfile.TemporaryDirectory() as tmp:
+                path = os.path.join(tmp, name)
+                with open(path, "w") as fh:
+                    fh.write(src)
+                return [f for f in loophalt.scan_file(path)
+                        if f.rule_id == "TMO001"]
+
+        # The issue's vulnerable snippet.
+        bare = tmo_findings(
+            "import subprocess\n"
+            "subprocess.run([\"gunicorn\", \"--timeout\", \"0\", "
+            "\"app:app\"])\n")
+        self.assertEqual(len(bare), 1,
+                         "gunicorn --timeout 0 must fire exactly once")
+        self.assertEqual(bare[0].line, 2)
+        self.assertEqual(bare[0].severity, "medium",
+                         "TMO001 must be medium")
+
+        # The = form, the shell-string form and os.system.
+        for src in (
+                "import subprocess\n"
+                "subprocess.run([\"gunicorn\", \"--timeout=0\", "
+                "\"app:app\"])\n",
+                "import subprocess\n"
+                "subprocess.run(\"gunicorn --timeout 0 app:app\", "
+                "shell=True)\n",
+                "import os\n"
+                "os.system(\"gunicorn --timeout=0 app:app\")\n",
+                "CMD = [\"gunicorn\",\n"
+                "       \"--timeout\", \"0\",\n"
+                "       \"app:app\"]\n",
+                "GUNICORN_CMD_ARGS = \"--timeout 0\"\n",
+                "import os\n"
+                "os.environ[\"GUNICORN_CMD_ARGS\"] = \"--timeout=0\"\n"):
+            self.assertEqual(len(tmo_findings(src)), 1,
+                             f"must fire: {src!r}")
+
+        # timeout = 0 in a gunicorn config context: other config
+        # keys alongside it, or a gunicorn-named config file.
+        config = tmo_findings(
+            "bind = \"127.0.0.1:8000\"\n"
+            "workers = 4\n"
+            "timeout = 0\n")
+        self.assertEqual(len(config), 1,
+                         "config timeout = 0 must fire")
+        self.assertEqual(config[0].line, 3)
+        named = tmo_findings("timeout = 0\n", name="gunicorn.conf.py")
+        self.assertEqual(len(named), 1,
+                         "gunicorn.conf.py timeout = 0 must fire")
+
+        # The last value wins, as in gunicorn's own parsing.
+        self.assertEqual(len(tmo_findings(
+            "import subprocess\n"
+            "subprocess.run([\"gunicorn\", \"--timeout\", \"30\", "
+            "\"--timeout\", \"0\", \"app:app\"])\n")), 1)
+        self.assertEqual(tmo_findings(
+            "import subprocess\n"
+            "subprocess.run([\"gunicorn\", \"--timeout\", \"0\", "
+            "\"--timeout\", \"30\", \"app:app\"])\n"), [],
+            "a later finite --timeout overrides the zero")
+
+        # Silent: finite timeouts, unrelated timeout = 0, the
+        # pattern named only in a string or a comment, and other
+        # servers'/knobs' zeroes.
+        for src in (
+                "import subprocess\n"
+                "subprocess.run([\"gunicorn\", \"--timeout\", \"30\", "
+                "\"app:app\"])\n",
+                "timeout = 0\n",
+                "bind = \"127.0.0.1:8000\"\n"
+                "workers = 4\n"
+                "timeout = 30\n",
+                "NOTE = \"gunicorn --timeout 0 disables the "
+                "worker timeout\"\n",
+                "# subprocess.run([\"gunicorn\", \"--timeout\", "
+                "\"0\", \"app:app\"])\n",
+                "print(\"gunicorn --timeout 0\")\n",
+                "import subprocess\n"
+                "subprocess.run([\"uvicorn\", "
+                "\"--timeout-keep-alive\", \"0\", \"app:app\"])\n",
+                "import subprocess\n"
+                "subprocess.run([\"gunicorn\", "
+                "\"--graceful-timeout\", \"0\", \"app:app\"])\n"):
+            self.assertEqual(tmo_findings(src), [],
+                             f"must stay silent: {src!r}")
 
     def test_issue302_timeout001_js(self):
         """Issue #302: TIMEOUT001 ported to JavaScript — a bare
