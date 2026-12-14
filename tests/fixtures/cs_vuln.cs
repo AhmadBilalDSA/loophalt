@@ -547,3 +547,15 @@ public class UserRegex
         return tainted;
     }
 }
+
+// --- Issue #855: HDR002 security headers set with weak values (C#) ---
+public void ConfigureWeakHeaders(WebApplication app)
+{
+    app.Use(async (ctx, next) =>
+    {
+        ctx.Response.Headers.Add("Strict-Transport-Security", "max-age=60"); // HDR002
+        ctx.Response.Headers["Content-Security-Policy"] = "default-src 'self' 'unsafe-inline'"; // HDR002
+        ctx.Response.Headers.Append("X-Frame-Options", "ALLOWALL"); // HDR002
+        await next();
+    });
+}
