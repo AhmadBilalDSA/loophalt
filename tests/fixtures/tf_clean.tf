@@ -74,3 +74,11 @@ resource "aws_lambda_function_url" "safe" {
   function_name      = "f"
   authorization_type = "AWS_IAM"
 }
+
+resource "aws_elasticache_replication_group" "safe" {
+  replication_group_id       = "safe"
+  transit_encryption_enabled = true
+  at_rest_encryption_enabled = true
+  # transit_encryption_enabled = false
+  description = "at_rest_encryption_enabled = false"
+}

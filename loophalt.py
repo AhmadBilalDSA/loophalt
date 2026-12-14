@@ -23760,6 +23760,47 @@ def rule_TF007(ctx):
     return out
 
 
+def rule_TF017(ctx):
+    """ElastiCache replication group with encryption explicitly off."""
+    if ctx.lang != "tf":
+        return []
+    out = []
+    flags = r"(transit_encryption_enabled|at_rest_encryption_enabled)"
+    in_group = False
+    depth = 0
+    for i, line in _iac_lines(ctx):
+        if not in_group:
+            if not re.search(
+                    r'^\s*resource\s+"aws_elasticache_replication_group"'
+                    r'\s+"[^"]+"\s*\{', line):
+                continue
+            in_group = True
+            depth = line.count("{") - line.count("}")
+            if depth <= 0:
+                in_group = False
+            continue
+        m = re.search(r"^\s*" + flags + r"\s*=\s*false\b", line)
+        if m:
+            flag = m.group(1)
+            kind = "in transit" if flag.startswith("transit") else "at rest"
+            out.append(ctx.hit(
+                "TF017", "medium",
+                f"ElastiCache encryption {kind} disabled ({flag} = false)",
+                i,
+                f"{flag} = false leaves Redis/Valkey data — session "
+                f"data and cached credentials included — in cleartext "
+                f"{kind}, readable by anyone who reaches the cache or "
+                "its storage inside the VPC.",
+                f"Set {flag} = true so ElastiCache encrypts the data "
+                f"{kind}; note toggling encryption on an existing "
+                "replication group requires recreating it."))
+        depth += line.count("{") - line.count("}")
+        if depth <= 0:
+            in_group = False
+            depth = 0
+    return out
+
+
 def _yaml_scalar_text(text, quote=None):
     """Strip an inline comment without treating quoted # text as a comment."""
     pos = 0
@@ -24335,6 +24376,7 @@ RULES = [
     ("TF007", ("tf",), rule_TF007),
     ("TF012", ("tf",), rule_TF012),
     ("TF011", ("tf",), rule_TF011),
+    ("TF017", ("tf",), rule_TF017),
     ("KUB001", ("yaml",), rule_KUB001),
     ("KUB002", ("yaml",), rule_KUB002),
     ("KUB003", ("yaml",), rule_KUB003),
@@ -24393,7 +24435,7 @@ RULE_CWE = {
     # wildcard IAM (CWE-284), privileged containers (CWE-250),
     # unpinned images (CWE-829).
     "TF001": "CWE-732", "TF002": "CWE-200", "TF003": "CWE-311",
-    "TF004": "CWE-284", "TF007": "CWE-306", "TF012": "CWE-200", "TF011": "CWE-284", "KUB001": "CWE-250", "KUB002": "CWE-250",
+    "TF004": "CWE-284", "TF007": "CWE-306", "TF012": "CWE-200", "TF011": "CWE-284", "TF017": "CWE-311", "KUB001": "CWE-250", "KUB002": "CWE-250",
     "KUB003": "CWE-200", "KUB004": "CWE-829", "KUB007": "CWE-693", "KUB006": "CWE-250",
     # SQL injection (CWE-89).
     "SQLI001": "CWE-89", "SQLI002": "CWE-89", "SQLI003": "CWE-89",
@@ -24858,6 +24900,7 @@ _ALL_RULE_META = None
 CATALOGUE_TEXT = {
     "CMD004": {"title": "Command injection via a PHP shell function"},
     "TF011": {"title": "Terraform: S3 public access block guardrail disabled"},
+    "TF017": {"title": "Terraform: ElastiCache encryption disabled"},
     "CMD006": {"title": "Shell invocation via a C# process API"},
     "CRY007": {"title": "Weak bcrypt/argon2 cost factor"},
     "EVAL007": {"title": "Ruby require()/require_relative()/load() with a user-controlled path"},

@@ -59,3 +59,9 @@ resource "aws_lambda_function_url" "u" {
   function_name      = "f"
   authorization_type = "NONE"
 }
+
+resource "aws_elasticache_replication_group" "app" {
+  replication_group_id       = "app"
+  transit_encryption_enabled = false
+  at_rest_encryption_enabled = false
+}
