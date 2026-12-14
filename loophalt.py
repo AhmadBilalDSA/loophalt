@@ -12170,7 +12170,8 @@ _DBG001_PATS = {
            re.compile(r"_\s+\"expvar\""),
            re.compile(r"\bexpvar\.Handler\s*\(")],
     "php": [re.compile(r"ini_set\s*\(\s*['\"]display_errors['\"]\s*,\s*['\"]?1"),
-            re.compile(r"(?i)\bdisplay_errors\s*=\s*On")],
+            re.compile(r"(?i)\bdisplay_errors\s*=\s*On"),
+            re.compile(r"\bphpinfo\s*\(\s*\)")],
 }
 
 
