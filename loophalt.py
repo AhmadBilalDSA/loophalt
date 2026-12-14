@@ -23183,10 +23183,25 @@ def rule_DOCK004(ctx):
 
 
 def rule_DOCK005(ctx):
-    """Container runs a shell-form entrypoint / sudo present."""
+    """sudo installed in the image, via any mainstream package manager."""
+    # apt/apt-get (Debian), apk (Alpine), yum/dnf/microdnf/tdnf
+    # (RHEL/Fedora), zypper (openSUSE) and pacman (Arch) all install
+    # the same privilege-escalation tool; only the verb differs.
+    # Flags may sit between the manager and its verb
+    # (`apk --no-cache add`, `dnf -y install`), and the package list
+    # stops at a command separator or trailing comment so
+    # `... install curl && echo sudo` and `... install curl # sudo`
+    # stay silent. Removal/search verbs never match: the install
+    # verb (or pacman's -S sync operation, minus its -Ss/-Si query
+    # forms) is required.
     pats = {"docker": [
-        r"(?i)^\s*RUN\s+.*\bapt-get\s+install\s+[^&;]*\bsudo\b",
-        r"(?i)^\s*RUN\s+.*\bapk\s+add\s+[^&;]*\bsudo\b",
+        r"(?i)^\s*RUN\s+.*\b(?:apt(?:-get)?|yum|dnf|microdnf|tdnf)"
+        r"\s+(?:-\S+\s+)*install\s+[^&;|>#]*\bsudo\b",
+        r"(?i)^\s*RUN\s+.*\bapk\s+(?:-\S+\s+)*add\s+[^&;|>#]*\bsudo\b",
+        r"(?i)^\s*RUN\s+.*\bzypper\s+(?:-\S+\s+)*(?:install|in)"
+        r"\s+[^&;|>#]*\bsudo\b",
+        r"(?i)^\s*RUN\s+.*\bpacman\s+(?:--sync|-(?:S|Sy|Syu|Su))\b"
+        r"\s+[^&;|>#]*\bsudo\b",
     ]}
     return regex_rule(
         ctx, "DOCK005", "medium",
