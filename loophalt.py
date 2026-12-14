@@ -19291,6 +19291,116 @@ def rule_CORS002(ctx):
 
 
 # ---------------------------------------------------------------------------
+# WS001 — WebSocket CheckOrigin that unconditionally returns true
+# ---------------------------------------------------------------------------
+
+_WS001_WHY = ("A CheckOrigin that always returns true disables "
+              "gorilla/websocket's same-origin check entirely, so any "
+              "website can open an authenticated WebSocket to this "
+              "service with the victim's cookies (cross-site WebSocket "
+              "hijacking).")
+_WS001_FIX = ("Compare r.Header.Get(\"Origin\") against an allowlist of "
+              "exact trusted origins and return false for anything "
+              "else, or drop CheckOrigin entirely to keep gorilla's "
+              "same-origin default.")
+# Inline field / assignment: CheckOrigin: func(r *http.Request) bool {
+# (also .CheckOrigin = func ...). The result type may be a bare bool
+# or a named result (ok bool); gorilla requires the bool either way.
+_WS001_INLINE = re.compile(
+    r"\bCheckOrigin\s*[:=]\s*func\s*\([^)]*\)\s*"
+    r"(?:bool|\([^)]*\bbool\s*\))\s*\{")
+# Named reference: CheckOrigin: allowAll / CheckOrigin: s.allowAll /
+# u.CheckOrigin = allowAll. The func-literal form is handled above, so
+# a captured "func" is not a name.
+_WS001_REF = re.compile(
+    r"\bCheckOrigin\s*[:=]\s*(?:[A-Za-z_]\w*\s*\.\s*)?"
+    r"([A-Za-z_]\w*)\s*(?=[,}\n])")
+# Definitions a named reference can point at, in the same file: a plain
+# func, a method, or a variable holding a func literal.
+_WS001_DEF = re.compile(
+    r"\bfunc\s+(?:\([^)]*\)\s*)?([A-Za-z_]\w*)\s*\([^)]*\)\s*"
+    r"(?:bool|\([^)]*\bbool\s*\))\s*\{")
+_WS001_VAR_DEF = re.compile(
+    r"\b(?:var\s+)?([A-Za-z_]\w*)\s*(?::=|=)\s*func\s*\([^)]*\)\s*"
+    r"(?:bool|\([^)]*\bbool\s*\))\s*\{")
+_WS001_RETURN = re.compile(r"\breturn\b")
+_WS001_RETURN_TRUE = re.compile(
+    r"\breturn\s*\(?\s*true\s*\)?\s*(?:;|\n|$)")
+_WS001_GUARD = re.compile(
+    r"\b(?:if|switch|select|for)\b|\bpanic\s*\(|\bos\.Exit\s*\("
+    r"|\blog\.Fatal\w*\s*\(")
+
+
+def _ws001_body(text, brace_idx):
+    """Body text of the { ... } block opening at brace_idx, or None
+    when the braces never balance (malformed input)."""
+    depth = 0
+    for j in range(brace_idx, len(text)):
+        if text[j] == "{":
+            depth += 1
+        elif text[j] == "}":
+            depth -= 1
+            if depth == 0:
+                return text[brace_idx + 1:j]
+    return None
+
+
+def _ws001_unconditional_true(body):
+    """True when a CheckOrigin body can only ever return true: exactly
+    one return, of the literal true, with no conditional, loop or
+    exiting call that could divert it. An allowlist comparison
+    (return origin == "...") or an if/return false pair stays silent.
+    """
+    if body is None or _WS001_GUARD.search(body):
+        return False
+    # Exactly one return in the body, and it returns the literal true
+    # and nothing else (return true && x is not unconditional).
+    return (len(_WS001_RETURN.findall(body)) == 1
+            and bool(_WS001_RETURN_TRUE.search(body)))
+
+
+def _ws001_hit_lines(ctx):
+    """Sorted line numbers of CheckOrigin settings that always allow
+    any origin (issue #1080)."""
+    # Blank multi-line block comments and backtick raw strings first,
+    # then per-line string contents: a CheckOrigin named only in a
+    # comment or a string is not code. ctx.lines already has //
+    # comments blanked.
+    blanked = _go_blank_multiline("\n".join(ctx.lines))
+    text = "\n".join(_strip_strings(_code_line(line, "go"))
+                     for line in blanked.split("\n"))
+
+    def lineno(pos):
+        return text.count("\n", 0, pos) + 1
+
+    hits = set()
+    for m in _WS001_INLINE.finditer(text):
+        if _ws001_unconditional_true(_ws001_body(text, m.end() - 1)):
+            hits.add(lineno(m.start()))
+    # Named references fire only when the definition in this file is
+    # itself an unconditional true; an unknown name (defined in
+    # another file) is left alone.
+    always_true = set()
+    for pat in (_WS001_DEF, _WS001_VAR_DEF):
+        for m in pat.finditer(text):
+            if _ws001_unconditional_true(_ws001_body(text, m.end() - 1)):
+                always_true.add(m.group(1))
+    if always_true:
+        for m in _WS001_REF.finditer(text):
+            if m.group(1) in always_true:
+                hits.add(lineno(m.start()))
+    return sorted(hits)
+
+
+def rule_WS001(ctx):
+    """Go gorilla/websocket CheckOrigin returning true for any origin."""
+    return [ctx.hit(
+        "WS001", "high",
+        "WebSocket CheckOrigin allows any origin", i,
+        _WS001_WHY, _WS001_FIX) for i in _ws001_hit_lines(ctx)]
+
+
+# ---------------------------------------------------------------------------
 # CRLF — HTTP header injection / response splitting
 # ---------------------------------------------------------------------------
 
@@ -24209,6 +24319,7 @@ RULES = [
     ("KUB006", ("yaml",), rule_KUB006),
     ("XPATH001", ("js", "py", "php", "rb", "cs", "rs"), rule_XPATH001),
     ("SES001", ("php", "py", "rb"), rule_SES001),
+    ("WS001", ("go",), rule_WS001),
 
 ]
 
@@ -24330,6 +24441,8 @@ RULE_CWE = {
     "CMP001": "CWE-208",
     # Session fixation (CWE-384).
     "SES001": "CWE-384",
+    # WebSocket origin check disabled (CWE-346: origin validation).
+    "WS001": "CWE-346",
 }
 
 
@@ -24420,6 +24533,7 @@ _CWE_NAMES = {
     "CWE-329": "Generation of Predictable IV with CBC Mode",
     "CWE-338": "Use of Cryptographically Weak Pseudo-Random Number "
                "Generator (PRNG)",
+    "CWE-346": "Origin Validation Error",
     "CWE-347": "Improper Verification of Cryptographic Signature",
     "CWE-352": "Cross-Site Request Forgery (CSRF)",
     "CWE-377": "Insecure Temporary File",

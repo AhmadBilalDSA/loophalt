@@ -33,6 +33,7 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/gorilla/csrf"
+	"github.com/gorilla/websocket"
 )
 
 var db *sql.DB
@@ -558,3 +559,28 @@ func fetchWithContextTimeout(ctx context.Context) {
 	req, _ := http.NewRequestWithContext(ctx, "GET", "https://api.example.com/data", nil)
 	_ = req
 }
+
+// --- Issue #1080: WS001-safe — allowlist / default origin checks ---
+var wsUpgraderAllowlist = websocket.Upgrader{
+	CheckOrigin: func(r *http.Request) bool {
+		return r.Header.Get("Origin") == "https://app.example.com"
+	},
+}
+
+var wsUpgraderAllowlistIf = websocket.Upgrader{
+	CheckOrigin: func(r *http.Request) bool {
+		if r.Header.Get("Origin") == "https://app.example.com" {
+			return true
+		}
+		return false
+	},
+}
+
+// No CheckOrigin: gorilla's same-origin default applies.
+var wsUpgraderDefault = websocket.Upgrader{}
+
+// CheckOrigin: func(r *http.Request) bool { return true } (commented out)
+var wsCheckOriginNote = "CheckOrigin: func(r *http.Request) bool { return true }"
+var wsCheckOriginRaw = `
+CheckOrigin: func(r *http.Request) bool { return true }
+`

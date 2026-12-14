@@ -33,6 +33,7 @@ import (
 	texttemplate "text/template"
 	"go.mongodb.org/mongo-driver/bson"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/gorilla/websocket"
 	"github.com/reiver/go-telnet" // CLEAR001: cleartext Telnet client (issue #497)
 )
 
@@ -540,4 +541,25 @@ func fetchWithoutTimeout() {
 	req, _ := http.NewRequest("GET", "https://api.example.com/data", nil) // TIMEOUT001
 	client := &http.Client{} // TIMEOUT001 (no Timeout field)
 	_, _ = client.Do(req) // TIMEOUT001
+}
+
+// --- Issue #1080: WS001 — WebSocket CheckOrigin always returns true ---
+var wsUpgraderAnyOrigin = websocket.Upgrader{
+	CheckOrigin: func(r *http.Request) bool { return true }, // WS001
+}
+
+var wsUpgraderAnyOriginMulti = websocket.Upgrader{
+	CheckOrigin: func(r *http.Request) bool { // WS001
+		return true
+	},
+}
+
+func wsAllowAnyOrigin(r *http.Request) bool { return true }
+
+var wsUpgraderNamed = websocket.Upgrader{CheckOrigin: wsAllowAnyOrigin} // WS001
+
+func wsAssignAnyOrigin() {
+	u := websocket.Upgrader{}
+	u.CheckOrigin = func(r *http.Request) bool { return true } // WS001
+	_ = u
 }

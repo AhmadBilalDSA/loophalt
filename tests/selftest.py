@@ -358,7 +358,7 @@ EXPECTED = {
                    "SSRF001", "PATH001", "PATH002",
                    "CRY001", "CRY002", "SEC003", "SEC004", "REDIR001", "EVAL001", "JWT001",
                    "DBG001", "PPROF001", "REDOS002", "CSRF001", "CRY006", "DOS001", "TMO001",
-                   "ZIP001", "NOSQL001", "CLEAR001", "EXC001", "CRY007", "MASS001", "PLG001", "DISP001", "CRY008", "CRY009", "CRY010", "CRY011", "COOKIE001", "SEC007", "TIMEOUT001"},
+                   "ZIP001", "NOSQL001", "CLEAR001", "EXC001", "CRY007", "MASS001", "PLG001", "DISP001", "CRY008", "CRY009", "CRY010", "CRY011", "COOKIE001", "SEC007", "TIMEOUT001", "WS001"},
     "go_bare_listen.go": {"HDR001", "SEC002", "TMO001"},
     "php_vuln.php": {"CRY007", "SEC006", "SEC001", "SEC002", "SEC005", "SQLI004", "XSS004", "CMD004", "EVAL001", "EVAL003", "EVAL009",
                      "CRY001", "CRY002", "SSRF001", "TLS001", "PATH001",
@@ -521,6 +521,7 @@ PINNED_MATRIX = {
     ("UPL001", "php"), ("UPL001", "py"), ("UPL001", "rb"), ("XPATH001", "js"), ("XPATH001", "php"),
     ("XPATH001", "py"), ("XPATH001", "rb"), ("XSS001", "js"), ("XSS002", "js"), ("XSS003", "js"),
     ("XSS004", "php"), ("XSS005", "cs"), ("XSS005", "go"), ("XSS005", "js"), ("XSS005", "php"), ("XSS005", "py"), ("XSS005", "rb"), ("XSS006", "py"),
+    ("WS001", "go"),
     ("XSS007", "rb"), ("XSS008", "cs"), ("XXE001", "php"), ("XXE001", "py"), ("XXE002", "js"),
     ("ZIP001", "go"), ("ZIP001", "js"), ("ZIP001", "php"), ("ZIP001", "py"),
     ("ZIP001", "rb"), ("ZIP001", "cs"),
@@ -1894,8 +1895,8 @@ class TestFixtures(unittest.TestCase):
         self.assertTrue(results, "SARIF has no results")
         self.assertTrue(all("ruleId" in r for r in results))
         # every rule carries full metadata, not just the ones that fired
-        self.assertEqual(len(rules), 137, "SARIF should list all 137 rules")
-        self.assertEqual(len({r["id"] for r in rules}), 137,
+        self.assertEqual(len(rules), 138, "SARIF should list all 138 rules")
+        self.assertEqual(len({r["id"] for r in rules}), 138,
                          "SARIF rule IDs must be unique")
         for rule in rules:
             with self.subTest(rule=rule["id"]):
@@ -2213,7 +2214,7 @@ class TestFixtures(unittest.TestCase):
         validate_sarif(doc, self)
 
     def test_sarif_zero_findings_full_rules(self):
-        """A clean scan (0 results) still lists all 137 rules with full        descriptions and help links (issue #7), and the empty document
+        """A clean scan (0 results) still lists all 138 rules with full        descriptions and help links (issue #7), and the empty document
         validates — zero results is a valid SARIF document, not a
         defect (Sourcery follow-up to PRs #65/#67)."""
         code, sarif = scan_sarif(os.path.join(FIX, "py_clean.py"))
@@ -2221,7 +2222,7 @@ class TestFixtures(unittest.TestCase):
         rules = sarif["runs"][0]["tool"]["driver"]["rules"]
         self.assertEqual(sarif["runs"][0]["results"], [])
         validate_sarif(sarif, self)
-        self.assertEqual(len(rules), 137)
+        self.assertEqual(len(rules), 138)
         self.assertTrue(all(
             r.get("fullDescription", {}).get("text", "").strip()
             and r.get("help", {}).get("text", "").strip()
@@ -2632,7 +2633,7 @@ class TestFixtures(unittest.TestCase):
             [sys.executable, SCANNER, "scan", "--rules", "."],
             capture_output=True, text=True, cwd=ROOT)
         self.assertEqual(proc.returncode, 0)
-        self.assertIn("137 rules total", proc.stdout)
+        self.assertIn("138 rules total", proc.stdout)
         total = re.search(r"\b(\d+) rules total\b", proc.stdout)
         self.assertIsNotNone(total, "--rules output has no rule count")
         with open(os.path.join(ROOT, "action.yml"), encoding="utf-8") as fh:
@@ -2973,8 +2974,8 @@ class TestFixtures(unittest.TestCase):
             capture_output=True, text=True, cwd=ROOT)
         self.assertEqual(proc.returncode, 0)
         ids = sorted(set(re.findall(r"\b[A-Z]+\d{3}\b", proc.stdout)))
-        self.assertEqual(len(ids), 137,
-                         "--rules should list 137 rule IDs")
+        self.assertEqual(len(ids), 138,
+                         "--rules should list 138 rule IDs")
         for rid in ids:
             with self.subTest(rule=rid):
                 proc = subprocess.run(
@@ -22003,6 +22004,76 @@ class TestHdr002Cs(unittest.TestCase):
         self.assertEqual(self._scan_cs(
             'class Plain { void M(HttpResponse Response) { '
             'Response.Headers.Add("Strict-Transport-Security", "max-age=60"); } }\n'), [])
+
+
+class TestIssue1080Ws001(unittest.TestCase):
+    """Issue #1080: WS001 — Go gorilla/websocket CheckOrigin that
+    unconditionally returns true (cross-site WebSocket hijacking)."""
+
+    def _scan_go(self, src):
+        sys.path.insert(0, ROOT)
+        import loophalt
+        with tempfile.NamedTemporaryFile(
+                suffix=".go", mode="w", delete=False) as tmp:
+            tmp.write(src)
+            path = tmp.name
+        try:
+            return [f for f in loophalt.scan_file(path)
+                    if f.rule_id == "WS001"]
+        finally:
+            os.unlink(path)
+
+    def test_fixture_lines_fire_high(self):
+        _code, findings = scan(os.path.join(FIX, "go_vuln.go"))
+        hit_lines = {f["line"] for f in findings
+                     if f["rule_id"] == "WS001"}
+        with open(os.path.join(FIX, "go_vuln.go"),
+                  encoding="utf-8") as fh:
+            expected_lines = {
+                n for n, line in enumerate(fh, 1)
+                if "// WS001" in line
+            }
+        self.assertEqual(
+            hit_lines, expected_lines,
+            "go_vuln.go: WS001 fixture lines mismatch: "
+            f"missing {sorted(expected_lines - hit_lines)}, "
+            f"extra {sorted(hit_lines - expected_lines)}")
+        self.assertEqual(
+            {f["severity"] for f in findings
+             if f["rule_id"] == "WS001"}, {"high"})
+
+    def test_issue_snippet_fires(self):
+        hits = self._scan_go(
+            "package main\n"
+            'import "github.com/gorilla/websocket"\n'
+            "var upgrader = websocket.Upgrader{\n"
+            "    CheckOrigin: func(r *http.Request) bool "
+            "{ return true },\n"
+            "}\n")
+        self.assertEqual(len(hits), 1)
+        self.assertEqual(hits[0].severity, "high")
+
+    def test_allowlist_default_comment_and_string_silent(self):
+        _code, findings = scan(os.path.join(FIX, "go_clean.go"))
+        self.assertEqual(
+            [f for f in findings if f["rule_id"] == "WS001"], [],
+            "WS001 clean idioms must not fire in go_clean.go")
+        # A conditional true, an unknown named check and a
+        # return-true-and-more expression are not unconditional.
+        for src in (
+                "package main\n"
+                "var u = websocket.Upgrader{CheckOrigin: checkOrigin}\n",
+                "package main\n"
+                "var u = websocket.Upgrader{\n"
+                "    CheckOrigin: func(r *http.Request) bool {\n"
+                "        return true && r != nil\n"
+                "    },\n}\n",
+                "package main\n"
+                "var u = websocket.Upgrader{\n"
+                "    CheckOrigin: func(r *http.Request) bool {\n"
+                "        return false\n"
+                "    },\n}\n"):
+            self.assertEqual(self._scan_go(src), [], src)
 
 
 if __name__ == "__main__":
