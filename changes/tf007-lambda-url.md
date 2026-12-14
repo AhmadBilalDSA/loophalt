@@ -1,0 +1,1 @@
+- **TF007 — Flag Terraform `aws_lambda_function_url` with `authorization_type = "NONE"` (fixes #975)** — detects unauthenticated Lambda function URLs in `.tf` files while keeping `AWS_IAM`, commented lines, and string literals silent; adds fixture and `TestTf007` selftest coverage.

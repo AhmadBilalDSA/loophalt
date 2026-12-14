@@ -69,3 +69,8 @@ resource "aws_s3_bucket_public_access_block" "commented" {
   bucket = "x"
   # block_public_policy = false
 }
+
+resource "aws_lambda_function_url" "safe" {
+  function_name      = "f"
+  authorization_type = "AWS_IAM"
+}
