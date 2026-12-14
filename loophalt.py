@@ -14344,12 +14344,73 @@ def _rs_state_changing_registration(code_lines, i):
     return False
 
 
+# Sinatra (issue #1074): the classic style auto-runs at exit and the
+# modular style subclasses Sinatra::Base, so either marker is the app
+# entrypoint evidence the other branches get from a listen call.
+_RB_SINATRA_APP = re.compile(
+    r"require\s*\(?\s*['\"]sinatra(?:/base)?['\"]"
+    r"|Sinatra::(?:Base|Application)\b")
+# A defence named only in a comment or a string is not a defence, so
+# the Ruby branch checks markers on comment- and literal-stripped
+# code (unlike the raw-text marker check the other branches share).
+_RB_CSRF_MARKERS = re.compile(
+    r"(?i)(Rack::Protection|Rack::Csrf|csrf|authenticity_?token|"
+    r"protect_from_forgery|same_site\s*(?::|=>|=)\s*:?strict\b)")
+# Statement-position route DSL: `post '/transfer' do`, also the
+# parenthesised and regex-path forms. Anchoring keeps client calls
+# (`RestClient.post(...)`) and `def post` from counting as routes;
+# the path literal's contents are stripped before matching, so the
+# quote pair is what remains to match.
+_RB_STATE_CHANGING_ROUTE = re.compile(
+    r"^\s*(?:post|put|patch|delete)\b\s*\(?\s*(?:''|\"\"|%r\b)")
+
+
 def rule_CSRF001(ctx):
     """State-changing routes with no CSRF defence anywhere in the file."""
     text = "\n".join(ctx.lines)
+    out = []
+    if ctx.lang == "rb":
+        # Sinatra does not enable CSRF protection by itself, and a
+        # bare Rack app has none either: a state-changing route with
+        # cookie sessions and no Rack::Protection authenticity-token
+        # middleware (or token helper) anywhere in the file fires
+        # once, at the first such route. Rails controllers never
+        # match the Sinatra gate, so CSRF002 territory does not
+        # double-fire; GET-only apps stay silent.
+        code_text = _rb_code_text(text)
+        if not _RB_SINATRA_APP.search(code_text):
+            return out
+        if _RB_CSRF_MARKERS.search(_rb_strip_literals(code_text)):
+            return out
+        # Per-line stripping keeps line numbers aligned (a whole-text
+        # strip collapses multi-line literals); a route named only
+        # in a comment or a string is gone by the time we match.
+        stripped_lines = [_rb_strip_literals(_code_line(l, "rb"))
+                          for l in ctx.lines]
+        for i, line in enumerate(stripped_lines, 1):
+            if _RB_STATE_CHANGING_ROUTE.search(line):
+                out.append(ctx.hit(
+                    "CSRF001", "medium",
+                    "State-changing routes, no CSRF protection "
+                    "(Sinatra)", i,
+                    "This Sinatra app mutates state on "
+                    "POST/PUT/PATCH/DELETE but no CSRF defence "
+                    "(Rack::Protection::AuthenticityToken, a csrf "
+                    "token helper, or SameSite=Strict session "
+                    "cookies) appears anywhere in the file — a "
+                    "malicious page can ride a logged-in victim's "
+                    "session. Sinatra does not enable CSRF "
+                    "protection by itself. (Heuristic.)",
+                    "Add `use Rack::Protection::AuthenticityToken` "
+                    "(and the matching form token) for "
+                    "cookie-authenticated routes, or use "
+                    "SameSite=Strict session cookies plus origin "
+                    "checks."))
+                break
+        return out
     if _gated_search(_CSRF_MARKERS, text):
         return []
-    out = []
+
     if ctx.lang == "js":
         if not _gated_search(r"express\s*\(|require\s*\(\s*['\"]express", text):
             return out
@@ -24559,7 +24620,7 @@ RULES = [
     ("XXE001", ("py", "php", "cs"), rule_XXE001),
     ("REDIR001", ("js", "py", "go", "php", "rb", "cs", "rs"), rule_REDIR001),
     ("ZIP001", ("js", "py", "php", "go", "rb", "cs", "rs"), rule_ZIP001),
-    ("CSRF001", ("js", "py", "go", "php", "rs", "cs"), rule_CSRF001),
+    ("CSRF001", ("js", "py", "go", "php", "rs", "cs", "rb"), rule_CSRF001),
     ("CSRF002", ("rb", "py"), rule_CSRF002),
     ("UPL001", ("js", "py", "php", "go", "rb", "cs"), rule_UPL001),
     ("REDOS001", ("js", "py", "go", "php", "rb", "rs", "cs"), rule_REDOS001),
