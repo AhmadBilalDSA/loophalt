@@ -2,7 +2,7 @@
 
 The `*_vuln.*` files in this folder are **deliberately insecure code samples**.
 Each one exists so the test suite (`tests/selftest.py`) can prove that
-Loophole detects a specific vulnerability class: hardcoded secrets, SQL
+Loophalt detects a specific vulnerability class: hardcoded secrets, SQL
 injection, command injection, `eval()` on user input, XSS, SSRF, weak
 crypto, and the rest of the rule catalog.
 
@@ -18,9 +18,9 @@ code is the test data, not the product.
 - Automated scanners (Codacy, etc.) are configured via `.codacy.yml` in the
   repo root to skip this folder for exactly this reason.
 
-The scanner itself — `loophole.py` — passes its own scan with zero findings:
+The scanner itself — `loophalt.py` — passes its own scan with zero findings:
 
 ```bash
-python3 loophole.py scan loophole.py
-# ✓ No loopholes found.
+python3 loophalt.py scan loophalt.py
+# ✓ No loophalts found.
 ```
