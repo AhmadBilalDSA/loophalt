@@ -283,4 +283,3 @@ $body2 = file_get_contents($url); // TIMEOUT001 (variable URL, no timeout)
 // --- Issue #1083: DBG001 phpinfo() config disclosure ---
 phpinfo(); // DBG001
 
-
