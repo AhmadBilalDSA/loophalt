@@ -274,3 +274,8 @@ $ch3 = curl_init($keyUrl); // SEC007 (variable)
 $appendUrl = "https://api.example.com/data";
 $appendUrl .= "?secret=" . $key;
 $appendData = file_get_contents($appendUrl); // SEC007 (concat-assign variable)
+
+// --- Issue #304: TIMEOUT001 curl / file_get_contents with no timeout ---
+$ch = curl_init($url); // TIMEOUT001 (no CURLOPT_TIMEOUT anywhere in file)
+$body = file_get_contents('https://api.example.com/data'); // TIMEOUT001 (URL literal, no timeout)
+$body2 = file_get_contents($url); // TIMEOUT001 (variable URL, no timeout)
