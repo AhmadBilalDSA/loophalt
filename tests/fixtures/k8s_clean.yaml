@@ -6,6 +6,8 @@ metadata:
 spec:
   template:
     spec:
+      shareProcessNamespace: false
+      # shareProcessNamespace: true
       containers:
         - name: web
           image: nginx:1.25.4
