@@ -442,3 +442,20 @@ fn err001_safe(err: anyhow::Error, correlation_id: &str) {
     let example = ".body(err.to_string())";
     let _ = (_a, _b, _c, example);
 }
+
+// XSS005 clean (issue #850): plain interpolation is escaped by the
+// engine, and a literal / sanitised value marked safe is inert.
+fn xss005_tera_safe_page(xss_name: &str, xss_bio: &str) {
+    let mut tera = Tera::default();
+    let mut ctx = Context::new();
+    ctx.insert("xss_name", xss_name);
+    ctx.insert("xss_banner", "<b>Sale ends Friday</b>");
+    ctx.insert("xss_bio", &ammonia::clean(xss_bio));
+    let _a = tera.render_str("Hello {{ xss_name }}", &ctx).unwrap();
+    let _b = tera.render_str("{{ xss_banner | safe }}", &ctx).unwrap();
+    let _c = tera.render_str("{{ xss_bio | safe }}", &ctx).unwrap();
+    let _d = tera.render_str("{{ xss_name | escape | safe }}", &ctx).unwrap();
+    // A sink named only in a comment or a plain string is inert text.
+    // tera.render_str("{{ xss_name | safe }}", &ctx);
+    let _example = "{{ xss_name | safe }}";
+}

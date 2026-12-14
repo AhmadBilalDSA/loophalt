@@ -391,7 +391,7 @@ EXPECTED = {
     "rs_vuln.rs": {"SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006",
                    "SQLI007", "CMD007", "TLS001", "TLS003", "CRY001", "CRY002", "CRY006",
                    "PATH001", "PATH002", "REDOS001", "PERM001", "BIND001", "HDR001", "CORS001", "CORS002", "JWT002", "COOKIE001", "JWT001", "NOSQL001", "SSRF001", "TIMEOUT001", "CRY007", "CRY004",
-                   "SSTI001", "SSH001", "LDAP001", "AUTH001", "CSRF001", "CRY005", "TLS002", "CLEAR001", "XPATH001", "MASS001", "LIB002", "DBG001", "CRY003", "LOG001", "CRY008", "CRY009", "CRY010", "CRY011", "PATH003", "LOG002", "ERR001", "REDIR001"},
+                   "SSTI001", "SSH001", "LDAP001", "AUTH001", "CSRF001", "CRY005", "TLS002", "CLEAR001", "XPATH001", "MASS001", "LIB002", "DBG001", "CRY003", "LOG001", "CRY008", "CRY009", "CRY010", "CRY011", "PATH003", "LOG002", "ERR001", "REDIR001", "XSS005"},
     "Dockerfile_vuln": {"DOCK001", "DOCK002", "DOCK003", "DOCK004", "DOCK005",
                         "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006"},
     "vue_vuln.vue": {"EVAL001"},
@@ -520,7 +520,7 @@ PINNED_MATRIX = {
     ("TLS005", "cs"), ("TLS006", "js"), ("TLS006", "py"), ("TMO001", "go"), ("TMO001", "js"), ("UPL001", "cs"), ("UPL001", "go"), ("UPL001", "js"),
     ("UPL001", "php"), ("UPL001", "py"), ("UPL001", "rb"), ("XPATH001", "js"), ("XPATH001", "php"),
     ("XPATH001", "py"), ("XPATH001", "rb"), ("XSS001", "js"), ("XSS002", "js"), ("XSS003", "js"),
-    ("XSS004", "php"), ("XSS005", "cs"), ("XSS005", "go"), ("XSS005", "js"), ("XSS005", "php"), ("XSS005", "py"), ("XSS005", "rb"), ("XSS006", "py"),
+    ("XSS004", "php"), ("XSS005", "cs"), ("XSS005", "go"), ("XSS005", "js"), ("XSS005", "php"), ("XSS005", "py"), ("XSS005", "rb"), ("XSS005", "rs"), ("XSS006", "py"),
     ("XSS007", "rb"), ("XSS008", "cs"), ("XXE001", "php"), ("XXE001", "py"), ("XXE002", "js"),
     ("ZIP001", "go"), ("ZIP001", "js"), ("ZIP001", "php"), ("ZIP001", "py"),
     ("ZIP001", "rb"), ("ZIP001", "cs"),
@@ -21557,6 +21557,95 @@ class TestIssue913Xss005PhpBlade(unittest.TestCase):
             {f["severity"] for f in findings
              if f["rule_id"] == "XSS005"}, {"high"})
 
+
+class TestIssue850Xss005Rust(unittest.TestCase):
+    """Issue #850: XSS005 Rust Tera/Askama `| safe` filter."""
+
+    def _scan_rs(self, src):
+        sys.path.insert(0, ROOT)
+        import loophalt
+        with tempfile.NamedTemporaryFile(
+                suffix=".rs", mode="w", delete=False) as tmp:
+            tmp.write(src)
+            path = tmp.name
+        try:
+            return [f for f in loophalt.scan_file(path)
+                    if f.rule_id == "XSS005"]
+        finally:
+            os.unlink(path)
+
+    def test_inline_template_safe_filter_fires_high(self):
+        cases = [
+            # The issue snippet.
+            "fn page(name: &str) -> String {\n"
+            "    let mut tera = Tera::default();\n"
+            "    tera.render_str(\"Hello {{ name | safe }}\",\n"
+            "        &Context::from_serialize(&ctx).unwrap()).unwrap()\n"
+            "}\n",
+            "fn p() { let name = std::env::args().nth(1).unwrap();\n"
+            "    let mut c = Context::new(); c.insert(\"name\", &name);\n"
+            "    tera.render_str(\"{{ name | safe }}\", &c); }\n",
+            "#[template(source = \"<h1>{{ title | safe }}</h1>\","
+            " ext = \"html\")]\nstruct Page { title: String }\n",
+            "let s = Tera::one_off(\"{{ bio | safe }}\", &ctx, true);\n",
+            "tera.add_template(\"page\", \"{{ bio|safe }}\");\n",
+            "tera.add_raw_template(\"page\", \"{{ bio | safe }}\");\n",
+            "let tmpl = \"{{ bio | safe }}\";\n"
+            "tera.render_str(tmpl, &ctx);\n",
+            "tera.render_str(r#\"<div>{{ bio | safe }}</div>\"#, &ctx);\n",
+            "tera.render_str(\"{{ user.bio | upper | safe }}\", &ctx);\n",
+        ]
+        for src in cases:
+            hits = self._scan_rs(src)
+            self.assertEqual(len(hits), 1,
+                             f"expected 1 XSS005 for:\n{src}")
+            self.assertEqual(hits[0].severity, "high")
+
+    def test_escaped_literal_and_sanitised_forms_stay_silent(self):
+        clean = (
+            "fn p(name: &str, bio: &str) {\n"
+            "    let mut ctx = Context::new();\n"
+            "    ctx.insert(\"name\", name);\n"
+            "    ctx.insert(\"banner\", \"<b>Sale</b>\");\n"
+            "    ctx.insert(\"bio\", &ammonia::clean(bio));\n"
+            "    let badge = match name { \"a\" => \"<b>A</b>\","
+            " _ => \"<b>B</b>\" };\n"
+            "    ctx.insert(\"badge\", badge);\n"
+            "    tera.render_str(\"Hello {{ name }}\", &ctx);\n"
+            "    tera.render_str(\"{{ name | escape | safe }}\", &ctx);\n"
+            "    tera.render_str(\"{{ banner | safe }}\", &ctx);\n"
+            "    tera.render_str(\"{{ bio | safe }}\", &ctx);\n"
+            "    tera.render_str(\"{{ badge | safe }}\", &ctx);\n"
+            "    tera.render_str(\"{{ '<b>hi</b>' | safe }}\", &ctx);\n"
+            "    // tera.render_str(\"{{ name | safe }}\", &ctx);\n"
+            "    let example = \"{{ name | safe }}\";\n"
+            "}\n"
+        )
+        self.assertEqual(self._scan_rs(clean), [],
+                         "escaped/literal/sanitised Rust forms "
+                         "stay silent")
+
+    def test_rs_fixture_lines(self):
+        """Every XSS005-marked line in rs_vuln.rs fires XSS005, and
+        no other line in it does."""
+        name = "rs_vuln.rs"
+        _code, findings = scan(os.path.join(FIX, name))
+        hit_lines = {f["line"] for f in findings
+                     if f["rule_id"] == "XSS005"}
+        with open(os.path.join(FIX, name), encoding="utf-8") as fh:
+            lines = fh.readlines()
+        expected_lines = {
+            i for i, line in enumerate(lines, 1)
+            if line.rstrip().endswith("// XSS005")
+        }
+        self.assertEqual(
+            hit_lines, expected_lines,
+            f"{name}: XSS005 fixture lines mismatch: "
+            f"missing {sorted(expected_lines - hit_lines)}, "
+            f"extra {sorted(hit_lines - expected_lines)}")
+        self.assertEqual(
+            {f["severity"] for f in findings
+             if f["rule_id"] == "XSS005"}, {"high"})
 
 
 class TestDock005PackageManagers(unittest.TestCase):

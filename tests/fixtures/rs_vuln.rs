@@ -545,3 +545,23 @@ fn err001_leaks(err: anyhow::Error, e: std::io::Error) {
         .body(err.to_string()); // ERR001
     let _ = (_a, _b, _c, _d, _f);
 }
+
+// XSS005 (issue #850): Tera / Askama `| safe` filter renders a value
+// without escaping — inline templates in .rs files.
+fn xss005_tera_page(xss_name: &str) -> String {
+    let mut tera = Tera::default();
+    let mut ctx = Context::new();
+    ctx.insert("xss_name", xss_name);
+    tera.render_str("Hello {{ xss_name | safe }}", &ctx).unwrap() // XSS005
+}
+
+fn xss005_tera_one_off(xss_bio: &str) {
+    let mut ctx = Context::new();
+    ctx.insert("xss_bio", xss_bio);
+    let _ = Tera::one_off("<div>{{ xss_bio|safe }}</div>", &ctx, true); // XSS005
+}
+
+#[template(source = "<h1>{{ xss_title | safe }}</h1>", ext = "html")] // XSS005
+struct Xss005Page {
+    xss_title: String,
+}
