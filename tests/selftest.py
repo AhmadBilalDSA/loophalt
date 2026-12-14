@@ -2476,6 +2476,8 @@ class TestFixtures(unittest.TestCase):
                      "MinVersion: tls.VersionTLS12"),
             "a.cs": ("ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls11;\n",
                      "SecurityProtocolType.Tls12"),
+            "b.cs": ("ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls10;\n",
+                     "SecurityProtocolType.Tls12"),
             "a.py": ("import os\nos.chmod('f', 0o777)\n",
                      "os.chmod('f', 0o755)"),
         }
@@ -15903,8 +15905,10 @@ class TestSSRFHttpClients(unittest.TestCase):
 
     def test_tls002_csharp_version_pins(self):
         """Issue #701: TLS002 ported to C# — SslProtocols.Tls /
-        Tls10 / Tls11 and SecurityProtocolType.Tls / Tls11 fire;
-        Tls12 / Tls13 stay silent."""
+        Tls10 / Tls11 and SecurityProtocolType.Tls / Tls10 / Tls11 fire;
+        Tls12 / Tls13 stay silent. Issue #771: the Tls10
+        SecurityProtocolType pin was missed until the pattern gained
+        the 10 alternative."""
         sample = (
             "using System.Net;\n"
             "using System.Net.Security;\n"
@@ -15914,6 +15918,7 @@ class TestSSRFHttpClients(unittest.TestCase):
             "    public void Old()\n"
             "    {\n"
             "        ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls11;\n"
+            "        ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls10;\n"
             "        ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls;\n"
             "        var opts = new SslClientAuthenticationOptions { EnabledSslProtocols = SslProtocols.Tls };\n"
             "        var handler = new HttpClientHandler();\n"
@@ -15931,7 +15936,7 @@ class TestSSRFHttpClients(unittest.TestCase):
             _, findings = scan(target)
         lines = sorted(f["line"] for f in findings
                        if f["rule_id"] == "TLS002")
-        self.assertEqual(lines, [8, 9, 10, 12],
+        self.assertEqual(lines, [8, 9, 10, 11, 13],
                          f"TLS002 must fire on the Tls/Tls10/Tls11 pins "
                          f"only, got lines {lines}")
 
