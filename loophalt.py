@@ -5848,12 +5848,18 @@ def rule_CMD002(ctx):
     """Python os.system / shell=True with dynamic command."""
     out = []
     for i, line in enumerate(ctx.lines, 1):
-        for func in (r"os\.system", r"os\.popen",
-                     r"subprocess\.(call|run|Popen|check_output)"):
+        # (pattern, needs_shell_true): getoutput/getstatusoutput take
+        # no shell= argument — they always run the command through a
+        # shell, like os.system — so they must not be gated on it.
+        for func, needs_shell in (
+                (r"os\.system", False), (r"os\.popen", False),
+                (r"subprocess\.(call|run|Popen|check_call|check_output)",
+                 True),
+                (r"subprocess\.(getoutput|getstatusoutput)", False)):
             # Every call on the line, not just the first (issue #386):
             # os.system(a); os.system(b) is two sinks, not one.
             for args in call_args_all(line, func, ctx.lang):
-                if "subprocess" in func and not re.search(
+                if needs_shell and not re.search(
                         r"shell\s*=\s*True", args):
                     continue  # list-form subprocess without shell: safe
                 # shlex.quote() sanitises what it wraps, so strip those
@@ -12279,32 +12285,6 @@ def rule_ERR001(ctx):
            "correlation ID to the client.")
     if ctx.lang == "rb":
         return _err001_rb(ctx, why, fix)
-    # Rust (issue #776): an error value rendered into the response
-    # body -- actix .body(...) or an axum (500, body) tuple. The leak
-    # expression is an error-named value's Display/Debug rendering
-    # (err.to_string(), format!("{:?}", err), format!("{err:?}")); a
-    # generic literal, a correlation ID, or logging the error
-    # server-side has no such sink and stays silent.
-    rs_leak = (r"(?:\b(?:\w*err\w*|e|exception)\s*\.\s*to_string\s*\(\s*\)"
-               r"|\bformat!\s*\(\s*\"[^\"]*\{[^}]*\}[^\"]*\"\s*,\s*&?\s*"
-               r"(?:\w*err\w*|e|exception)\b"
-               r"|\bformat!\s*\(\s*\"[^\"]*\{(?:\w*err\w*|e|exception)"
-               r"(?::[^}]*)?\}[^\"]*\")")
-    if ctx.lang == "rs":
-        # Mask comments and string contents first (as the other Rust
-        # branches do): a sink named only in a comment
-        # (`// .body(err.to_string())`) or in a string literal
-        # (`let example = ".body(err.to_string())";`) is inert text
-        # and must stay silent. Live format! interpolations are kept
-        # by _rs_strip_strings, so format!("{err:?}") still fires.
-        rs_pats = [r"\.body\s*\(\s*&?\s*" + rs_leak,
-                   r"\(\s*(?:\w+::)?INTERNAL_SERVER_ERROR\s*,\s*"
-                   r"(?:Json\s*\(\s*)?&?\s*" + rs_leak]
-        code = [_rs_strip_strings(_code_line(l, "rs")) for l in ctx.lines]
-        return [ctx.hit("ERR001", "medium",
-                        "Exception details leaked to client", i, why, fix)
-                for i, line in enumerate(code, 1)
-                if any(re.search(pat, line) for pat in rs_pats)]
     pats = {
         "js": [r"\.(send|json)\s*\([^)]*err\.stack",
                r"\.(send|json)\s*\([^)]*\.stack\b"],
@@ -17351,10 +17331,8 @@ def rule_HDR002(ctx):
     file: a class inheriting ApplicationController /
     ActionController::Base / ActionController::API setting
     response.headers["Name"] = "value"
-    (or the headers["Name"] shorthand). C# (issue #855) gates on a
-    served ASP.NET app: a minimal-API builder, app.Use middleware,
-    or a controller setting Response.Headers. A bare mention in a
-    comment stays silent.
+    (or the headers["Name"] shorthand). A bare mention in a comment
+    stays silent.
     """
     text = "\n".join(ctx.lines)
     if ctx.lang == "js":
@@ -17397,17 +17375,6 @@ def rule_HDR002(ctx):
                 r"(?:ApplicationController|"
                 r"ActionController::(?:Base|API))\b",
                 text):
-            return []
-    elif ctx.lang == "cs":
-        # ASP.NET served app (issue #855): a minimal-API builder /
-        # app.Use middleware / a controller. A plain class that merely
-        # mentions Response.Headers is not a served app.
-        if not re.search(
-                r"WebApplication\s*\.\s*Create(?:Builder)?\s*\(|"
-                r"new\s+WebApplicationBuilder\b|"
-                r"\bapp\s*\.\s*Use\s*\(|"
-                r"\bController(?:Base)?\b|"
-                r"\bIApplicationBuilder\b|\bHttpContext\b", text):
             return []
     else:
         return []
@@ -18415,7 +18382,7 @@ def rule_COOKIE001(ctx):
 
 
 # ---------------------------------------------------------------------------
-# SES — session fixation (PHP #720, Ruby #926, Python #927)
+# SES — PHP session fixation (issue #720)
 # ---------------------------------------------------------------------------
 
 _SES001_WHY = ("Calling session_id() with an attacker-controlled value "
@@ -18519,137 +18486,16 @@ def _ses001_py(ctx):
     return lines
 
 
-
-_SES001_RB_WHY = ("Assigning the authenticated identity into the "
-                  "existing session without rotating it lets an "
-                  "attacker fixate the session ID before login (e.g. "
-                  "by planting it in the victim's browser) and then "
-                  "reuse that same ID as the victim's authenticated "
-                  "session (CWE-384). (Heuristic.)")
-_SES001_RB_FIX = ("Call reset_session before assigning the identity "
-                  "(reset_session; session[:user_id] = user.id) so "
-                  "Rails issues a fresh session ID at login; "
-                  "preserve any pre-login data you still need "
-                  "explicitly across the reset.")
-
-# Identity keys whose assignment marks the session authenticated.
-_SES001_RB_KEYS = (r"user_id|current_user_id|authenticated_user_id|"
-                   r"account_id|admin_id|member_id|person_id|uid|"
-                   r"current_user|user")
-_SES001_RB_ASSIGN = re.compile(
-    r"(?<![\w.:])session\s*\[\s*(?::(?:" + _SES001_RB_KEYS + r")|"
-    r"['\"](?:" + _SES001_RB_KEYS + r")['\"])\s*\]\s*"
-    r"(?:\|\|=|=(?![=>~]))\s*(\S[^\n;]*)?")
-_SES001_RB_RESET = re.compile(r"(?<![\w.:])reset_session\b")
-_SES001_RB_DEF = re.compile(r"(?m)(?:^|;|\s)def[ \t]+"
-                            r"(?:self\.)?([a-zA-Z_]\w*[!?=]?)")
-_SES001_RB_CLASS = re.compile(
-    r"(?m)^[ \t]*class[ \t]+([A-Za-z_]\w*(?:::[A-Za-z_]\w*)*)")
-# Login evidence in the enclosing action: an authentication call, a
-# password check against params, or a login-named action. A bare
-# session[:user_id] assignment with none of these (a controller-spec
-# helper, a cart/identity restore) is not flagged without evidence.
-_SES001_RB_LOGIN_METHOD = re.compile(
-    r"^(?:login|log_in|sign_in|signin|authenticate|create_session|"
-    r"new_session)$")
-_SES001_RB_AUTH = re.compile(
-    r"\bauthenticate\w*[!?]?\b|\bvalid_password\?|"
-    r"\bcheck_password\b|params\b[^\n]*\bpassword\b|"
-    r"\bpassword\b[^\n]*params\b")
-
-
-def _ses001_rb(ctx):
-    """Ruby/Rails branch of SES001 (issue #926).
-
-    Flags a login action that assigns an identity key
-    (session[:user_id] and friends) with no reset_session earlier in
-    the same action, so the pre-login session ID survives into the
-    authenticated session. reset_session before the assignment stays
-    silent; a reset only after it, or only in a different action,
-    does not. Clearing the key (session[:user_id] = nil, logout),
-    non-identity keys, assignments with no login evidence in the
-    action, and sinks named only in a comment or a string stay
-    silent.
-    """
-    raw_lines = list(ctx.lines)
-    # Blank =begin/=end block comments and anything after __END__:
-    # neither is code, and the comment stripper cannot see them.
-    blanked = []
-    in_block = False
-    for line in raw_lines:
-        if line.startswith("__END__"):
-            blanked.extend([""] * (len(raw_lines) - len(blanked)))
-            break
-        if line.startswith("=begin"):
-            in_block = True
-        blanked.append("" if in_block else line)
-        if line.startswith("=end"):
-            in_block = False
-    text = _rb_code_text("\n".join(blanked))
-    lines = text.split("\n")
-    defs = [(m.start(), m.group(1)) for m in _SES001_RB_DEF.finditer(text)]
-    classes = [(m.start(), m.group(1))
-               for m in _SES001_RB_CLASS.finditer(text)]
-    out = []
-    for m in _SES001_RB_ASSIGN.finditer(text):
-        rhs = (m.group(1) or "").strip()
-        if not rhs or re.match(r"(?:nil|false)\b", rhs):
-            continue  # logout / clearing the identity, not a login
-        lineno = text.count("\n", 0, m.start()) + 1
-        line_start = text.rfind("\n", 0, m.start()) + 1
-        if _in_string(lines[lineno - 1], m.start() - line_start, "rb"):
-            continue  # named only inside a string literal
-        # The enclosing action is the last def before the assignment;
-        # top-level code is judged against the whole file prefix.
-        scope_start, method = 0, ""
-        for start, name in defs:
-            if start >= m.start():
-                break
-            scope_start, method = start, name
-        scope = text[scope_start:m.start()]
-        def _reset_is_code(r):
-            pos = scope_start + r.start()
-            line_no = text.count("\n", 0, pos)
-            return not _in_string(
-                lines[line_no],
-                pos - (text.rfind("\n", 0, pos) + 1), "rb")
-        if any(_reset_is_code(r)
-               for r in _SES001_RB_RESET.finditer(scope)):
-            continue  # session rotated before the identity assignment
-        cls = ""
-        for start, name in classes:
-            if start >= m.start():
-                break
-            cls = name.rsplit("::", 1)[-1]
-        login_action = bool(
-            _SES001_RB_LOGIN_METHOD.match(method)
-            or (method == "create" and cls in (
-                "SessionsController", "SessionController",
-                "AuthenticationController", "LoginController"))
-            or _SES001_RB_AUTH.search(scope))
-        if not login_action:
-            continue
-        out.append(ctx.hit(
-            "SES001", "medium",
-            "Login assigns session identity without reset_session",
-            lineno, _SES001_RB_WHY, _SES001_RB_FIX))
-    return out
-
-
-
 def rule_SES001(ctx):
-    """Session fixation (CWE-384): PHP session_id() with user-controlled
-    input; Python manual Django login that never rotates the session
-    key; Ruby/Rails login assigning session[:user_id] without
-    reset_session first."""
+    """PHP session fixation: session_id() with user-controlled input;
+    Python: a manual Django login (authenticate() then request.session[...])
+    that never rotates the session key."""
     if ctx.lang == "py":
         return [ctx.hit(
             "SES001", "medium",
             "Manual session login without session-key rotation (Python)",
             lineno, _SES001_PY_WHY, _SES001_PY_FIX)
             for lineno in _ses001_py(ctx)]
-    if ctx.lang == "rb":
-        return _ses001_rb(ctx)
     if ctx.lang != "php":
         return []
     # PHP half: session_id(<tainted>) — a superglobal, or a variable assigned
@@ -23774,7 +23620,7 @@ RULES = [
     ("JWT001", ("js", "py", "php", "go", "rs", "cs"), rule_JWT001),
     ("TLS001", ("js", "py", "php", "rb", "rs"), rule_TLS001),
     ("DBG001", ("js", "py", "go", "php", "rb", "cs", "rs"), rule_DBG001),
-    ("ERR001", ("js", "py", "go", "php", "rb", "cs", "rs"), rule_ERR001),
+    ("ERR001", ("js", "py", "go", "php", "rb", "cs"), rule_ERR001),
     ("PROTO001", ("js",), rule_PROTO001),
     ("DESER001", ("js", "py", "php", "cs"), rule_DESER001),
     ("NOSQL001", ("js", "py", "php", "go", "cs", "rs"), rule_NOSQL001),
@@ -23793,7 +23639,7 @@ RULES = [
     ("LOG002", ("js", "py", "go", "php", "rb", "cs", "rs"), rule_LOG002),
     ("LDAP001", ("js", "py", "php", "rb", "cs", "rs"), rule_LDAP001),
     ("HDR001", ("js", "py", "go", "php", "cs", "rs"), rule_HDR001),
-    ("HDR002", ("js", "py", "go", "php", "rb", "cs"), rule_HDR002),
+    ("HDR002", ("js", "py", "go", "php", "rb"), rule_HDR002),
     ("SSTI001", ("js", "py", "go", "php", "rb", "rs", "cs"), rule_SSTI001),
     ("COOKIE001", ("js", "py", "php", "rb", "rs", "go"), rule_COOKIE001),
     ("RAND004", ("php",), rule_RAND004),
@@ -23853,7 +23699,7 @@ RULES = [
     ("KUB007", ("yaml",), rule_KUB007),
     ("KUB006", ("yaml",), rule_KUB006),
     ("XPATH001", ("js", "py", "php", "rb", "cs", "rs"), rule_XPATH001),
-    ("SES001", ("php", "py", "rb"), rule_SES001),
+    ("SES001", ("php", "py"), rule_SES001),
 
 ]
 
