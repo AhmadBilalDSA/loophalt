@@ -20655,6 +20655,65 @@ class TestIssue927Ses001Python(unittest.TestCase):
         self.assertEqual(self._scan_py(code), [],
                          "safe Django login forms should stay silent")
 
+    def test_quoted_code_is_inert_and_login_arg_forms(self):
+        # Issue #927 follow-up (from held PR #960): quoted
+        # authenticate()/session-write text is inert, a quoted
+        # rotation does not silence a real manual login, and
+        # auth.login(req, ...) / auth.login(self.request, ...)
+        # rotate just like auth.login(request, ...).
+        silent = (
+            "def quoted_write(request):\n"
+            "    user = authenticate(request, username='u',\n"
+            "                        password=<redacted>\n"
+            "    note = \"request.session['user_id'] = user.id\"\n"
+            "    return note\n"
+            "\n"
+            "\n"
+            "def quoted_authenticate(request):\n"
+            "    note = 'authenticate(request)'\n"
+            "    request.session['user_id'] = 1\n"
+            "    return note\n"
+            "\n"
+            "\n"
+            "def login_with_req(req):\n"
+            "    user = authenticate(req, username='u',\n"
+            "                        password=<redacted>\n"
+            "    auth.login(req, user)\n"
+            "    req.session['user_id'] = user.id\n"
+            "    return user\n"
+            "\n"
+            "\n"
+            "def login_with_self_request(self):\n"
+            "    user = authenticate(self.request, username='u',\n"
+            "                        password=<redacted>\n"
+            "    auth.login(self.request, user)\n"
+            "    self.request.session['user_id'] = user.id\n"
+            "    return user\n"
+        )
+        self.assertEqual(self._scan_py(silent), [],
+                         "quoted code and rotating login forms "
+                         "should stay silent")
+        firing = (
+            "def quoted_rotation(request):\n"
+            "    user = authenticate(request, username='u',\n"
+            "                        password=<redacted>\n"
+            "    note = 'request.session.cycle_key()'\n"
+            "    request.session['user_id'] = user.id\n"
+            "    return user\n"
+            "\n"
+            "\n"
+            "def quoted_login(request):\n"
+            "    user = authenticate(request, username='u',\n"
+            "                        password=<redacted>\n"
+            "    note = 'auth.login(request, user)'\n"
+            "    request.session['user_id'] = user.id\n"
+            "    return user\n"
+        )
+        hits = self._scan_py(firing)
+        self.assertEqual({f["line"] for f in hits}, {5, 13},
+                         "a quoted rotation should not silence a "
+                         "real manual login")
+
 
 class TestIssue971Csrf002Python(unittest.TestCase):
     """CSRF002: Django views that switch the CSRF check off."""
