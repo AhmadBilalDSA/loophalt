@@ -12170,8 +12170,28 @@ _DBG001_PATS = {
            re.compile(r"_\s+\"expvar\""),
            re.compile(r"\bexpvar\.Handler\s*\(")],
     "php": [re.compile(r"ini_set\s*\(\s*['\"]display_errors['\"]\s*,\s*['\"]?1"),
-            re.compile(r"(?i)\bdisplay_errors\s*=\s*On")],
+            re.compile(r"(?i)\bdisplay_errors\s*=\s*On"),
+            # Issue #1083: phpinfo() discloses the full PHP config.
+            # Bare/global call only: a method ($x->phpinfo()), static
+            # (Foo::phpinfo()) or longer identifier stays silent, and
+            # comments/strings are blanked before regex_rule matches.
+            re.compile(r"(?i)(?<![\w$>:-])\\?phpinfo\s*\(")],          
 }
+
+
+def _dbg001_php_exclude(line):
+    """Issue #1083: a phpinfo() named only inside a string is inert.
+
+    regex_rule blanks comments but not string contents, so re-check
+    the phpinfo pattern against the string-blanked line. The
+    display_errors patterns legitimately match inside quotes
+    (ini_set('display_errors', '1')), so a line they match is never
+    excluded by this check.
+    """
+    pats = _DBG001_PATS["php"]
+    if any(pat.search(line) for pat in pats[:2]):
+        return False
+    return not pats[2].search(_blank_strings_keep_interp(line, "php"))
 
 
 def rule_DBG001(ctx):
@@ -12201,7 +12221,8 @@ def rule_DBG001(ctx):
         ctx, "DBG001", "medium", "Debug mode enabled", pats, why,
         "Disable debug in production (env-gated config, DEBUG=False; "
         "in Go, build-tag or flag-gate the pprof/expvar debug server, "
-        "or serve it on a separate localhost-only listener).")
+        "or serve it on a separate localhost-only listener).",
+        exclude=_dbg001_php_exclude if ctx.lang == "php" else None)
 
 
 def _err001_rb_stmt(text):

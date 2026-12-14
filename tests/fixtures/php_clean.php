@@ -204,3 +204,9 @@ $authCtx = stream_context_create(['http' => ['header' => 'Authorization: Bearer 
 $authData = file_get_contents('https://api.example.com/data', false, $authCtx); // SEC007-safe: credential in header, not URL
 $loginCh = curl_init('https://api.example.com/login');
 curl_setopt($loginCh, CURLOPT_POSTFIELDS, ['password' => $_POST['password']]); // SEC007-safe: credential in POST body
+
+// Issue #1083: DBG001-safe phpinfo forms (must stay silent)
+// phpinfo(); // DBG001-safe: commented out
+$note = 'phpinfo() was removed before shipping'; // DBG001-safe: string
+$page->phpinfo(); // DBG001-safe: method call, not the builtin
+
