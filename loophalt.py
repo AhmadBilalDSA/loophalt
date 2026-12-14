@@ -20460,6 +20460,56 @@ def rule_DESER004(ctx):
     return out
 
 
+def rule_DESER005(ctx):
+    """Rust bincode / serde_yaml / ron deserialization on dynamic data."""
+    out = []
+    sink = (r"(?:bincode::(?:serde::)?(?:deserialize(?:_from)?|decode_from_slice)"
+            r"|serde_yaml::from_(?:str|slice|reader)"
+            r"|ron::from_str)"
+            r"(?:\s*::\s*<[^>]*>)?")
+    for i, line in enumerate(ctx.lines, 1):
+        # call_args_all (not _iter_call_args): it skips matches inside
+        # string literals (issue #386), so sink-shaped text in a string
+        # stays silent; the comment-stripped code line keeps
+        # commented-out calls silent too. Multi-line calls are missed,
+        # the same repo-wide gap as issue #574.
+        code = _code_line(line, "rs")
+        for args in call_args_all(code, sink, lang="rs"):
+            first = _first_arg(args).strip()
+            # A constant literal / empty input is inert: a byte-string
+            # literal (b"...") is a constant once the `b` prefix is
+            # stripped, and `&[]` carries no bytes at all.
+            bare = first.lstrip("&").strip()
+            payload = bare[1:] if bare.startswith(("b\"", "b'")) else bare
+            if bare == "[]" or _is_constant_payload(payload):
+                continue
+            taint_var, taint_src = ctx.flow(first, i)
+            if taint_var or taint_src:
+                out.append(ctx.hit(
+                    "DESER005", "high",
+                    "Unsafe Rust deserialization on user-controlled input", i,
+                    "Deserializing attacker-controlled bytes with bincode, "
+                    "serde_yaml or ron reconstructs arbitrary types — "
+                    "crafted input instantiates types whose Deserialize "
+                    "impls have side effects.",
+                    "Never deserialize untrusted data with bincode, "
+                    "serde_yaml or ron. Use serde_json, or sign the "
+                    "payload (HMAC) and verify before loading.",
+                    taint=_taint_note(taint_var, taint_src, "deserialize")))
+            else:
+                out.append(ctx.hit(
+                    "DESER005", "medium",
+                    "Unsafe Rust deserialization on dynamic data", i,
+                    "Deserializing data of unknown origin with bincode, "
+                    "serde_yaml or ron reconstructs arbitrary types — "
+                    "arbitrary code execution if the data is ever "
+                    "attacker-controlled.",
+                    "Never deserialize untrusted data with bincode, "
+                    "serde_yaml or ron. Use serde_json, or sign the "
+                    "payload (HMAC) and verify before loading."))
+    return out
+
+
 def _rb_var_permitted(ctx, var, lineno, _depth=0):
     """True if `var` held a .permit(...) result at the sink line.
 
@@ -24097,6 +24147,7 @@ RULES = [
     ("DESER004", ("cs",), rule_DESER004),
     ("MASS001", ("rb", "py", "go", "rs"), rule_MASS001),
     ("DISP001", ("rb", "php", "py", "go", "cs"), rule_DISP001),
+    ("DESER005", ("rs",), rule_DESER005),
     ("SEC006", ("js", "py", "go", "php", "rb", "cs", "rs",
                 "tf", "yaml", "docker"), rule_SEC006),
     ("SEC007", ("py", "js", "rb", "cs", "go", "php"), rule_SEC007),
@@ -24231,7 +24282,7 @@ RULE_CWE = {
     "ERR001": "CWE-209",
     "PROTO001": "CWE-1321",
     "DESER001": "CWE-502", "DESER002": "CWE-502", "DESER003": "CWE-502",
-    "DESER004": "CWE-502",
+    "DESER004": "CWE-502", "DESER005": "CWE-502",
     # Mass assignment (CWE-915).
     "MASS001": "CWE-915",
     # Unsafe reflection: externally-controlled input selecting
