@@ -560,3 +560,8 @@ public void ConfigureWeakHeaders(WebApplication app)
         await next();
     });
 }
+
+// --- Issue #972: CSRF002 C# — [IgnoreAntiforgeryToken] ---
+[IgnoreAntiforgeryToken]
+[HttpPost]
+public IActionResult Transfer() { MoveMoney(); return Ok(); }

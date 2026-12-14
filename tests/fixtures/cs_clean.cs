@@ -528,3 +528,8 @@ public void ConfigureStrongHeaders(WebApplication app)
         await next();
     });
 }
+
+// --- Issue #972: CSRF002 C# safe counterparts (must stay silent) ---
+[ValidateAntiForgeryToken]
+[HttpPost]
+public IActionResult TransferSafe() { MoveMoney(); return Ok(); }

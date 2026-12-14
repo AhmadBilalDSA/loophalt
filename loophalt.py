@@ -14321,10 +14321,37 @@ def _rb_class_body(lines, lineno):
     return start + 1, len(lines)
 
 
+_CSRF002_CS_IGNORE = re.compile(
+    r"\[\s*(?:[^\]]*,\s*)?(?:Microsoft\.AspNetCore\.Mvc\.)?"
+    r"IgnoreAntiforgeryToken(?:\s*\(\s*\))?\s*(?:,[^\]]*)?\]"
+)
+
+
+def _csrf002_cs(ctx):
+    """ASP.NET Core [IgnoreAntiforgeryToken] at controller or action level."""
+    out = []
+    why = ("`[IgnoreAntiforgeryToken]` explicitly disables ASP.NET Core "
+           "antiforgery validation on the controller or action, overriding "
+           "global `[AutoValidateAntiforgeryToken]` protection and leaving "
+           "state-changing endpoints exposed to CSRF (CWE-352).")
+    fix = ("Remove `[IgnoreAntiforgeryToken]` and use "
+           "`[ValidateAntiForgeryToken]` or `[AutoValidateAntiforgeryToken]` "
+           "on state-changing actions.")
+    for i, raw in enumerate(ctx.lines, 1):
+        code = re.sub(r'"[^"\\]*(?:\\.[^"\\]*)*"', '""', _code_line(raw, "cs"))
+        if _CSRF002_CS_IGNORE.search(code):
+            out.append(ctx.hit(
+                "CSRF002", "medium",
+                "ASP.NET Core CSRF protection disabled ([IgnoreAntiforgeryToken])",
+                i, why, fix))
+    return out
+
+
 def rule_CSRF002(ctx):
-    """Rails controller / Django view with CSRF protection explicitly
-    disabled (Ruby: skip_before_action / skip_forgery_protection;
-    Python: @csrf_exempt on a view)."""
+    """Rails controller / Django view / ASP.NET Core action with CSRF
+    protection explicitly disabled."""
+    if ctx.lang == "cs":
+        return _csrf002_cs(ctx)
     if ctx.lang == "py":
         return [ctx.hit(
             "CSRF002", "medium",
@@ -24033,7 +24060,7 @@ RULES = [
     ("REDIR001", ("js", "py", "go", "php", "rb", "cs", "rs"), rule_REDIR001),
     ("ZIP001", ("js", "py", "php", "go", "rb", "cs", "rs"), rule_ZIP001),
     ("CSRF001", ("js", "py", "go", "php", "rs", "cs"), rule_CSRF001),
-    ("CSRF002", ("rb", "py"), rule_CSRF002),
+    ("CSRF002", ("rb", "py", "cs"), rule_CSRF002),
     ("UPL001", ("js", "py", "php", "go", "rb", "cs"), rule_UPL001),
     ("REDOS001", ("js", "py", "go", "php", "rb", "rs", "cs"), rule_REDOS001),
     ("REDOS002", ("js", "py", "go", "php", "rb", "cs"), rule_REDOS002),

@@ -1,0 +1,1 @@
+- **CSRF002 ported to C# (fixes #972)** — detects ASP.NET Core `[IgnoreAntiforgeryToken]` attributes while keeping `[ValidateAntiForgeryToken]`, comments, and string literals silent; adds fixture and `TestCsrf002Cs` selftest coverage.
