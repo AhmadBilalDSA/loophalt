@@ -59,3 +59,11 @@ resource "aws_lambda_function_url" "u" {
   function_name      = "f"
   authorization_type = "NONE"
 }
+
+resource "aws_dynamodb_table" "app" {
+  name     = "app"
+  hash_key = "id"
+  server_side_encryption {
+    enabled = false
+  }
+}
