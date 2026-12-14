@@ -15339,7 +15339,7 @@ _TLS002_PATS = {
     # the explicit old versions. The trailing \b keeps Tls12/Tls13
     # silent (a digit is a word char, so no boundary follows Tls).
     "cs": [re.compile(r"SslProtocols\.Tls(?:10|11)?\b"),
-           re.compile(r"SecurityProtocolType\.Tls(?:11)?\b")],
+           re.compile(r"SecurityProtocolType\.Tls(?:10|11)?\b")],
     # Rust (issue #841): the openssl crate pins the protocol with
     # set_min/max_proto_version(Some(SslVersion::TLS1_0 | TLS1_1)).
     # rustls cannot negotiate TLS 1.0/1.1 at all, so there is no
@@ -15351,6 +15351,7 @@ _TLS002_PATS = {
 
 def rule_TLS002(ctx):
     """Outdated TLS protocol versions pinned or negotiated."""
+
     pats = _TLS002_PATS
     return regex_rule(
         ctx, "TLS002", "medium", "Weak/outdated TLS version allowed", pats,
@@ -26752,6 +26753,8 @@ def suggest_fix(finding, lines, lang=None):
             new = re.sub(r"SslProtocols\.Tls10\b", "SslProtocols.Tls12", new)
             new = re.sub(r"SslProtocols\.Tls\b", "SslProtocols.Tls12", new)
             new = re.sub(r"SecurityProtocolType\.Tls11\b",
+                         "SecurityProtocolType.Tls12", new)
+            new = re.sub(r"SecurityProtocolType\.Tls10\b",
                          "SecurityProtocolType.Tls12", new)
             new = re.sub(r"SecurityProtocolType\.Tls\b",
                          "SecurityProtocolType.Tls12", new)
