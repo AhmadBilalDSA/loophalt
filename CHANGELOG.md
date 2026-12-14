@@ -1250,6 +1250,17 @@ All notable changes to Loophalt (formerly Loophole) are documented here.
 
 ### Bug fixes
 
+- **CMD002 now covers `subprocess.check_call` and the always-shell
+  helpers** — `check_call(cmd, shell=True)` stayed silent while its
+  `call`/`run`/`Popen`/`check_output` twins fired, and
+  `subprocess.getoutput(cmd)` / `getstatusoutput(cmd)` stayed silent
+  even though they take no `shell=` argument because they always run
+  the command through a shell, like `os.system`. All three now fire
+  CMD002 (critical, CWE-78) on a dynamic command; a list-form
+  `check_call`, a literal command, a `shlex.quote()`d value and
+  commented-out or quoted sink text stay silent. Python fixtures
+  extended and covered by selftest.
+
 - **Python taint now respects function scope (fixes #389)** — an
   assignment to a name inside a function body no longer taints the
   same-named module-level variable: the taint replay shadows each

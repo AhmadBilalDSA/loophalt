@@ -416,3 +416,11 @@ tls_server.sendmail(sender, recipient, message)
 ssl_server = smtplib.SMTP_SSL("smtp.example.com", 465)
 ssl_server.login(user, password)
 ssl_server.sendmail(sender, recipient, message)
+
+# --- CMD002-safe: list-form check_call, literal/quoted getoutput ---
+def run_more_safe(request):
+    user = request.args.get("name", "")
+    subprocess.check_call(["/usr/bin/ls", user])
+    subprocess.getoutput("ls -la")
+    subprocess.getoutput("ls " + shlex.quote(user))
+    subprocess.getstatusoutput("ls " + shlex.quote(user))

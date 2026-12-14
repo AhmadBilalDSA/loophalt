@@ -1892,11 +1892,12 @@ class TestFixtures(unittest.TestCase):
         # comment-stripped matching (issue #224) now reports — its own
         # trailing "(no SafeLoader)" comment used to hide it, plus
         # the one medium TLS006 finding the issue #369 fixture line
-        # adds.
-        self.assertEqual(len(lines), 126)
+        # adds, plus the three critical CMD002 findings from the
+        # check_call/getoutput/getstatusoutput fixture lines.
+        self.assertEqual(len(lines), 129)
         errors = [l for l in lines if l.startswith("::error ")]
         warnings = [l for l in lines if l.startswith("::warning ")]
-        self.assertEqual(len(errors), 83)
+        self.assertEqual(len(errors), 86)
         self.assertEqual(len(warnings), 43)
         for line in lines:
             self.assertRegex(
@@ -1940,8 +1941,10 @@ class TestFixtures(unittest.TestCase):
         # lines (four XSS005, four XSS006), plus one critical
         # CMD002 finding from the issue #389 `global` fixture line,
         # plus the high DESER001 on line 110 that comment-stripped
-        # matching (issue #224) now reports.
-        self.assertEqual(len(lines), 83)
+        # matching (issue #224) now reports, plus the three critical
+        # CMD002 findings from the check_call/getoutput/
+        # getstatusoutput fixture lines.
+        self.assertEqual(len(lines), 86)
         self.assertFalse(any(l.startswith("::warning ") for l in lines))
 
     def test_severity_filters_whole_run(self):
@@ -6571,6 +6574,35 @@ class TestFixtures(unittest.TestCase):
         import loophalt
         line = 'u := "http://" + r.URL.Query().Get("h")'
         self.assertEqual(loophalt._code_line(line, "go"), line)
+
+    def test_cmd002_check_call_and_getoutput_sinks(self):
+        """CMD002 covers every subprocess shell sink: check_call with
+        shell=True (like call/run/Popen/check_output) and
+        getoutput/getstatusoutput, which take no shell= argument
+        because they always run the command through a shell. A
+        list-form check_call, a literal command and a shlex.quote()d
+        value stay silent, as do commented-out and quoted sink text."""
+        vuln = (
+            "import subprocess\n"
+            "subprocess.check_call('ping ' + host, shell=True)\n"
+            "subprocess.getoutput('ls ' + name)\n"
+            "subprocess.getstatusoutput(cmd)\n"
+        )
+        found = [f for f in self._scan_source(vuln, ".py")
+                 if f["rule_id"] == "CMD002"]
+        self.assertEqual([f["line"] for f in found], [2, 3, 4])
+        clean = (
+            "import shlex, subprocess\n"
+            "subprocess.check_call(['/usr/bin/ls', name])\n"
+            "subprocess.getoutput('ls -la')\n"
+            "subprocess.getoutput('ls ' + shlex.quote(name))\n"
+            "subprocess.getstatusoutput('ls ' + shlex.quote(name))\n"
+            "# subprocess.getoutput(cmd)\n"
+            "note = 'subprocess.getstatusoutput(cmd)'\n"
+        )
+        found = [f for f in self._scan_source(clean, ".py")
+                 if f["rule_id"] == "CMD002"]
+        self.assertEqual(found, [])
 
     def test_cmd003_allowlisted_arg_not_flagged(self):
         """Issue #264: a Go value validated against an allowlist before

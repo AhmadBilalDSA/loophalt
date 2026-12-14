@@ -535,3 +535,9 @@ import smtplib
 server = smtplib.SMTP("smtp.example.com", 587)  # TLS006
 server.login(user, password)
 server.sendmail(sender, recipient, message)
+
+# --- CMD002: check_call(shell=True) and the always-shell helpers ---
+def run_more(request):
+    subprocess.check_call("ping -c1 " + request.args.get("host", ""), shell=True)  # CMD002
+    subprocess.getoutput("ls " + request.args.get("dir", ""))  # CMD002
+    subprocess.getstatusoutput(request.args.get("cmd", ""))  # CMD002

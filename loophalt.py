@@ -5848,12 +5848,18 @@ def rule_CMD002(ctx):
     """Python os.system / shell=True with dynamic command."""
     out = []
     for i, line in enumerate(ctx.lines, 1):
-        for func in (r"os\.system", r"os\.popen",
-                     r"subprocess\.(call|run|Popen|check_output)"):
+        # (pattern, needs_shell_true): getoutput/getstatusoutput take
+        # no shell= argument — they always run the command through a
+        # shell, like os.system — so they must not be gated on it.
+        for func, needs_shell in (
+                (r"os\.system", False), (r"os\.popen", False),
+                (r"subprocess\.(call|run|Popen|check_call|check_output)",
+                 True),
+                (r"subprocess\.(getoutput|getstatusoutput)", False)):
             # Every call on the line, not just the first (issue #386):
             # os.system(a); os.system(b) is two sinks, not one.
             for args in call_args_all(line, func, ctx.lang):
-                if "subprocess" in func and not re.search(
+                if needs_shell and not re.search(
                         r"shell\s*=\s*True", args):
                     continue  # list-form subprocess without shell: safe
                 # shlex.quote() sanitises what it wraps, so strip those
