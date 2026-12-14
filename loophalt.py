@@ -20345,8 +20345,9 @@ def rule_XXE002(ctx):
 # XSS005 — framework HTML-injection sinks beyond innerHTML (JS), plus Go
 # html/template escaping bypass via template.HTML, and text/template
 # rendered into HTTP responses (no escaping at all), plus C# / Razor
-# Html.Raw() escaping bypass (issue #848), and Blade `{!! ... !!}` raw
-# output (issue #913)
+# Html.Raw() escaping bypass (issue #848), Blade `{!! ... !!}` raw
+# output (issue #913), and Tera/Askama `| safe` in inline Rust
+# templates (issue #850)
 # ---------------------------------------------------------------------------
 
 # User-input shapes Blade's unescaped output must be checked against.
@@ -20481,6 +20482,360 @@ def _xss005_php_blade(ctx):
     return out
 
 
+def _rs_string_literals(text):
+    """(start, end, content) for Rust string literals in text.
+
+    Covers plain "..." (escapes decoded only for \\" and \\\\, which
+    is all the template scan needs) and raw r"..." / r#"..."# forms.
+    Char literals and lifetimes are skipped, so a quote inside one
+    cannot open a phantom string.
+    """
+    out = []
+    i, n = 0, len(text)
+    while i < n:
+        ch = text[i]
+        start = None
+        hashes = 0
+        raw = False
+        if ch == "r" and i + 1 < n and text[i + 1] == '"':
+            start, raw = i + 1, True
+        elif ch == "r" and i + 1 < n and text[i + 1] == "#":
+            j = i + 1
+            while j < n and text[j] == "#":
+                j += 1
+            if j < n and text[j] == '"':
+                start, hashes, raw = j, j - (i + 1), True
+        elif ch == '"':
+            start = i
+        if start is not None:
+            if raw:
+                closer = '"' + "#" * hashes
+                j = text.find(closer, start + 1)
+                if j == -1:
+                    break
+                out.append((i, j + len(closer), text[start + 1:j]))
+                i = j + len(closer)
+            else:
+                j = start + 1
+                buf = []
+                while j < n:
+                    if text[j] == "\\" and j + 1 < n:
+                        buf.append(text[j + 1]
+                                   if text[j + 1] in '"\\' else text[j:j + 2])
+                        j += 2
+                        continue
+                    if text[j] == '"':
+                        break
+                    buf.append(text[j])
+                    j += 1
+                if j >= n:
+                    break
+                out.append((i, j + 1, "".join(buf)))
+                i = j + 1
+            continue
+        if ch == "'" and _rs_char_literal(text, i):
+            j = i + 1
+            while j < n:
+                if text[j] == "\\":
+                    j += 2
+                    continue
+                if text[j] == "'":
+                    break
+                j += 1
+            i = j + 1 if j < n else n
+            continue
+        i += 1
+    return out
+
+
+def _rs_balanced(text, start):
+    """Index just past the bracket matching text[start], or None.
+
+    String- and char-literal-aware, so brackets inside a template
+    literal do not change the depth.
+    """
+    pairs = {"(": ")", "[": "]", "{": "}"}
+    if start >= len(text) or text[start] not in pairs:
+        return None
+    spans = {s: e for s, e, _c in _rs_string_literals(text)}
+    stack = [pairs[text[start]]]
+    i = start + 1
+    while i < len(text):
+        if i in spans:
+            i = spans[i]
+            continue
+        ch = text[i]
+        if ch == "'" and _rs_char_literal(text, i):
+            j = i + 1
+            while j < len(text):
+                if text[j] == "\\":
+                    j += 2
+                    continue
+                if text[j] == "'":
+                    break
+                j += 1
+            i = j + 1 if j < len(text) else len(text)
+            continue
+        if ch in pairs:
+            stack.append(pairs[ch])
+        elif ch in ")]}":
+            if not stack or ch != stack[-1]:
+                return None
+            stack.pop()
+            if not stack:
+                return i + 1
+        i += 1
+    return None
+
+
+_RS_SANITIZE_CALL = re.compile(
+    r"(?:[\w:]*::)?(?:sanitize\w*|escape_html|html_escape|"
+    r"encode_text|encode_safe|encode_double_quoted_attribute|"
+    r"clean)\s*\(")
+
+
+def _xss005_rs(ctx):
+    """Tera / Askama `| safe` filter on dynamic values (Rust).
+
+    `.html` template files are not scanned as Rust, so this covers
+    the shape that is visible in `.rs` files: an inline template
+    string handed to `render_str` / `one_off` / `add_template` /
+    `add_raw_template`, or an Askama `#[template(source = "...")]`
+    attribute. `{{ value | safe }}` renders the value without
+    escaping, so it fires unless the value is provably inert: a
+    literal in the template, an `escape`/`e` filter before `safe`,
+    a `{% set %}` literal, or a context/struct binding
+    (`context.insert("name", ...)`, `name: ...`, `let name = ...`)
+    whose value is a literal, an allowlist match of literals, or a
+    sanitize/escape call. A template string that is never rendered
+    (a plain `let example = "..."`) and a sink named only in a
+    comment stay silent.
+    """
+    out = []
+    text = "\n".join(ctx.lines)  # comments already blanked
+    literals = _rs_string_literals(text)
+    lit_by_start = {s: (e, c) for s, e, c in literals}
+
+    def line_of(pos):
+        return text.count("\n", 0, pos) + 1
+
+    # let/const/static name = <rhs>; bindings, for template-variable
+    # resolution and for judging whether a bound value is inert.
+    bindings = {}
+    for m in re.finditer(
+            r"\b(?:let\s+(?:mut\s+)?|const\s+|static\s+)"
+            r"([A-Za-z_]\w*)\s*(?::[^=;]+)?=\s*", text):
+        end = m.end()
+        # RHS runs to the terminating ; at bracket depth zero.
+        depth = 0
+        i = end
+        spans = lit_by_start
+        while i < len(text):
+            if i in spans:
+                i = spans[i][0]
+                continue
+            ch = text[i]
+            if ch in "([{":
+                depth += 1
+            elif ch in ")]}":
+                if depth == 0:
+                    break
+                depth -= 1
+            elif ch == ";" and depth == 0:
+                break
+            i += 1
+        bindings.setdefault(m.group(1), []).append(text[end:i].strip())
+
+    def expr_safe(expr, seen=()):
+        e = expr.strip().rstrip(",").strip()
+        e = re.sub(r"^(?:&\s*)+", "", e)
+        e = re.sub(r"\.(?:to_string|to_owned|as_str|clone)\s*\(\s*\)$",
+                   "", e).strip()
+        if e.startswith("(") and _rs_balanced(e, 0) == len(e):
+            return expr_safe(e[1:-1], seen)
+        if re.fullmatch(r"(?:r#*)?\"(?:\\.|[^\"\\])*\"#*", e, re.S):
+            return True  # string literal
+        if re.fullmatch(r"-?\d[\d_]*(?:\.\d+)?|true|false", e):
+            return True
+        if _RS_SANITIZE_CALL.match(e):
+            open_at = e.index("(", _RS_SANITIZE_CALL.match(e).start())
+            return _rs_balanced(e, open_at) == len(e)
+        if e.startswith("match ") or e.startswith("match("):
+            # Allowlist: every arm value is a literal.
+            brace = e.find("{")
+            if brace == -1:
+                return False
+            arms = re.findall(r"=>\s*([^,}]+)", e[brace:])
+            return bool(arms) and all(expr_safe(a, seen) for a in arms)
+        m = re.fullmatch(r"([A-Za-z_]\w*)", e)
+        if m and m.group(1) not in seen:
+            rhs_list = bindings.get(m.group(1), [])
+            return bool(rhs_list) and all(
+                expr_safe(rhs, seen + (m.group(1),))
+                for rhs in rhs_list)
+        return False
+
+    # Context bindings: insert("name", expr) and safe-shaped struct
+    # fields (name: "<literal>" / name: sanitize(...)). A dynamic
+    # insert wins over a safe one: the scanner stays conservative
+    # when a name is bound both ways in one file.
+    safe_names = set()
+    dynamic_names = set()
+    for m in re.finditer(r"\.insert\s*\(\s*\"([A-Za-z_]\w*)\"\s*,", text):
+        open_at = text.index("(", m.start())
+        close = _rs_balanced(text, open_at)
+        if close is None:
+            continue
+        args = _split_top_level_args(text[open_at + 1:close - 1])
+        if len(args) < 2:
+            continue
+        if expr_safe(args[1]):
+            safe_names.add(m.group(1))
+        else:
+            dynamic_names.add(m.group(1))
+    for m in re.finditer(
+            r"(?:^|[{,]\s*)([A-Za-z_]\w*)\s*:\s*"
+            r"(&?\s*(?:\"|r#\"|[\w:]*::?(?:sanitize\w*|escape_html|"
+            r"html_escape|encode_text|encode_safe|clean)\s*\())",
+            text, re.M):
+        # Capture the field value up to the next top-level comma.
+        start = m.start(2)
+        depth = 0
+        i = start
+        while i < len(text):
+            if i in lit_by_start:
+                i = lit_by_start[i][0]
+                continue
+            ch = text[i]
+            if ch in "([{":
+                depth += 1
+            elif ch in ")]}":
+                if depth == 0:
+                    break
+                depth -= 1
+            elif ch == "," and depth == 0:
+                break
+            i += 1
+        if expr_safe(text[start:i]):
+            safe_names.add(m.group(1))
+    for name, rhs_list in bindings.items():
+        if rhs_list and all(expr_safe(rhs) for rhs in rhs_list):
+            safe_names.add(name)
+    safe_names -= dynamic_names
+
+    why = ("The Tera/Askama `safe` filter renders the value without "
+           "escaping, switching off the template engine's automatic "
+           "HTML escaping. Anything user-controlled flowing into it "
+           "is stored/reflected XSS — the same hole as "
+           "template.HTML() in Go (XSS005) through a Rust door.")
+    fix = ("Render the value with plain {{ name }} interpolation and "
+           "let the engine escape it; only mark strings you fully "
+           "control with | safe, or sanitize/escape the value first "
+           "(e.g. ammonia::clean).")
+    seen_hits = set()
+
+    def scan_template(content, content_pos, report_line=None):
+        # {% set name = "literal" %} inside the template is inert.
+        local_safe = set(safe_names)
+        for m in re.finditer(
+                r"\{%-?\s*set\s+([A-Za-z_]\w*)\s*=\s*"
+                r"(\"[^\"]*\"|'[^']*'|-?\d[\d_.]*)\s*-?%\}", content):
+            if m.group(1) not in dynamic_names:
+                local_safe.add(m.group(1))
+        for m in re.finditer(r"\{\{-?\s*(.*?)\s*-?\}\}", content, re.S):
+            inner = m.group(1)
+            parts = [p.strip() for p in inner.split("|")]
+            if len(parts) < 2:
+                continue
+            filters = []
+            for part in parts[1:]:
+                fm = re.match(r"([A-Za-z_]\w*)", part)
+                filters.append(fm.group(1) if fm else "")
+            if "safe" not in filters:
+                continue
+            if any(f in ("escape", "e") for f in
+                   filters[:filters.index("safe")]):
+                continue  # escaped first, then marked safe: inert
+            expr = parts[0]
+            if re.fullmatch(r"\"[^\"]*\"|'[^']*'|-?\d[\d_.]*|"
+                            r"true|false", expr):
+                continue  # literal rendered raw: inert
+            root = re.match(r"([A-Za-z_]\w*)", expr)
+            if root and root.group(1) in local_safe:
+                continue
+            lineno = report_line or line_of(content_pos + m.start())
+            key = (lineno, root.group(1) if root else expr)
+            if key in seen_hits:
+                continue
+            seen_hits.add(key)
+            taint_var, taint_src = (None, None)
+            if root:
+                taint_var, taint_src = ctx.flow(root.group(1), lineno)
+            out.append(ctx.hit(
+                "XSS005", "high",
+                "Dynamic content via | safe filter (escaping bypass)",
+                lineno, why, fix,
+                taint=_taint_note(taint_var, taint_src, "| safe")))
+
+    def scan_template_arg(arg, arg_pos, report_line=None):
+        a = arg.strip()
+        if not a:
+            return
+        # String literal(s): inline template, possibly concatenated.
+        found_literal = False
+        for s, e, content in _rs_string_literals(arg):
+            # A literal inside format!(...) is a format string, whose
+            # {{ }} are escaped braces, not template output.
+            if re.search(r"\bformat!\s*\([^)]*$", arg[:s]):
+                continue
+            found_literal = True
+            scan_template(content, arg_pos + s + 1, report_line)
+        if found_literal:
+            return
+        # Identifier bound to a literal template earlier in the file.
+        m = re.fullmatch(r"&?\s*([A-Za-z_]\w*)", a)
+        if m:
+            for rhs in bindings.get(m.group(1), []):
+                for _s, _e, content in _rs_string_literals(rhs):
+                    scan_template(content, arg_pos, report_line)
+
+    # Inline templates handed to a render call. render_str/one_off
+    # take the template first; add_template/add_raw_template take
+    # (name, template).
+    for m in re.finditer(
+            r"\.(render_str|add_template|add_raw_template)\s*\("
+            r"|::(one_off)\s*\(", text):
+        name = m.group(1) or m.group(2)
+        open_at = text.index("(", m.start())
+        close = _rs_balanced(text, open_at)
+        if close is None:
+            continue
+        args_text = text[open_at + 1:close - 1]
+        args = _split_top_level_args(args_text)
+        idx = 1 if name.startswith("add_") and len(args) > 1 else 0
+        if idx >= len(args):
+            continue
+        # Position of the chosen argument within the file text.
+        pos = open_at + 1
+        for part in args[:idx]:
+            pos += len(part) + 1
+        scan_template_arg(args[idx], pos)
+
+    # Askama inline templates: #[template(source = "...", ...)].
+    for m in re.finditer(r"#\[\s*template\s*\(", text):
+        open_at = text.index("(", m.start())
+        close = _rs_balanced(text, open_at)
+        if close is None:
+            continue
+        args_text = text[open_at + 1:close - 1]
+        sm = re.search(r"\bsource\s*=\s*", args_text)
+        if not sm:
+            continue  # path = "..." names a template file: not inline
+        scan_template_arg(args_text[sm.end():],
+                          open_at + 1 + sm.end())
+    return out
+
+
 def rule_XSS005(ctx):
     """Unescaped Blade output {!! ... !!} of user input (php);
     insertAdjacentHTML, Vue v-html, Angular bypassSecurityTrust* (js);
@@ -20492,6 +20847,8 @@ def rule_XSS005(ctx):
     output of user input (php)."""
     if ctx.lang == "php":
         return _xss005_php_blade(ctx)
+    if ctx.lang == "rs":
+        return _xss005_rs(ctx)
     out = []
     if ctx.lang == "cs":
         cs_why = ("@Html.Raw(...) renders the value without HTML "
@@ -24648,7 +25005,7 @@ RULES = [
     ("CMP001", ("js", "py", "go", "php", "rb", "cs"), rule_CMP001),
     ("REDIR002", ("js",), rule_REDIR002),
     ("XXE002", ("js",), rule_XXE002),
-    ("XSS005", ("js", "go", "py", "rb", "cs", "php"), rule_XSS005),
+    ("XSS005", ("js", "go", "py", "rb", "cs", "php", "rs"), rule_XSS005),
     ("DESER002", ("js", "py"), rule_DESER002),
     ("XSS006", ("py",), rule_XSS006),
     ("DESER003", ("rb",), rule_DESER003),
