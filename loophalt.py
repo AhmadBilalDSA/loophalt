@@ -24923,7 +24923,7 @@ def _yaml_block_values(ctx):
                 yield flow[0], flow[1], " ".join(flow[2])
                 flow = None
             continue
-        match = re.match(r"\s*(?:-\s+)?(?P<key>[\w-]+):\s*(?P<value>.*)$", line)
+        match = re.match(r"\s*(?:-\s+)?(?P<key>[\w./-]+):\s*(?P<value>.*)$", line)
         item = re.match(r"\s*-\s+(.+)$", line) if match is None else None
         # YAML permits a sequence at the same indentation as its key.
         while parents and (indent < parents[-1][0] or
@@ -24953,6 +24953,33 @@ def _yaml_block_values(ctx):
                 yield number, tuple(key for _, key in parents), value
         else:
             parents.clear()
+
+
+def rule_KUB016(ctx):
+    """Kubernetes runAsGroup / fsGroup is the root group (0)."""
+    out = []
+    for number, path, value in _yaml_block_values(ctx):
+        keys = []
+        if path and path[-1] in ("runAsGroup", "fsGroup"):
+            keys = [path[-1]]
+        elif path and path[-1] == "securityContext" and value.startswith("{"):
+            # Flow form: securityContext: {runAsGroup: 0}
+            keys = [k for k in ("runAsGroup", "fsGroup")
+                    if re.search(r"\b" + k + r"\s*:\s*[\"']?0[\"']?\s*[,}]",
+                                 value)]
+        if keys and (path[-1] == "securityContext"
+                     or value.strip("\"'") == "0"):
+            out.append(ctx.hit(
+                "KUB016", "high",
+                "Kubernetes runAsGroup/fsGroup: 0 runs with the "
+                "root group",
+                number,
+                "The root group can write group-writable host files, "
+                "devices and volumes even when the UID is unprivileged, "
+                "weakening the container boundary.",
+                "Set runAsGroup/fsGroup to a non-zero group id, "
+                "matching the unprivileged user the workload runs as."))
+    return out
 
 
 def rule_KUB007(ctx):
@@ -25476,6 +25503,7 @@ RULES = [
     ("KUB004", ("yaml",), rule_KUB004),
     ("KUB007", ("yaml",), rule_KUB007),
     ("KUB006", ("yaml",), rule_KUB006),
+    ("KUB016", ("yaml",), rule_KUB016),
     ("XPATH001", ("js", "py", "php", "rb", "cs", "rs"), rule_XPATH001),
     ("SES001", ("php", "py", "rb"), rule_SES001),
 
@@ -25530,6 +25558,7 @@ RULE_CWE = {
     "TF001": "CWE-732", "TF002": "CWE-200", "TF003": "CWE-311",
     "TF004": "CWE-284", "TF007": "CWE-306", "TF012": "CWE-200", "TF011": "CWE-284", "KUB001": "CWE-250", "KUB002": "CWE-250",
     "KUB003": "CWE-200", "KUB004": "CWE-829", "KUB007": "CWE-693", "KUB006": "CWE-250",
+    "KUB016": "CWE-250",
     # SQL injection (CWE-89).
     "SQLI001": "CWE-89", "SQLI002": "CWE-89", "SQLI003": "CWE-89",
     "SQLI004": "CWE-89", "SQLI005": "CWE-89", "SQLI006": "CWE-89", "SQLI007": "CWE-89",
