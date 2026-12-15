@@ -17957,7 +17957,8 @@ def rule_HDR001(ctx):
 # variable cannot be judged from the line, so those stay silent.
 _HDR002_SET = re.compile(
     r"(?i)(setHeader\s*\(|Header\s*\(\s*\)\s*\.\s*Set\s*\(|"
-    r"\.set\s*\(|\.append\s*\(|headers\s*[\[.(=:]|header\s*\()")
+    r"\.set\s*\(|\.append\s*\(|headers\s*[\[.(=:]|header\s*\(|"
+    r"\.insert_header\s*\(|\.append_header\s*\(|HeaderMap::\s*insert\s*\()")
 _HDR002_HSTS = re.compile(r"(?i)Strict-Transport-Security")
 _HDR002_CSP = re.compile(r"(?i)Content-Security-Policy")
 _HDR002_XFO = re.compile(r"(?i)X-Frame-Options")
@@ -18004,7 +18005,7 @@ def rule_HDR002(ctx):
     one year (or missing entirely), a CSP containing 'unsafe-inline'
     / 'unsafe-eval', and an X-Frame-Options value other than DENY /
     SAMEORIGIN. Same languages and entrypoint gating as HDR001
-    (js/py/go); PHP (issue #853) has no framework entrypoint to
+    (js/py/go/rs); PHP (issue #853) has no framework entrypoint to
     gate on, so a file counts when it sends one of the three headers
     with a header() call — a Location: redirect alone is not a
     security header. Ruby (issue #854) gates on a Rails controller
@@ -18068,6 +18069,14 @@ def rule_HDR002(ctx):
                 r"\bapp\s*\.\s*Use\s*\(|"
                 r"\bController(?:Base)?\b|"
                 r"\bIApplicationBuilder\b|\bHttpContext\b", text):
+            return []
+    elif ctx.lang == "rs":
+        # Rust (issue #856): a served app file — an actix HttpServer or
+        # an axum serve — setting headers via insert_header /
+        # append_header / HeaderMap::insert. Same served-app gating as
+        # HDR001's Rust branch; the per-line loop below only judges
+        # HSTS / CSP / X-Frame-Options lines anyway.
+        if not (_HDR_RS_AXUM.search(text) or _HDR_RS_ACTIX.search(text)):
             return []
     else:
         return []
@@ -25156,7 +25165,7 @@ RULES = [
     ("LOG002", ("js", "py", "go", "php", "rb", "cs", "rs"), rule_LOG002),
     ("LDAP001", ("js", "py", "php", "rb", "cs", "rs"), rule_LDAP001),
     ("HDR001", ("js", "py", "go", "php", "cs", "rs"), rule_HDR001),
-    ("HDR002", ("js", "py", "go", "php", "rb", "cs"), rule_HDR002),
+    ("HDR002", ("js", "py", "go", "php", "rb", "cs", "rs"), rule_HDR002),
     ("SSTI001", ("js", "py", "go", "php", "rb", "rs", "cs"), rule_SSTI001),
     ("COOKIE001", ("js", "py", "php", "rb", "rs", "go"), rule_COOKIE001),
     ("RAND004", ("php",), rule_RAND004),
