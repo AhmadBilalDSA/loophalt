@@ -1,0 +1,1 @@
+- **DISP001 ported to Rust (fixes #1075)** — a dispatch-table lookup keyed by user input (`handlers.get(action)`) whose result is called as a handler now fires; literal keys, fixed `match` arms, allowlist `contains` checks, commented-out forms and string mentions stay silent. Adds rs fixtures and `TestDisp001Rs` selftest coverage.

@@ -470,3 +470,18 @@ fn xss005_tera_safe_page(xss_name: &str, xss_bio: &str) {
     // tera.render_str("{{ xss_name | safe }}", &ctx);
     let _example = "{{ xss_name | safe }}";
 }
+
+// DISP001 clean (issue #1075): literal key, fixed match arms, and the
+// pattern named only in a comment or a string stay silent.
+fn disp001_safe(req: Request, handlers: &Handlers, action: &str) {
+    let handler = handlers.get("show").unwrap();
+    handler(req);
+    match action {
+        "show" => show(),
+        "list" => list(),
+        _ => {}
+    }
+    // let handler = handlers.get(action).unwrap(); handler(req);
+    let example = "handlers.get(action).unwrap()(req)";
+    let _ = example;
+}

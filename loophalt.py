@@ -9492,7 +9492,8 @@ def rule_EVAL007(ctx):
 # public_send / __send__ / constantize, PHP call_user_func and variable
 # method calls / variables, Python getattr / setattr / __getattribute__ /
 # __setattr__ / operator.attrgetter, Go reflect MethodByName, C#
-# Type.GetMethod / GetProperty / GetField on a user-controlled name
+# Type.GetMethod / GetProperty / GetField on a user-controlled name,
+# Rust dispatch-table lookup by a user-controlled key, called
 # ---------------------------------------------------------------------------
 
 def _rb_allowlist_hit(code, name):
@@ -10353,6 +10354,180 @@ def _cs_disp_set_after(ctx, i, sink_m):
     return False
 
 
+
+# Rust request-input shapes for DISP001 (issue #1075): the generic
+# req.query / request.params reads web handlers use, on top of the
+# TAINT_SOURCES["rs"] extractor / env / stdin sources ctx.flow knows.
+_RS_DISP_SOURCE = re.compile(
+    r"\b(?:req|request)\s*\.\s*"
+    r"(?:query|params|body|headers|cookies|query_params|path_params)\b"
+    r"|\b(?:Query|Json|Form|Path)\s*\("
+    r"|\bweb::(?:Query|Json|Form|Path)\b"
+    r"|\benv::args\s*\(|\bio::stdin\s*\(")
+
+
+def _disp001_rs(ctx):
+    """Rust: a dispatch-table lookup keyed by user input, called.
+
+    `handlers.get(action).unwrap()` followed by `handler(req)` (or
+    the lookup result called directly, or bound by `if let Some(..)`)
+    lets the caller reach every handler in the table, including
+    admin/internal ones never meant to be directly addressable. A
+    literal key, a `match` on the input with fixed arms, an
+    allowlist `contains` check on the key, and lookups whose result
+    is never called stay silent.
+    """
+    code_lines = _code_lines(ctx.lines, "rs")
+    # Extra taint the assignment model misses: variables bound from a
+    # request read (let action = req.query.get("action")...), tracked
+    # in line order with clean reassignments clearing the name.
+    extra_asof = []
+    extra = {}
+    assign_re = re.compile(
+        r"^\s*(?:let\s+(?:mut\s+)?)?([A-Za-z_]\w*)\s*"
+        r"(?::[^=;]+)?=(?![=>])\s*(.+)$")
+    for i, code in enumerate(code_lines, 1):
+        extra_asof.append(dict(extra))
+        m = assign_re.match(code)
+        if m and not _in_string(code, m.start(1), "rs"):
+            name, rhs = m.group(1), m.group(2)
+            stripped = _rs_strip_strings(rhs)
+            src_m = _RS_DISP_SOURCE.search(stripped)
+            label = src_m.group(0).rstrip("(") if src_m else next(
+                (extra[v] for v in extra if word_in(stripped, v)), None)
+            if label is None:
+                var, src = ctx.flow(rhs, i)
+                label = src or ("tainted variable " + var if var else None)
+            if label is not None:
+                extra[name] = label
+            else:
+                extra.pop(name, None)
+
+    def key_taint(key, i):
+        """(var, src) if the lookup key carries user input."""
+        stripped = _rs_strip_strings(key)
+        m = _RS_DISP_SOURCE.search(stripped)
+        if m:
+            return None, m.group(0)
+        for v in sorted(extra_asof[i - 1]):
+            if word_in(stripped, v):
+                return v, extra_asof[i - 1][v]
+        return ctx.flow(key, i)
+
+    def allowlisted(key, i):
+        names = [v for v in extra_asof[i - 1]
+                 if word_in(_rs_strip_strings(key), v)]
+        var, _src = ctx.flow(key, i)
+        if var and var not in names:
+            names.append(var)
+        for j in range(i - 1):
+            code = code_lines[j]
+            for name in names:
+                if re.search(r"\.contains\s*\(\s*&?\s*"
+                             + re.escape(name) + r"\b", code):
+                    return True
+                if re.search(r"\bmatches!\s*\(\s*"
+                             + re.escape(name) + r"\b", code):
+                    return True
+        return False
+
+    def result_called(i, code, lookup_start, suffix):
+        """True if the lookup result is invoked as a function."""
+        s = suffix.lstrip()
+        while True:
+            cm = re.match(
+                r"\.\s*(?:unwrap|expect|cloned|copied|as_ref|as_deref)"
+                r"\s*\(", s)
+            if not cm:
+                break
+            close = _rs_matching_paren(s, s.index("(", cm.start()))
+            if close == -1:
+                return False
+            s = s[close + 1:].lstrip()
+        if s.startswith("("):
+            return True
+        prefix = code[:lookup_start]
+        bm = (re.search(r"\blet\s+Some\s*\(\s*(?:mut\s+)?"
+                        r"([A-Za-z_]\w*)\s*\)\s*=", prefix)
+              or re.search(r"\blet\s+(?:mut\s+)?([A-Za-z_]\w*)\s*"
+                           r"(?::[^=]+)?=(?![=>])", prefix))
+        if not bm or bm.group(1) == "_":
+            return False
+        var = bm.group(1)
+        call_re = re.compile(
+            r"(?<![\w.])" + re.escape(var)
+            + r"\s*(?:\.\s*(?:unwrap|expect|cloned|copied)\s*"
+              r"\([^)]*\))?\s*\(")
+        if call_re.search(suffix):
+            return True
+        for j in range(i, min(len(code_lines), i + 60)):
+            later = code_lines[j]
+            if re.match(r"\s*(?:let\s+(?:mut\s+)?)?"
+                        + re.escape(var) + r"\s*(?::[^=;]+)?=(?![=>])",
+                        later):
+                return False  # rebound before any call
+            for cm in call_re.finditer(later):
+                if not _in_string(later, cm.start(), "rs"):
+                    return True
+        return False
+
+    out = []
+    for i, code in enumerate(code_lines, 1):
+        lookups = []  # (start, key, suffix)
+        for m in re.finditer(r"\.get\s*\(", code):
+            if _in_string(code, m.start(), "rs"):
+                continue
+            # req.query.get(..) reads the input; it is not dispatch.
+            if re.search(r"\.(?:query|params|body|headers|cookies|"
+                         r"query_params|path_params)\s*$",
+                         code[:m.start()]):
+                continue
+            open_paren = code.index("(", m.start())
+            close = _rs_matching_paren(code, open_paren)
+            if close == -1:
+                continue
+            lookups.append((m.start(), code[open_paren + 1:close],
+                            code[close + 1:]))
+        for m in re.finditer(
+                r"([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s*\[\s*([^\]]+)\]",
+                code):
+            if _in_string(code, m.start(), "rs"):
+                continue
+            if re.search(r"\.(?:query|params|body|headers|cookies|"
+                         r"query_params|path_params)$", m.group(1)):
+                continue
+            lookups.append((m.start(), m.group(2), code[m.end():]))
+        for start, key, suffix in lookups:
+            key = key.strip()
+            bare = re.sub(r"^&\s*(?:mut\s+)?", "", key)
+            if (not bare or is_single_string_literal(bare)
+                    or re.fullmatch(r"[0-9_]+", bare)):
+                continue  # literal key: fixed handler, safe
+            var, src = key_taint(key, i)
+            if var is None and src is None:
+                continue
+            if allowlisted(key, i):
+                continue
+            if not result_called(i, code, start, suffix):
+                continue
+            out.append(ctx.hit(
+                "DISP001", "high",
+                "Dispatch table lookup with user-controlled key "
+                "called as handler",
+                i,
+                "Looking a handler up in a dispatch table by a "
+                "user-controlled key and calling the result lets "
+                "the caller reach every handler in the table \u2014 "
+                "including admin or internal actions that were "
+                "never meant to be directly addressable.",
+                "Match the input against a fixed set of arms, or "
+                "check the key against an allowlist before the "
+                "lookup.",
+                taint=_taint_note(var, src, "dispatch lookup")))
+            break  # one finding per line
+    return out
+
+
 def rule_DISP001(ctx):
     """Dynamic dispatch on user-controlled input. Ruby: send /
     public_send / __send__ with a tainted method name, and
@@ -10363,7 +10538,11 @@ def rule_DISP001(ctx):
     obj.__getattribute__ / obj.__setattr__ and operator.attrgetter.
     Go: reflect MethodByName with a tainted method name. C#:
     Type.GetMethod with a tainted method name, and GetProperty /
-    GetField with a tainted name used for a set."""
+    GetField with a tainted name used for a set. Rust: a
+    dispatch-table lookup keyed by user input whose result is
+    called as a handler."""
+    if ctx.lang == "rs":
+        return _disp001_rs(ctx)
     if ctx.lang == "py":
         out = []
         # getattr(obj, name[, default]) / setattr(obj, name, value): the
@@ -25463,7 +25642,7 @@ RULES = [
     ("DESER003", ("rb",), rule_DESER003),
     ("DESER004", ("cs",), rule_DESER004),
     ("MASS001", ("rb", "py", "go", "rs"), rule_MASS001),
-    ("DISP001", ("rb", "php", "py", "go", "cs"), rule_DISP001),
+    ("DISP001", ("rb", "php", "py", "go", "cs", "rs"), rule_DISP001),
     ("DESER005", ("rs",), rule_DESER005),
     ("SEC006", ("js", "py", "go", "php", "rb", "cs", "rs",
                 "tf", "yaml", "docker"), rule_SEC006),

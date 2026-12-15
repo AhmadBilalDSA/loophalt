@@ -124,7 +124,7 @@ above it, `2` usage/environment errors (missing path, bad git ref).
 | DESER004 | CWE-502 | cs |
 | DESER005 | CWE-502 | rs |
 | MASS001 | CWE-915 | rb,py,go,rs |
-| DISP001 | CWE-470 | rb,php,py,go,cs |
+| DISP001 | CWE-470 | rb,php,py,go,cs,rs |
 | SEC006 | CWE-798 | js,py,go,php,rb,cs,rs,tf,yaml,docker |
 | SEC007 | CWE-598 | py,js,rb,cs,go,php |
 | PERM001 | CWE-732 | js,py,go,php,rb,rs,cs |
