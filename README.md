@@ -565,6 +565,8 @@ That writes one object per rule with `id`, `languages`, `severity`,
 | <a name="rule-kub004"></a>KUB004 | medium | Kubernetes: container image unpinned or `:latest` |
 | <a name="rule-kub007"></a>KUB007 | high | Kubernetes seccomp profile is Unconfined |
 | <a name="rule-kub006"></a>KUB006 | high | Kubernetes container adds broad capabilities |
+| <a name="rule-gha001"></a>GHA001 | high | GitHub Actions: `pull_request_target` workflow checks out the pull request head (`ref: ${{ github.event.pull_request.head.sha }}` / `github.head_ref`), running untrusted PR code with a write token |
+| <a name="rule-gha002"></a>GHA002 | high | GitHub Actions: untrusted `${{ github.event.* }}` / `github.head_ref` interpolated directly into a `run:` script (script injection; pass via `env:` instead) |
 | <a name="rule-tmo001"></a>TMO001 | medium | Go `http.ListenAndServe` / `http.Server`, and Node `http.Server`, with no timeouts (Slowloris, app-level heuristic) |
 | <a name="rule-ses001"></a>SES001 | medium | Session fixation — PHP `session_id()` called with user-controlled input; Python Django login that writes `request.session[...]` after `authenticate()` with no `cycle_key()`/`flush()`; Rails login assigning `session[:user_id]` without `reset_session` first (CWE-384) |
 

@@ -357,6 +357,9 @@ EXPECTED = {
     "mktemp_vuln.php": {"PATH003", "PATH001"},
     "tf_vuln.tf": {"SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", "TF001", "TF002", "TF003", "TF004", "TF007", "TF012", "TF011", },
     "k8s_vuln.yaml": {"KUB006", "KUB007", "KUB001", "KUB002", "KUB003", "KUB004", "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", },
+    # Workflow fixtures live under a real .github/workflows path:
+    # that path is what makes a YAML file a workflow (issue #931).
+    ".github/workflows/gha_vuln.yml": {"GHA001", "GHA002"},
     "go_vuln.go": {"SEC006", "SEC001", "SEC002", "SEC005", "SQLI003", "CMD003", "CRY003", "CRY004", "RAND003",
                    "TLS004", "TLS002", "REDOS001", "LOG001", "LOG002", "XSS005", "AUTH001",
                    "HDR001", "UPL001", "CRY005", "ERR001", "CORS001", "JWT002",
@@ -413,6 +416,7 @@ CLEAN = ["py_concat_clean.py", "php_concat_clean.php",
          "mktemp_clean.php",
          "go_text_template_clean.go", "ruby_clean.rb", "ruby_clean.erb",
          "ruby_redirect_clean.rb", "tf_clean.tf", "k8s_clean.yaml",
+         ".github/workflows/gha_clean.yml",
          "cs_clean.cs", "cs_razor_clean.cshtml",
          "rs_clean.rs", "Dockerfile_clean", "vue_clean.vue",
          "svelte_clean.svelte", "py_django_csrf_clean.py",
@@ -486,7 +490,8 @@ PINNED_MATRIX = {
      ("JWT001", "rs"),
     ("JWT002", "go"), ("JWT002", "js"), ("JWT002", "php"), ("JWT002", "py"),
     ("JWT002", "rb"), ("KUB001", "yaml"), ("KUB002", "yaml"), ("KUB003", "yaml"),
-    ("KUB004", "yaml"), ("KUB007", "yaml"), ("KUB006", "yaml"), ("LDAP001", "js"), ("LDAP001", "php"), ("LDAP001", "py"),
+    ("KUB004", "yaml"), ("KUB007", "yaml"), ("KUB006", "yaml"), ("GHA001", "yaml"), ("GHA002", "yaml"),
+    ("LDAP001", "js"), ("LDAP001", "php"), ("LDAP001", "py"),
     ("LDAP001", "rb"), ("LDAP001", "cs"), ("LDAP001", "rs"), ("LOG001", "go"), ("LOG001", "js"), ("LOG001", "php"),
     ("LOG001", "py"), ("LOG001", "rb"), ("LOG001", "cs"), ("LOG001", "rs"), ("LOG002", "go"), ("LOG002", "js"), ("LOG002", "php"),
     ("LOG002", "py"), ("LOG002", "rb"), ("LOG002", "cs"), ("LOG002", "rs"), ("LS001", "js"), ("MASS001", "go"), ("MASS001", "py"), ("MASS001", "rb"), ("MASS001", "rs"), ("MSG001", "js"),
@@ -22150,6 +22155,151 @@ class TestTf007(unittest.TestCase):
             '  # authorization_type = "NONE"\n'
             '  description = "authorization_type = \\"NONE\\""\n'
             '}\n')), 0)
+
+
+class TestIssue931GithubActions(unittest.TestCase):
+    """Issue #931: GHA001 (pull_request_target + PR-head checkout)
+    and GHA002 (untrusted ${{ }} interpolated into run:) on
+    .github/workflows/*.yml|yaml. env: + shell variables, a plain
+    pull_request trigger, commented-out YAML and non-workflow YAML
+    stay silent."""
+
+    def _gha(self, src, rel=".github/workflows/ci.yml"):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, rel)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(src)
+            _code, findings = scan(path)
+        return [(f["rule_id"], f["line"]) for f in findings
+                if f["rule_id"] in ("GHA001", "GHA002")]
+
+    def test_issue_snippet_fires_both(self):
+        src = ("name: ci\n"
+               "on: pull_request_target\n"
+               "jobs:\n"
+               "  build:\n"
+               "    runs-on: ubuntu-latest\n"
+               "    steps:\n"
+               "      - uses: actions/checkout@v4\n"
+               "        with:\n"
+               "          ref: ${{ github.event.pull_request.head.sha }}\n"
+               "      - run: echo \"${{ github.event.issue.title }}\"\n")
+        self.assertEqual(self._gha(src),
+                         [("GHA001", 9), ("GHA002", 10)])
+
+    def test_trigger_and_checkout_forms(self):
+        head_ref = ("jobs:\n"
+                    "  build:\n"
+                    "    runs-on: ubuntu-latest\n"
+                    "    steps:\n"
+                    "      - name: check out the PR\n"
+                    "        uses: actions/checkout@v4\n"
+                    "        with:\n"
+                    "          ref: ${{ github.head_ref }}\n")
+        for trigger in ("on: [push, pull_request_target]\n",
+                        "on:\n  pull_request_target:\n"
+                        "    types: [opened]\n",
+                        "on:\n  - pull_request_target\n",
+                        "\"on\": pull_request_target\n"):
+            with self.subTest(trigger=trigger):
+                self.assertEqual(
+                    [r for r, _ln in self._gha(trigger + head_ref)],
+                    ["GHA001"])
+        # pull_request_target with no checkout of PR code is the
+        # safe triage shape (this repo's own mergegate workflow).
+        self.assertEqual(self._gha(
+            "on:\n  pull_request_target:\n    types: [opened]\n"
+            "jobs:\n  triage:\n    runs-on: ubuntu-latest\n"
+            "    steps:\n      - uses: loophalt/mergegate@v0.1.2\n"),
+            [])
+        # Checking out the base ref, or a head ref handed to some
+        # other action, is not the checkout hole.
+        self.assertEqual(self._gha(
+            "on: pull_request_target\n" + head_ref.replace(
+                "${{ github.head_ref }}", "main")), [])
+        self.assertEqual(self._gha(
+            "on: pull_request_target\n" + head_ref.replace(
+                "actions/checkout@v4", "some/other-action@v1")), [])
+
+    def test_run_injection_forms(self):
+        src = ("on: pull_request\n"
+               "jobs:\n"
+               "  build:\n"
+               "    runs-on: ubuntu-latest\n"
+               "    steps:\n"
+               "      - run: echo \"${{ github.event.comment.body }}\"\n"
+               "      - name: block script\n"
+               "        run: |\n"
+               "          echo \"${{ github.head_ref }}\"\n"
+               "          echo done\n")
+        # Script injection does not need pull_request_target: the
+        # shell runs the substituted text under any trigger.
+        self.assertEqual(self._gha(src),
+                         [("GHA002", 6), ("GHA002", 9)])
+
+    def test_safe_patterns_stay_silent(self):
+        src = ("name: ci\n"
+               "on: pull_request\n"
+               "# on: pull_request_target\n"
+               "jobs:\n"
+               "  build:\n"
+               "    runs-on: ubuntu-latest\n"
+               "    steps:\n"
+               "      - uses: actions/checkout@v4\n"
+               "        with:\n"
+               "          ref: ${{ github.event.pull_request.head.sha }}\n"
+               "      # - run: echo \"${{ github.event.issue.title }}\"\n"
+               "      - name: \"${{ github.event.issue.title }}\"\n"
+               "        if: github.event_name == 'pull_request'\n"
+               "        env:\n"
+               "          TITLE: ${{ github.event.issue.title }}\n"
+               "        run: echo \"$TITLE\"\n")
+        self.assertEqual(self._gha(src), [])
+        # The same text outside .github/workflows is generic YAML,
+        # not a workflow.
+        vuln = ("on: pull_request_target\n"
+                "jobs:\n  build:\n    steps:\n"
+                "      - uses: actions/checkout@v4\n"
+                "        with:\n"
+                "          ref: ${{ github.head_ref }}\n"
+                "      - run: echo \"${{ github.event.issue.title }}\"\n")
+        self.assertEqual(self._gha(vuln, rel="pod.yaml"), [])
+        self.assertEqual(self._gha(vuln, rel="workflows/ci.yml"), [])
+
+    def test_repo_root_scan_walks_github_workflows(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, ".github", "workflows",
+                                "ci.yaml")
+            os.makedirs(os.path.dirname(path))
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write("on: issues\n"
+                         "jobs:\n  build:\n    steps:\n"
+                         "      - run: echo "
+                         "\"${{ github.event.issue.title }}\"\n")
+            _code, findings = scan(directory)
+        self.assertEqual(
+            [f["rule_id"] for f in findings
+             if f["rule_id"] == "GHA002"], ["GHA002"])
+
+    def test_fixture_lines(self):
+        _code, findings = scan(os.path.join(
+            FIX, ".github", "workflows", "gha_vuln.yml"))
+        with open(os.path.join(FIX, ".github", "workflows",
+                               "gha_vuln.yml"),
+                  encoding="utf-8") as fh:
+            lines = fh.readlines()
+        for rule in ("GHA001", "GHA002"):
+            hit_lines = {f["line"] for f in findings
+                         if f["rule_id"] == rule}
+            expected_lines = {
+                i for i, line in enumerate(lines, 1)
+                if line.rstrip().endswith("# " + rule)
+            }
+            self.assertEqual(hit_lines, expected_lines, rule)
+            self.assertEqual(
+                {f["severity"] for f in findings
+                 if f["rule_id"] == rule}, {"high"})
 
 
 class TestKubernetesSeccomp(unittest.TestCase):
