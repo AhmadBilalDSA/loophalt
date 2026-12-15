@@ -2007,11 +2007,12 @@ class TestFixtures(unittest.TestCase):
         # adds, plus the three critical CMD002 findings from the
         # check_call/getoutput/getstatusoutput fixture lines, plus
         # the one medium TMO001 finding the issue #1078 gunicorn
-        # fixture line adds.
-        self.assertEqual(len(lines), 130)
+        # fixture line adds, plus the one critical CMD002 finding from
+        # the issue #390 unguarded-command fixture line.
+        self.assertEqual(len(lines), 131)
         errors = [l for l in lines if l.startswith("::error ")]
         warnings = [l for l in lines if l.startswith("::warning ")]
-        self.assertEqual(len(errors), 86)
+        self.assertEqual(len(errors), 87)
         self.assertEqual(len(warnings), 44)
         for line in lines:
             self.assertRegex(
@@ -2057,8 +2058,9 @@ class TestFixtures(unittest.TestCase):
         # plus the high DESER001 on line 110 that comment-stripped
         # matching (issue #224) now reports, plus the three critical
         # CMD002 findings from the check_call/getoutput/
-        # getstatusoutput fixture lines.
-        self.assertEqual(len(lines), 86)
+        # getstatusoutput fixture lines, plus the one critical CMD002
+        # finding from the issue #390 unguarded-command fixture line.
+        self.assertEqual(len(lines), 87)
         self.assertFalse(any(l.startswith("::warning ") for l in lines))
 
     def test_severity_filters_whole_run(self):
@@ -22711,6 +22713,72 @@ class TestHdr002Cs(unittest.TestCase):
         self.assertEqual(self._scan_cs(
             'class Plain { void M(HttpResponse Response) { '
             'Response.Headers.Add("Strict-Transport-Security", "max-age=60"); } }\n'), [])
+
+
+class TestIssue390Cmd002Allowlist(unittest.TestCase):
+    """CMD002 (Python): a literal allowlist guard clears the taint."""
+
+    @staticmethod
+    def _hits(src):
+        sys.path.insert(0, ROOT)
+        import loophalt
+        ctx = loophalt.Ctx("case.py", "py", src.splitlines())
+        return [f for f in loophalt.rule_CMD002(ctx)
+                if f.rule_id == "CMD002"]
+
+    SOURCE = (
+        "import os, sys\n"
+        "user = sys.argv[1]\n"
+    )
+
+    def test_validated_not_in_guard_is_silent(self):
+        # Issue #390: the rejection branch exits, so only the two literals
+        # can reach the sink.
+        code = (self.SOURCE
+                + "if user not in ('ls', 'pwd'):\n"
+                  "    raise SystemExit('nope')\n"
+                  "os.system(user)\n")
+        self.assertEqual(self._hits(code), [],
+                         "a validated command must stay silent")
+
+    def test_in_without_exiting_else_still_fires(self):
+        # A positive check with no else proves nothing: any other value
+        # still reaches the sink.
+        code = (self.SOURCE
+                + "if user in ('ls', 'pwd'):\n"
+                  "    os.system(user)\n")
+        self.assertEqual(len(self._hits(code)), 1,
+                         "an unguarded membership check must still fire")
+
+    def test_in_guard_with_exiting_else_is_silent(self):
+        code = (self.SOURCE
+                + "if user in ('ls', 'pwd'):\n"
+                  "    os.system(user)\n"
+                  "else:\n"
+                  "    raise SystemExit('nope')\n")
+        self.assertEqual(self._hits(code), [],
+                         "an in-guard whose else exits must stay silent")
+
+    def test_non_literal_collection_does_not_silence(self):
+        # A variable (or f-string) member is not a literal allowlist.
+        code = (self.SOURCE
+                + "allowed = get_allowed()\n"
+                  "if user not in allowed:\n"
+                  "    raise SystemExit('nope')\n"
+                  "os.system(user)\n")
+        self.assertEqual(len(self._hits(code)), 1,
+                         "a non-literal allowlist must not silence the sink")
+
+    def test_reassignment_after_the_guard_does_not_silence(self):
+        # The value is replaced after the guard, so the guard says nothing
+        # about the value that reaches the sink.
+        code = (self.SOURCE
+                + "if user not in ('ls', 'pwd'):\n"
+                  "    raise SystemExit('nope')\n"
+                  "user = sys.argv[2]\n"
+                  "os.system(user)\n")
+        self.assertEqual(len(self._hits(code)), 1,
+                         "a reassignment after the guard must keep the finding")
 
 
 if __name__ == "__main__":

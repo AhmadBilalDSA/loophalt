@@ -546,3 +546,8 @@ def run_more(request):
 # --- Issue #1078: TMO001 gunicorn worker timeout disabled ---
 def serve():
     subprocess.run(["gunicorn", "--timeout", "0", "app:app"])  # TMO001
+
+# --- Issue #390: an allowlist guard without an exiting else is no guard ---
+def run_unguarded(user):
+    if user in ("ls", "pwd"):
+        os.system(user)  # CMD002 (value can still be anything else)
