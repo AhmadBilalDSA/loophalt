@@ -359,3 +359,9 @@ const mailer25 = nodemailer.createTransport({ // TLS006
   host: 'smtp.example.com',
   port: 25,
 });
+
+// --- MSG001: a comma inside the message must not hide a '*' origin ---
+window.postMessage({ type: 'auth', token: token }, '*'); // MSG001
+frame.contentWindow.postMessage(buildMessage('auth', token), '*'); // MSG001
+frame.contentWindow.postMessage({ type: 'auth', token: token }, '*', [port]); // MSG001
+window.postMessage({ type: 'auth', token: token }, { targetOrigin: '*' }); // MSG001

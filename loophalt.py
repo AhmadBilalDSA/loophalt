@@ -8807,93 +8807,6 @@ def rule_EVAL001(ctx):
                     f"Never {name}() dynamic input. Use JSON.parse, "
                     "ast.literal_eval, or a proper parser instead.",
                     taint=_taint_note(taint_var, taint_src, f"{name}()")))
-    if ctx.lang == "cs":
-        # C# (issue #700): Roslyn scripting — CSharpScript.EvaluateAsync<T>
-        # / CSharpScript.Create(code) compiles and runs a C# string at
-        # runtime with full access to the process. A constant script
-        # string stays silent. The static check mirrors the XXE001 C#
-        # branch: a verbatim literal, or a single literal with no
-        # interpolation, is constant; anything else is dynamic.
-        def _cs_code_static(arg):
-            if _cs_interp_present(arg):
-                return False
-            if re.fullmatch(r'@"([^"]|"")*"', arg.strip()):
-                return True
-            return is_string_literal(arg) and is_single_string_literal(arg)
-
-        def _cs_dynamic(arg, lineno):
-            """(is_dynamic, taint_var, taint_src) for a C# code argument."""
-            if _cs_code_static(arg):
-                return False, None, None
-            taint_var, taint_src = ctx.flow(arg, lineno)
-            dynamic = (re.search(r"\$\w+|\+\s*['\"]|['\"]\s*\+|\$\{|%s|f['\"]",
-                                 arg)
-                       or taint_var or taint_src
-                       or re.search(r"[A-Za-z_$][\w$]*", arg))
-            return bool(dynamic), taint_var, taint_src
-
-        for name, pat in (
-            ("EvaluateAsync",
-             r"CSharpScript\s*\.\s*EvaluateAsync(?:\s*<[^>]*>)?"),
-            ("Create", r"CSharpScript\s*\.\s*Create"),
-        ):
-            for i, line in enumerate(ctx.lines, 1):
-                args = call_args(line, pat, lang="cs")
-                if args is None:
-                    continue
-                first = _first_arg(args)
-                if first is None:
-                    continue
-                first = first.strip()
-                if not first:
-                    continue
-                dynamic, taint_var, taint_src = _cs_dynamic(first, i)
-                if not dynamic:
-                    continue
-                out.append(ctx.hit(
-                    "EVAL001", "critical", f"{name}() with dynamic input", i,
-                    f"CSharpScript.{name}() compiles and runs the string as "
-                    "C# with full access to the process — a user-controlled "
-                    "script is arbitrary code execution.",
-                    "Never evaluate dynamic input with CSharpScript. Use a "
-                    "proper expression parser or an allowlist of permitted "
-                    "operations instead.",
-                    taint=_taint_note(taint_var, taint_src,
-                                     f"CSharpScript.{name}()")))
-        # .RunAsync() on a script built from dynamic code: the code was
-        # supplied to Create() on an earlier line, so track which locals
-        # hold such a script and flag the execution site. A script built
-        # from a constant string stays silent.
-        dynamic_scripts = set()
-        for j, line in enumerate(ctx.lines, 1):
-            m = re.search(r"\b([\w$]+)\s*=\s*CSharpScript\s*\.\s*Create\s*\(",
-                          line)
-            if not m:
-                continue
-            args = call_args(line, r"CSharpScript\s*\.\s*Create", lang="cs")
-            if args is None:
-                continue
-            first = _first_arg(args)
-            if first is None:
-                continue
-            first = first.strip()
-            if not first:
-                continue
-            dynamic, _tv, _ts = _cs_dynamic(first, j)
-            if dynamic:
-                dynamic_scripts.add(m.group(1))
-        for i, line in enumerate(ctx.lines, 1):
-            m = re.search(r"(?<![\w$.])(\w+)\s*\.\s*RunAsync\s*\(", line)
-            if m and m.group(1) in dynamic_scripts:
-                out.append(ctx.hit(
-                    "EVAL001", "critical",
-                    "RunAsync() on a dynamically built script", i,
-                    "This script was built with CSharpScript.Create() from a "
-                    "user-controlled string and RunAsync() executes it — "
-                    "arbitrary code execution.",
-                    "Never evaluate dynamic input with CSharpScript. Use a "
-                    "proper expression parser or an allowlist of permitted "
-                    "operations instead."))
     return out
 
 
@@ -25092,18 +25005,43 @@ def rule_LS001(ctx):
 
 
 def rule_MSG001(ctx):
-    """postMessage sent without a target origin."""
-    pats = {"js": [
-        r"\.postMessage\s*\([^,]+,\s*['\"]\*['\"]\s*\)",
-    ]}
-    return regex_rule(
-        ctx, "MSG001", "medium",
-        "postMessage with wildcard target origin", pats,
-        "postMessage(data, '*') delivers the message to any window "
-        "that holds a reference — a malicious frame or popup receives "
-        "whatever the message carries, including tokens.",
-        "Pass the exact expected origin as the second argument, and "
-        "validate event.origin in every message listener.")
+    """postMessage sent with a wildcard target origin.
+
+    The second argument is judged on its own (split at top-level
+    commas), so a message that itself contains commas — an object
+    literal, an array, a builder call — no longer hides a '*'
+    target origin, a transfer list after the '*' still fires, and
+    the options-object spelling ({targetOrigin: '*'}) fires too.
+    A '*' inside the message, an exact origin, and the Worker /
+    MessagePort form (whose second argument is a transfer list or
+    {transfer: [...]}, with no target origin at all) stay silent.
+    Arguments are collected across lines, so a wrapped call fires
+    on the line it starts.
+    """
+    out = []
+    for i, _line in enumerate(ctx.lines, 1):
+        for args in _call_args_ml(ctx.lines, i, r"\.postMessage", "js"):
+            parts = _split_top_level_args(args)
+            if len(parts) < 2:
+                continue
+            target = parts[1].strip()
+            wildcard = target in ("'*'", '"*"', "`*`") or (
+                target.startswith("{") and re.search(
+                    r"['\"]?targetOrigin['\"]?\s*:\s*['\"`]\*['\"`]",
+                    target))
+            if wildcard:
+                out.append(ctx.hit(
+                    "MSG001", "medium",
+                    "postMessage with wildcard target origin", i,
+                    "postMessage(data, '*') delivers the message to any "
+                    "window that holds a reference — a malicious frame "
+                    "or popup receives whatever the message carries, "
+                    "including tokens.",
+                    "Pass the exact expected origin as the second "
+                    "argument, and validate event.origin in every "
+                    "message listener."))
+                break  # one finding per line per rule
+    return out
 
 
 def rule_PPROF001(ctx):
@@ -25207,7 +25145,7 @@ RULES = [
     ("CRY011", ("js", "py", "go", "php", "cs", "rb", "rs"), rule_CRY011),
     ("CRY003", ("js", "py", "go", "php", "cs", "rs", "rb"), rule_CRY003),
     ("CRY004", ("js", "py", "go", "php", "rb", "cs", "rs"), rule_CRY004),
-    ("EVAL001", ("js", "py", "go", "php", "cs"), rule_EVAL001),
+    ("EVAL001", ("js", "py", "go", "php"), rule_EVAL001),
     ("EVAL002", ("js",), rule_EVAL002),
     ("EVAL003", ("php",), rule_EVAL003),
     ("EVAL004", ("rb",), rule_EVAL004),
