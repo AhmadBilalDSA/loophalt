@@ -25101,18 +25101,43 @@ def rule_LS001(ctx):
 
 
 def rule_MSG001(ctx):
-    """postMessage sent without a target origin."""
-    pats = {"js": [
-        r"\.postMessage\s*\([^,]+,\s*['\"]\*['\"]\s*\)",
-    ]}
-    return regex_rule(
-        ctx, "MSG001", "medium",
-        "postMessage with wildcard target origin", pats,
-        "postMessage(data, '*') delivers the message to any window "
-        "that holds a reference — a malicious frame or popup receives "
-        "whatever the message carries, including tokens.",
-        "Pass the exact expected origin as the second argument, and "
-        "validate event.origin in every message listener.")
+    """postMessage sent with a wildcard target origin.
+
+    The second argument is judged on its own (split at top-level
+    commas), so a message that itself contains commas — an object
+    literal, an array, a builder call — no longer hides a '*'
+    target origin, a transfer list after the '*' still fires, and
+    the options-object spelling ({targetOrigin: '*'}) fires too.
+    A '*' inside the message, an exact origin, and the Worker /
+    MessagePort form (whose second argument is a transfer list or
+    {transfer: [...]}, with no target origin at all) stay silent.
+    Arguments are collected across lines, so a wrapped call fires
+    on the line it starts.
+    """
+    out = []
+    for i, _line in enumerate(ctx.lines, 1):
+        for args in _call_args_ml(ctx.lines, i, r"\.postMessage", "js"):
+            parts = _split_top_level_args(args)
+            if len(parts) < 2:
+                continue
+            target = parts[1].strip()
+            wildcard = target in ("'*'", '"*"', "`*`") or (
+                target.startswith("{") and re.search(
+                    r"['\"]?targetOrigin['\"]?\s*:\s*['\"`]\*['\"`]",
+                    target))
+            if wildcard:
+                out.append(ctx.hit(
+                    "MSG001", "medium",
+                    "postMessage with wildcard target origin", i,
+                    "postMessage(data, '*') delivers the message to any "
+                    "window that holds a reference — a malicious frame "
+                    "or popup receives whatever the message carries, "
+                    "including tokens.",
+                    "Pass the exact expected origin as the second "
+                    "argument, and validate event.origin in every "
+                    "message listener."))
+                break  # one finding per line per rule
+    return out
 
 
 def rule_PPROF001(ctx):

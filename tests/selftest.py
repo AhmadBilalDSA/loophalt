@@ -1397,6 +1397,51 @@ class TestFixtures(unittest.TestCase):
         self.assertEqual({f["severity"] for f in findings
                           if f["rule_id"] == "CLEAR001"}, {"medium"})
 
+    def test_msg001_wildcard_origin_behind_comma_message(self):
+        """MSG001: the '*' target origin fires even when the message
+        itself contains commas (object literal, builder call), when a
+        transfer list follows it, in the {targetOrigin: '*'} options
+        spelling, and when the call wraps across lines. An exact
+        origin, a '*' that is only message data, and the Worker form
+        (transfer list / {transfer: [...]}, no target origin) stay
+        silent, as do a commented-out call and one named in a string."""
+        code = (
+            "window.postMessage({ token: token }, '*');\n"                       # 1 MSG001
+            "window.postMessage({ type: 'auth', token: token }, '*');\n"         # 2 MSG001
+            "frame.contentWindow.postMessage(buildMessage('auth', token), '*');\n"  # 3 MSG001
+            "frame.contentWindow.postMessage({ type: 'auth', token: token }, '*', [port]);\n"  # 4 MSG001
+            "window.postMessage({ type: 'auth', token: token }, { targetOrigin: '*' });\n"  # 5 MSG001
+            "window.postMessage(\n"                                              # 6 MSG001
+            "  { type: 'auth', token: token },\n"                                # 7
+            "  '*'\n"                                                            # 8
+            ");\n"                                                               # 9
+            "window.postMessage({ type: 'auth', token: token }, 'https://app.example.com');\n"  # 10 silent
+            "window.postMessage(['auth', '*', 'extra'], 'https://app.example.com');\n"  # 11 silent
+            "window.postMessage({ type: 'auth', token: token }, { targetOrigin: 'https://app.example.com' });\n"  # 12 silent
+            "worker.postMessage({ type: 'auth', token: token }, [port]);\n"       # 13 silent
+            "worker.postMessage({ type: 'auth', token: token }, { transfer: [port] });\n"  # 14 silent
+            "// window.postMessage({ type: 'auth', token: token }, '*');\n"       # 15 silent
+            "const example = \"window.postMessage(data, '*')\";\n"                # 16 silent
+        )
+        findings = self._scan_source(code, ".js")
+        msg = [f for f in findings if f["rule_id"] == "MSG001"]
+        self.assertEqual(sorted(f["line"] for f in msg), [1, 2, 3, 4, 5, 6])
+        self.assertEqual({f["severity"] for f in msg}, {"medium"})
+        # Fixture lines marked MSG001 must fire on their own line, and
+        # the clean fixture's MSG001-safe lines must not fire at all.
+        _code, findings = scan(os.path.join(FIX, "js_vuln.js"))
+        hits = {f["line"] for f in findings if f["rule_id"] == "MSG001"}
+        with open(os.path.join(FIX, "js_vuln.js"), encoding="utf-8") as fh:
+            lines = fh.readlines()
+        expected_lines = {
+            i for i, line in enumerate(lines, 1)
+            if line.rstrip().endswith("// MSG001")
+        }
+        self.assertTrue(expected_lines.issubset(hits),
+                        f"MSG001 missing from fixture lines {sorted(expected_lines - hits)}")
+        _code, findings = scan(os.path.join(FIX, "js_clean.js"))
+        self.assertEqual([f for f in findings if f["rule_id"] == "MSG001"], [])
+
     def test_ruby_path001(self):
         """PATH001 (issue #206): Ruby file sinks fire on a tainted path
         (variable, direct source, interpolation, concat, command-style

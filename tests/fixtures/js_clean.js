@@ -245,3 +245,10 @@ const libNote = "koffi.load(req.query.lib)"; // LIB001-safe: sink named in a str
 const secureMailer = nodemailer.createTransport({ host: 'smtp.example.com', port: 465, secure: true }); // TLS006-safe: implicit TLS
 const starttlsMailer = nodemailer.createTransport({ host: 'smtp.example.com', port: 587, secure: false }); // TLS006-safe: STARTTLS upgrade
 const secure25Mailer = nodemailer.createTransport({ host: 'smtp.example.com', port: 25, secure: true }); // TLS006-safe: TLS on
+
+// --- MSG001 safe counterparts (must stay silent) ---
+window.postMessage({ type: 'auth', token: token }, 'https://app.example.com'); // MSG001-safe: exact origin
+window.postMessage(['auth', '*', 'extra'], 'https://app.example.com'); // MSG001-safe: '*' is message data
+window.postMessage({ type: 'auth', token: token }, { targetOrigin: 'https://app.example.com' }); // MSG001-safe: exact targetOrigin
+worker.postMessage({ type: 'auth', token: token }, [port]); // MSG001-safe: Worker transfer list, no target origin
+worker.postMessage({ type: 'auth', token: token }, { transfer: [port] }); // MSG001-safe: Worker transfer options
