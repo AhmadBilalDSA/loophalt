@@ -396,7 +396,7 @@ EXPECTED = {
     "rs_vuln.rs": {"SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006",
                    "SQLI007", "CMD007", "TLS001", "TLS003", "CRY001", "CRY002", "CRY006",
                    "PATH001", "PATH002", "REDOS001", "PERM001", "BIND001", "HDR001", "CORS001", "CORS002", "JWT002", "COOKIE001", "JWT001", "NOSQL001", "SSRF001", "TIMEOUT001", "CRY007", "CRY004",
-                   "SSTI001", "SSH001", "LDAP001", "AUTH001", "CSRF001", "CRY005", "TLS002", "CLEAR001", "XPATH001", "MASS001", "LIB002", "DBG001", "CRY003", "LOG001", "CRY008", "CRY009", "CRY010", "CRY011", "PATH003", "LOG002", "ERR001", "REDIR001", "XSS005"},
+                   "SSTI001", "SSH001", "LDAP001", "AUTH001", "CSRF001", "CRY005", "TLS002", "CLEAR001", "XPATH001", "MASS001", "LIB002", "DBG001", "CRY003", "LOG001", "CRY008", "CRY009", "CRY010", "CRY011", "PATH003", "LOG002", "ERR001", "REDIR001", "XSS005", "DISP001"},
     "rs_hdr002_vuln.rs": {"HDR002", "SEC002"},
     "Dockerfile_vuln": {"DOCK001", "DOCK002", "DOCK003", "DOCK004", "DOCK005",
                         "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006"},
@@ -474,7 +474,7 @@ PINNED_MATRIX = {
     ("CRY007", "php"), ("CRY007", "py"), ("CRY007", "rb"), ("CRY007", "rs"), ("CRY008", "js"), ("CRY008", "py"), ("CRY008", "go"), ("CRY008", "php"), ("CRY008", "cs"), ("CRY008", "rb"), ("CRY008", "rs"), ("CRY009", "js"), ("CRY009", "py"), ("CRY009", "go"), ("CRY009", "php"), ("CRY009", "cs"), ("CRY009", "rb"), ("CRY009", "rs"), ("CRY010", "js"), ("CRY010", "py"), ("CRY010", "go"), ("CRY010", "php"), ("CRY010", "cs"), ("CRY010", "rb"), ("CRY010", "rs"), ("CRY011", "js"), ("CRY011", "py"), ("CRY011", "go"), ("CRY011", "php"), ("CRY011", "cs"), ("CRY011", "rb"), ("CRY011", "rs"), ("CSRF001", "go"), ("CSRF001", "js"),
     ("CSRF001", "php"), ("CSRF001", "py"), ("CSRF001", "rs"), ("CSRF001", "cs"), ("CSRF001", "rb"), ("CSRF002", "rb"), ("CSRF002", "py"), ("DBG001", "go"), ("DBG001", "js"),    ("DBG001", "php"), ("DBG001", "py"), ("DBG001", "rb"), ("DBG001", "cs"), ("DBG001", "rs"), ("DESER001", "js"), ("DESER001", "php"), ("DESER001", "py"), ("DESER001", "cs"),
     ("DESER002", "js"), ("DESER002", "py"), ("DESER003", "rb"), ("DESER004", "cs"),
-    ("DISP001", "cs"), ("DISP001", "go"), ("DISP001", "php"), ("DISP001", "py"), ("DISP001", "rb"), ("DOCK001", "docker"), ("DOCK002", "docker"),
+    ("DISP001", "cs"), ("DISP001", "go"), ("DISP001", "php"), ("DISP001", "py"), ("DISP001", "rb"), ("DISP001", "rs"), ("DOCK001", "docker"), ("DOCK002", "docker"),
     ("DOCK003", "docker"), ("DOCK004", "docker"), ("DOCK005", "docker"), ("DOS001", "go"), ("DOS001", "py"), ("DOS001", "cs"), ("DOS001", "js"), ("PLG001", "go"), ("LIB002", "rs"), ("DESER005", "rs"),
     ("ERR001", "go"), ("ERR001", "js"), ("ERR001", "php"), ("ERR001", "py"), ("ERR001", "rb"),
     ("ERR001", "cs"), ("ERR001", "rs"),
@@ -22280,6 +22280,75 @@ class TestTf007(unittest.TestCase):
             'resource "aws_lambda_function_url" "c" {\n'
             '  # authorization_type = "NONE"\n'
             '  description = "authorization_type = \\"NONE\\""\n'
+            '}\n')), 0)
+
+
+class TestDisp001Rs(unittest.TestCase):
+    """Issue #1075: DISP001 in Rust — a dispatch-table lookup keyed
+    by user input whose result is called fires; literal keys, fixed
+    match arms, comments and strings stay silent."""
+
+    def test_issue1075_disp001_rs(self):
+        sys.path.insert(0, ROOT)
+        import loophalt
+
+        def disp(src):
+            with tempfile.NamedTemporaryFile(
+                    suffix=".rs", mode="w", delete=False) as tmp:
+                tmp.write(src)
+                path = tmp.name
+            try:
+                return [f for f in loophalt.scan_file(path)
+                        if f.rule_id == "DISP001"]
+            finally:
+                os.unlink(path)
+
+        # The issue's snippet: request key, lookup, result called.
+        self.assertEqual(len(disp(
+            'fn handle(req: Request, handlers: &Handlers) {\n'
+            '    let action = req.query.get("action").unwrap();\n'
+            '    let handler = handlers.get(action).unwrap();\n'
+            '    handler(req);\n'
+            '}\n')), 1)
+        # Tainted argv key, lookup result called directly.
+        self.assertEqual(len(disp(
+            'fn main() {\n'
+            '    let action = std::env::args().nth(1).unwrap();\n'
+            '    handlers.get(&action).unwrap()(req);\n'
+            '}\n')), 1)
+        # if-let binding of the lookup, then called.
+        self.assertEqual(len(disp(
+            'fn handle(req: Request, handlers: &Handlers) {\n'
+            '    let action = req.query.get("action").unwrap();\n'
+            '    if let Some(handler) = handlers.get(action) {\n'
+            '        handler(req);\n'
+            '    }\n'
+            '}\n')), 1)
+        # Literal key and fixed match arms stay silent.
+        self.assertEqual(len(disp(
+            'fn handle(req: Request, handlers: &Handlers, action: &str) {\n'
+            '    let handler = handlers.get("show").unwrap();\n'
+            '    handler(req);\n'
+            '    match action {\n'
+            '        "show" => show(),\n'
+            '        _ => {}\n'
+            '    }\n'
+            '}\n')), 0)
+        # Commented-out and string-only forms stay silent.
+        self.assertEqual(len(disp(
+            'fn handle(req: Request, handlers: &Handlers) {\n'
+            '    let action = req.query.get("action").unwrap();\n'
+            '    // let handler = handlers.get(action).unwrap();\n'
+            '    // handler(req);\n'
+            '    let example = "handlers.get(action).unwrap()(req)";\n'
+            '    let _ = example;\n'
+            '}\n')), 0)
+        # A lookup whose result is never called stays silent.
+        self.assertEqual(len(disp(
+            'fn handle(req: Request, cache: &Cache) {\n'
+            '    let action = req.query.get("action").unwrap();\n'
+            '    let value = cache.get(action);\n'
+            '    let _ = value;\n'
             '}\n')), 0)
 
 

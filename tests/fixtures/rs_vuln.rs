@@ -565,3 +565,10 @@ fn xss005_tera_one_off(xss_bio: &str) {
 struct Xss005Page {
     xss_title: String,
 }
+
+// DISP001 (issue #1075): dispatch table keyed by request input, called.
+fn disp001_dispatch(req: Request, handlers: &Handlers) {
+    let action = req.query.get("action").unwrap();
+    let handler = handlers.get(action).unwrap(); // DISP001
+    handler(req);
+}
