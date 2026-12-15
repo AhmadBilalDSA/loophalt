@@ -390,7 +390,7 @@ EXPECTED = {
                      "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "CRY004", "CRY006", "CRY007", "REDOS001", "ZIP001", "LOG001", "LOG002", "SSRF001", "XPATH001", "XSS007", "REDOS002", "TIMEOUT001", "UPL001", "BIND001", "SSTI001", "CORS002", "CSRF002", "DBG001", "AUTH001", "CMP001", "SEC007", "COOKIE001", "XSS005", "HDR002", "CRY008", "CRY009", "CRY010", "CRY011", "SES001"},
     "ruby_vuln.erb": {"CMD005", "SQLI005", "EVAL004", "DESER003", "RAND005", "XSS007", "SSTI001", "MASS001", "XSS005"},    "cs_vuln.cs": {"CRY004", "CRY005", "SEC006", "CMD006", "SQLI006", "XSS008", "DESER004", "TLS005", "LOG001",
                    "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "CRY001", "CRY002", "CRY003",
-                   "CRY006", "CRY007", "AUTH001", "NOSQL001", "EXC001", "LDAP001", "UPL001", "PATH002", "REDIR001", "JWT001", "SSRF001", "BIND001", "JWT002", "TIMEOUT001", "XPATH001", "XXE001", "TLS002", "CLEAR001", "LOG002", "CMP001", "DBG001", "CRLF001", "ZIP001", "PERM001", "DESER001", "ASSERT001", "DISP001", "XSS005", "DOS001", "SSH001", "CORS002", "SSTI001", "SEC007", "ERR001", "CRY008", "CRY009", "CRY010", "CRY011", "REDOS001", "CSRF001", "REDOS002", "HDR002", "REDOS003"},
+                   "CRY006", "CRY007", "AUTH001", "NOSQL001", "EXC001", "LDAP001", "UPL001", "PATH002", "REDIR001", "JWT001", "SSRF001", "BIND001", "JWT002", "TIMEOUT001", "XPATH001", "XXE001", "TLS002", "CLEAR001", "LOG002", "CMP001", "DBG001", "CRLF001", "ZIP001", "PERM001", "DESER001", "ASSERT001", "DISP001", "XSS005", "DOS001", "SSH001", "CORS002", "SSTI001", "SEC007", "ERR001", "CRY008", "CRY009", "CRY010", "CRY011", "REDOS001", "CSRF001", "REDOS002", "HDR002", "REDOS003", "EVAL001"},
     "cs_razor_vuln.cshtml": {"XSS005"},
     "cs_bare_vuln.cs": {"HDR001", "SEC002"},
     "rs_vuln.rs": {"SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006",
@@ -477,7 +477,7 @@ PINNED_MATRIX = {
     ("DOCK003", "docker"), ("DOCK004", "docker"), ("DOCK005", "docker"), ("DOS001", "go"), ("DOS001", "py"), ("DOS001", "cs"), ("DOS001", "js"), ("PLG001", "go"), ("LIB002", "rs"), ("DESER005", "rs"),
     ("ERR001", "go"), ("ERR001", "js"), ("ERR001", "php"), ("ERR001", "py"), ("ERR001", "rb"),
     ("ERR001", "cs"), ("ERR001", "rs"),
-    ("EVAL001", "go"), ("EVAL001", "js"), ("EVAL001", "php"), ("EVAL001", "py"),
+    ("EVAL001", "cs"), ("EVAL001", "go"), ("EVAL001", "js"), ("EVAL001", "php"), ("EVAL001", "py"),
     ("EVAL002", "js"), ("EVAL003", "php"), ("EVAL004", "rb"), ("EVAL005", "js"),
     ("EVAL006", "py"), ("EVAL007", "rb"), ("EVAL008", "js"), ("EVAL009", "php"), ("LIB001", "py"), ("LIB001", "php"), ("LIB001", "js"), ("EXC001", "cs"), ("EXC001", "go"), ("EXC001", "js"), ("EXC001", "php"), ("EXC001", "py"), ("EXTRACT001", "js"), ("EXTRACT001", "py"),
     ("HDR001", "go"), ("HDR001", "js"), ("HDR001", "php"), ("HDR001", "py"),
@@ -16406,6 +16406,43 @@ class TestSSRFHttpClients(unittest.TestCase):
         self.assertEqual(lines, [8, 9, 10, 11, 13],
                          f"TLS002 must fire on the Tls/Tls10/Tls11 pins "
                          f"only, got lines {lines}")
+
+    def test_eval001_csharp_scripting(self):
+        """Issue #700: EVAL001 ported to C# — CSharpScript.EvaluateAsync /
+        Create on a tainted, concatenated or interpolated code argument
+        fire, as does RunAsync() on a script built from such code;
+        constant script strings stay silent."""
+        sample = (
+            "using Microsoft.CodeAnalysis.CSharp.Scripting;\n"
+            "\n"
+            "public class Eval\n"
+            "{\n"
+            "    public async Task Run(HttpRequest Request)\n"
+            "    {\n"
+            "        var code = Request.Query[\"code\"];\n"
+            "        var r1 = await CSharpScript.EvaluateAsync<int>(code);\n"
+            "        var r2 = await CSharpScript.EvaluateAsync(Request.Query[\"x\"]);\n"
+            "        var r3 = await CSharpScript.EvaluateAsync<int>(\"1+1\");\n"
+            "        var s1 = CSharpScript.Create(\"return 1 + \" + code);\n"
+            "        await s1.RunAsync();\n"
+            "        var s2 = CSharpScript.Create($\"return {code};\");\n"
+            "        await s2.RunAsync();\n"
+            "        var s3 = CSharpScript.Create(\"return 42;\");\n"
+            "        await s3.RunAsync();\n"
+            "        var r4 = await CSharpScript.EvaluateAsync<int>(code + \" + 1\");\n"
+            "    }\n"
+            "}\n"
+        )
+        with tempfile.TemporaryDirectory() as tmpdir:
+            target = os.path.join(tmpdir, "sample.cs")
+            with open(target, "w", encoding="utf-8") as fh:
+                fh.write(sample)
+            _, findings = scan(target)
+        lines = sorted(f["line"] for f in findings
+                       if f["rule_id"] == "EVAL001")
+        self.assertEqual(lines, [8, 9, 11, 12, 13, 14, 17],
+                         f"EVAL001 must fire on the dynamic CSharpScript "
+                         f"calls only, got lines {lines}")
 
 
 class TestRuleExceptionDiagnostics(unittest.TestCase):
