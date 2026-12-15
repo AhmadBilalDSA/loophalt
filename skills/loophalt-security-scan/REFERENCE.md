@@ -78,7 +78,7 @@ above it, `2` usage/environment errors (missing path, bad git ref).
 | EVAL009 | CWE-94 | php |
 | SSRF001 | CWE-918 | js,py,go,php,rb,cs,rs |
 | AUTH001 | CWE-306 | js,py,go,php,rb,cs,rs |
-| CORS001 | CWE-942 | js,py,go,php,rs |
+| CORS001 | CWE-942 | js,py,go,php,rb,rs |
 | JWT001 | CWE-347 | js,py,php,go,rs,cs |
 | TLS001 | CWE-295 | js,py,php,rb,rs |
 | DBG001 | CWE-489 | js,py,go,php,rb,cs,rs |

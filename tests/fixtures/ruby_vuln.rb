@@ -508,3 +508,11 @@ class SessionsController < ApplicationController
     redirect_to root_path
   end
 end
+
+# --- Issue #282: a wildcard CORS origin lets any site read the responses ---
+headers['Access-Control-Allow-Origin'] = '*' # CORS001 (wildcard header)
+Rack::Cors.configure do |config|
+  config.allow do
+    origins '*' # CORS001 (rack-cors wildcard)
+  end
+end

@@ -403,3 +403,11 @@ end
 # session[:user_id] = user.id in a comment must stay silent (SES001-safe)
 ses001_note = "session[:user_id] = user.id" # SES001-safe: inside a string
 session[:cart_id] = cart.id # SES001-safe: non-identity key
+
+# --- Issue #282: an explicit CORS origin is not a wildcard ---
+headers['Access-Control-Allow-Origin'] = 'https://app.example.com' # CORS001-safe
+Rack::Cors.configure do |config|
+  config.allow do
+    origins 'https://app.example.com' # CORS001-safe
+  end
+end
