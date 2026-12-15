@@ -22216,8 +22216,69 @@ def _mass001_rs_persisted(ctx, var, start_line):
 
 
 def rule_MASS001(ctx):
-    """Rails mass assignment — model construction/update with raw params."""
+    """Mass assignment — model construction/update with raw request data."""
     out = []
+    if ctx.lang == "php":
+        # PHP (issue #713): Laravel/Eloquent mass assignment —
+        # Model::create($request->all()), $model->fill($request->all())
+        # and $model->update($request->all()). A variable holding the
+        # raw request array (or a plain copy of one) counts too, while
+        # $request->only([...]), $request->validated() and explicit
+        # array literals choose the attributes themselves and stay
+        # silent. Comments and strings are masked first, so a sink
+        # named only there cannot fire. Assignments and sinks are
+        # replayed in source order: a later reassignment to an
+        # allowlisted value clears the raw state before the sink.
+        masked = _php_mask_strings_and_comments("\n".join(ctx.lines))
+        raw_re = re.compile(
+            r"(?:\$[A-Za-z_]*[Rr]equest\w*\s*->\s*all\s*\(\s*\)"
+            r"|\$req\s*->\s*all\s*\(\s*\)"
+            r"|(?<![\w$])request\s*\(\s*\)\s*->\s*all\s*\(\s*\)"
+            r"|\$_(?:POST|REQUEST)\b)"
+            r"(?:\s*\[[^\]]*\])*")
+        assign_re = re.compile(
+            r"(?<!\w)(\$[A-Za-z_]\w*)\s*=(?![=>])\s*([^;]+)")
+        sink_re = re.compile(
+            r"(?P<kind>::\s*create|->\s*(?:fill|update))\s*\(")
+        events = [(m.start(), 0, m) for m in assign_re.finditer(masked)]
+        events += [(m.start(), 1, m) for m in sink_re.finditer(masked)]
+        raw_vars = {}
+        for _pos, is_sink, m in sorted(events, key=lambda e: (e[0], e[1])):
+            if not is_sink:
+                var, rhs = m.group(1), m.group(2).strip()
+                if raw_re.fullmatch(rhs):
+                    raw_vars[var] = re.sub(r"\s+", "", rhs)
+                elif re.fullmatch(r"\$[A-Za-z_]\w*", rhs) \
+                        and rhs in raw_vars:
+                    raw_vars[var] = raw_vars[rhs]
+                else:
+                    raw_vars.pop(var, None)
+                continue
+            args, _end = _php_span(masked, m.end() - 1)
+            first = _first_arg(args).strip()
+            if raw_re.fullmatch(first):
+                taint_var, taint_src = None, re.sub(r"\s+", "", first)
+            elif re.fullmatch(r"\$[A-Za-z_]\w*", first) \
+                    and first in raw_vars:
+                taint_var, taint_src = first, raw_vars[first]
+            else:
+                continue
+            method = re.search(r"(create|fill|update)\s*$",
+                               m.group("kind")).group(1)
+            lineno = masked.count("\n", 0, m.start()) + 1
+            out.append(ctx.hit(
+                "MASS001", "high",
+                "Laravel mass assignment with raw request data", lineno,
+                "Passing every submitted field straight to an Eloquent "
+                "model lets an attacker set any mass-assignable "
+                "attribute — including admin flags — by adding it to "
+                "the request.",
+                "Pass only an allowlist — $request->validated() or "
+                "$request->only(['name', 'email']) — and keep the "
+                "model's $fillable / $guarded list tight; never hand "
+                "$request->all() to create(), fill() or update().",
+                taint=_taint_note(taint_var, taint_src, method)))
+        return out
     if ctx.lang == "rs":
         # Rust (issue #915): axum `Json(user): Json<User>` / actix
         # `web::Json<User>` binds the whole request body into the
@@ -25715,7 +25776,7 @@ RULES = [
     ("XSS006", ("py",), rule_XSS006),
     ("DESER003", ("rb",), rule_DESER003),
     ("DESER004", ("cs",), rule_DESER004),
-    ("MASS001", ("rb", "py", "go", "rs"), rule_MASS001),
+    ("MASS001", ("rb", "py", "php", "go", "rs"), rule_MASS001),
     ("DISP001", ("rb", "php", "py", "go", "cs", "rs"), rule_DISP001),
     ("DESER005", ("rs",), rule_DESER005),
     ("SEC006", ("js", "py", "go", "php", "rb", "cs", "rs",

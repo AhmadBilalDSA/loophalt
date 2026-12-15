@@ -210,3 +210,9 @@ curl_setopt($loginCh, CURLOPT_POSTFIELDS, ['password' => $_POST['password']]); /
 $note = 'phpinfo() was removed before shipping'; // DBG001-safe: string
 $page->phpinfo(); // DBG001-safe: method call, not the builtin
 
+<?php // --- Issue #713: allowlisted Laravel input stays clean (MASS001-safe) ---
+$safeUser = User::create($request->only(['name', 'email']));
+$profile->fill($request->validated());
+$account->update(['name' => $request->input('name')]);
+$validated = $request->validated();
+$member = Member::create($validated);

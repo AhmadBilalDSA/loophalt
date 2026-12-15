@@ -244,3 +244,9 @@ $ch3 = curl_init($keyUrl); // SEC007 (variable)
 $appendUrl = "https://api.example.com/data";
 $appendUrl .= "?secret=" . $key;
 $appendData = file_get_contents($appendUrl); // SEC007 (concat-assign variable)
+<?php // --- Issue #713: Laravel mass assignment with raw request data ---
+$user = User::create($request->all()); // MASS001
+$profile->fill($request->all()); // MASS001
+$account->update(request()->all()); // MASS001
+$rawInput = $request->all();
+$member = Member::create($rawInput); // MASS001 (tainted variable)
