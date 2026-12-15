@@ -415,7 +415,7 @@ CLEAN = ["py_concat_clean.py", "php_concat_clean.php",
          "go_text_template_clean.go", "ruby_clean.rb", "ruby_clean.erb",
          "ruby_redirect_clean.rb", "tf_clean.tf", "k8s_clean.yaml",
          "cs_clean.cs", "cs_razor_clean.cshtml",
-         "rs_clean.rs", "Dockerfile_clean", "vue_clean.vue",
+         "rs_clean.rs", "Dockerfile_clean", "Dockerfile_root_switch_clean", "vue_clean.vue",
          "svelte_clean.svelte", "py_django_csrf_clean.py",
          "ruby_sinatra_csrf_clean.rb",
          "deser_torch_clean.py"]
@@ -22779,6 +22779,72 @@ class TestIssue390Cmd002Allowlist(unittest.TestCase):
                   "os.system(user)\n")
         self.assertEqual(len(self._hits(code)), 1,
                          "a reassignment after the guard must keep the finding")
+
+
+class TestIssue1022Dock001(unittest.TestCase):
+    """DOCK001 (issue #1022): explicit final USER root / 0 must fire."""
+
+    def _scan_dockerfile(self, source):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "Dockerfile")
+            with open(path, "w", encoding="utf-8") as stream:
+                stream.write(source)
+            _, findings = scan(path)
+            return [f for f in findings if f["rule_id"] == "DOCK001"]
+
+    def test_explicit_root_variants_fire_at_user_line(self):
+        for user_line in (
+            "USER root",
+            "USER 0",
+            "USER root:root",
+            "USER 0:0",
+            "USER root:app",
+            "user ROOT",
+        ):
+            with self.subTest(user_line=user_line):
+                src = f'FROM python:3.12-slim\n{user_line}\nCMD ["python", "app.py"]\n'
+                hits = self._scan_dockerfile(src)
+                self.assertEqual(len(hits), 1)
+                self.assertEqual(hits[0]["line"], 2)
+                self.assertEqual(hits[0]["severity"], "medium")
+
+    def test_build_as_root_then_switch_to_non_root_stays_silent(self):
+        src = (
+            "FROM python:3.12-slim\n"
+            "USER root\n"
+            "RUN apt-get update\n"
+            "USER app\n"
+            'CMD ["python", "app.py"]\n'
+        )
+        self.assertEqual(self._scan_dockerfile(src), [])
+
+    def test_no_user_behavior_unchanged(self):
+        src = 'FROM python:3.12-slim\nCMD ["python", "app.py"]\n'
+        hits = self._scan_dockerfile(src)
+        self.assertEqual(len(hits), 1)
+        self.assertEqual(hits[0]["line"], 1)
+
+    def test_comments_strings_continuations_and_heredocs_stay_silent(self):
+        src = (
+            "FROM python:3.12-slim\n"
+            "USER app\n"
+            "# USER root\n"
+            'RUN echo "USER root"\n'
+            "RUN echo \\\n"
+            "    USER root\n"
+            "RUN <<EOF\n"
+            "USER root\n"
+            "EOF\n"
+            'CMD ["python", "app.py"]\n'
+        )
+        self.assertEqual(self._scan_dockerfile(src), [])
+
+    def test_user_root_fixture_fires_dock001(self):
+        _, findings = scan(os.path.join(FIX, "Dockerfile_user_root"))
+        hits = [f for f in findings if f["rule_id"] == "DOCK001"]
+        self.assertEqual(len(hits), 1)
+        self.assertEqual(hits[0]["line"], 3)
+
 
 
 if __name__ == "__main__":
