@@ -433,3 +433,9 @@ def serve_safe():
 
 NOTE = "gunicorn --timeout 0 would disable the worker timeout"
 # subprocess.run(["gunicorn", "--timeout", "0", "app:app"])
+
+# --- Issue #390: a literal allowlist with an exiting rejection branch ---
+def run_allowed(user):
+    if user not in ("ls", "pwd"):
+        raise SystemExit("command not allowed")
+    os.system(user)  # CMD002-safe: membership guard exits on anything else

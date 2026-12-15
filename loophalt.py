@@ -6132,6 +6132,110 @@ def _py_numeric_only_expr(expr, ctx, upto, seen=None):
     return _py_args_literal_only(cleaned)
 
 
+# Python allowlist guards (issue #390): a value proven to be one of a
+# fixed set of literals by an explicit membership test is no longer
+# treated as tainted at CMD002 — the relief the Go branch already gives
+# a map / slices.Contains guard (issue #264). Only two shapes count: an
+# `if x not in (...)` whose body exits, and an `if x in (...)` whose
+# `else:` exits. The collection must hold string literals only, so a
+# variable or f-string member proves nothing about the value.
+_PY_ALLOW_GUARD = re.compile(
+    r"^\s*if\s+([A-Za-z_]\w*)\s+(not\s+in|in)\s*[\(\[]([^\)\]]*)[\)\]]\s*:")
+_PY_ALLOW_EXIT = re.compile(
+    r"^\s*(?:raise\b|return\b|sys\.exit\s*\(|os\._exit\s*\(|exit\s*\()")
+_PY_ASSIGN_STMT = re.compile(
+    r"^\s*([A-Za-z_]\w*)\s*(?:[+\-*/%]|//|\*\*)?=(?!=)")
+
+
+def _py_allowlist_members(body):
+    """True when every member of a membership-test collection is a
+    string literal (issue #390): `("ls", "pwd")` qualifies, a variable
+    or an f-string member does not."""
+    members = [m.strip() for m in body.split(",") if m.strip()]
+    return bool(members) and all(
+        is_string_literal(m) or is_single_string_literal(m)
+        for m in members)
+
+
+def _py_indent(line):
+    """Leading whitespace width of a Python line."""
+    return len(line) - len(line.lstrip())
+
+
+def _py_block_end(lines, start):
+    """0-based index of the last line of the block opened by lines[start]."""
+    indent = _py_indent(lines[start])
+    end = start
+    for j in range(start + 1, len(lines)):
+        if not lines[j].strip():
+            continue
+        if _py_indent(lines[j]) <= indent:
+            break
+        end = j
+    return end
+
+
+def _py_block_exits(lines, start, end):
+    """True when a top-level statement of the block exits.
+
+    An exit nested inside an inner if/for does not count: it may not run,
+    so the rejected value could still fall through.
+    """
+    body = [j for j in range(start, end + 1) if lines[j].strip()]
+    if not body:
+        return False
+    indent = min(_py_indent(lines[j]) for j in body)
+    return any(_py_indent(lines[j]) == indent
+               and _PY_ALLOW_EXIT.match(lines[j]) for j in body)
+
+
+def _py_reassigned(lines, var, start, end):
+    """True when `var` is reassigned between 0-based start and end."""
+    for j in range(start, end):
+        m = _PY_ASSIGN_STMT.match(lines[j])
+        if m and m.group(1) == var:
+            return True
+    return False
+
+
+def _py_allowlisted(ctx, var, upto):
+    """True if `var` was validated against a literal allowlist before the
+    sink at 1-based line `upto` (issue #390).
+
+    A guard after the sink never counts, nor does one whose collection
+    holds a non-literal member, nor a guard whose variable is reassigned
+    before the sink. The `not in` shape needs its rejection branch to
+    exit; the `in` shape needs an `else:` at the guard's own indentation
+    whose body exits.
+    """
+    for i in range(upto - 1):
+        cut = _py_comment_at(ctx.lines[i])
+        code = ctx.lines[i] if cut is None else ctx.lines[i][:cut]
+        m = _PY_ALLOW_GUARD.match(code)
+        if not m or m.group(1) != var:
+            continue
+        if not _py_allowlist_members(m.group(3)):
+            continue
+        end = _py_block_end(ctx.lines, i)
+        if _py_reassigned(ctx.lines, var, end + 1, upto - 1):
+            continue
+        if m.group(2) == "not in":
+            if _py_block_exits(ctx.lines, i + 1, end):
+                return True
+            continue
+        # `if x in (...)` validates only when the else branch exits.
+        j = end + 1
+        while j < len(ctx.lines) and not ctx.lines[j].strip():
+            j += 1
+        if (j >= len(ctx.lines)
+                or not re.match(r"^\s*else\s*:", ctx.lines[j])
+                or _py_indent(ctx.lines[j]) != _py_indent(ctx.lines[i])):
+            continue
+        if _py_block_exits(ctx.lines, j + 1, _py_block_end(ctx.lines, j)):
+            return True
+    return False
+
+
 def rule_CMD002(ctx):
     """Python os.system / shell=True with dynamic command."""
     out = []
@@ -6170,6 +6274,8 @@ def rule_CMD002(ctx):
                     continue
                 first = _first_arg(clean_args).strip()
                 bare = re.fullmatch(r"([A-Za-z_]\w*)", first)
+                if bare and _py_allowlisted(ctx, bare.group(1), i):
+                    continue  # allowlist-validated before the sink (issue #390)
                 if bare and _py_var_shell_safe(ctx, bare.group(1), i):
                     continue  # built only from literals + shlex.quote()
                 args = clean_args
