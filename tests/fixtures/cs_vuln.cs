@@ -594,3 +594,10 @@ public void SetSessionCookie(HttpResponse Response, string token)
     var plain = new Cookie("plain", token) { HttpOnly = true }; // COOKIE001 (no Secure)
     Response.Headers.Append("Set-Cookie", "handbuilt=" + token); // COOKIE001 (hand-built header)
 }
+
+// --- Issue #564: wildcard CORS policy in ASP.NET Core ---
+public void ConfigureCorsWildcard(CorsPolicyBuilder policy)
+{
+    policy.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod(); // CORS001 (AllowAnyOrigin)
+    policy.WithOrigins("*"); // CORS001 (WithOrigins wildcard)
+}
