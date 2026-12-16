@@ -143,3 +143,9 @@ resource "aws_vpc_security_group_ingress_rule" "ssh" {
   ip_protocol = "tcp"
   cidr_ipv6   = "::/0"
 }
+
+resource "aws_cloudtrail" "main" {
+  name                          = "main"
+  s3_bucket_name                = "logs"
+  enable_logging                = false
+}

@@ -197,3 +197,16 @@ resource "aws_vpc_security_group_egress_rule" "out" {
   ip_protocol = "-1"
   cidr_ipv4   = "0.0.0.0/0"
 }
+
+resource "aws_cloudtrail" "safe" {
+  name                          = "main"
+  s3_bucket_name                = "logs"
+  enable_logging                = true
+  # enable_logging = false
+  description                   = "enable_logging = false"
+}
+
+resource "aws_cloudwatch_log_group" "other" {
+  name                          = "app"
+  enable_logging                = false
+}

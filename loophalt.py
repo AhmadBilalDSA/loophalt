@@ -29297,6 +29297,58 @@ def rule_TF006(ctx):
     return out
 
 
+def rule_TF013(ctx):
+    """CloudTrail trail with logging explicitly disabled."""
+    if ctx.lang != "tf":
+        return []
+    out = []
+    in_cloudtrail = False
+    depth = 0
+    for i, line in _iac_lines(ctx):
+        is_header = False
+        # Drop string literals and trailing comments first, so a quoted
+        # or commented-out assignment (or a brace inside either) cannot
+        # fire the rule or corrupt the block depth. The resource header
+        # is matched on the raw line because its type is a string.
+        code = re.sub(r'"(?:\\.|[^"\\])*"', '""', line)
+        code = re.split(r"#|//", code, 1)[0]
+        if not in_cloudtrail:
+            if not re.search(
+                    r'^\s*resource\s+"aws_cloudtrail"\s+"[^"]+"\s*\{',
+                    line):
+                continue
+            in_cloudtrail = True
+            is_header = True
+            depth = code.count("{") - code.count("}")
+            # fall through: a one-line block may carry the attribute
+            # on the header line itself
+            code = code.split("{", 1)[1] if "{" in code else ""
+        if re.search(r"(?:^|[{;])\s*enable_logging\s*=\s*false\b", code):
+            out.append(ctx.hit(
+                "TF013", "medium",
+                "CloudTrail logging disabled (enable_logging = false)",
+                i,
+                "enable_logging = false on an aws_cloudtrail trail "
+                "records nothing: the audit trail an incident "
+                "investigation depends on silently does not exist, "
+                "while the resource still looks present in the plan "
+                "(CWE-778).",
+                "Set enable_logging = true (or remove the attribute, "
+                "which defaults to true) so the trail records API "
+                "activity to its S3 bucket."))
+        if depth <= 0:
+            in_cloudtrail = False
+            depth = 0
+            continue
+        # the header line's braces are already counted in depth
+        if not is_header:
+            depth += code.count("{") - code.count("}")
+            if depth <= 0:
+                in_cloudtrail = False
+                depth = 0
+    return out
+
+
 def _yaml_scalar_text(text, quote=None):
     """Strip an inline comment without treating quoted # text as a comment."""
     pos = 0
@@ -30207,6 +30259,7 @@ RULES = [
     ("TF005", ("tf",), rule_TF005),
     ("TF006", ("tf",), rule_TF006),
     ("TF010", ("tf",), rule_TF010),
+    ("TF013", ("tf",), rule_TF013),
     ("KUB001", ("yaml",), rule_KUB001),
     ("KUB002", ("yaml",), rule_KUB002),
     ("KUB003", ("yaml",), rule_KUB003),
@@ -30276,7 +30329,7 @@ RULE_CWE = {
     # wildcard IAM (CWE-284), privileged containers (CWE-250),
     # unpinned images (CWE-829).
     "TF001": "CWE-732", "TF002": "CWE-200", "TF003": "CWE-311",
-    "TF004": "CWE-284", "TF007": "CWE-306", "TF012": "CWE-200", "TF011": "CWE-284", "TF016": "CWE-311", "KUB001": "CWE-250", "KUB002": "CWE-250", "TF020": "CWE-200", "TF021": "CWE-319", "TF022": "CWE-200", "TF024": "CWE-200", "TF010": "CWE-320", "TF009": "CWE-918",
+    "TF004": "CWE-284", "TF007": "CWE-306", "TF012": "CWE-200", "TF011": "CWE-284", "TF016": "CWE-311", "KUB001": "CWE-250", "KUB002": "CWE-250", "TF020": "CWE-200", "TF021": "CWE-319", "TF022": "CWE-200", "TF024": "CWE-200", "TF010": "CWE-320", "TF009": "CWE-918", "TF013": "CWE-778",
     "KUB003": "CWE-200", "KUB004": "CWE-829", "KUB007": "CWE-693", "KUB006": "CWE-250",
     "KUB016": "CWE-250", "KUB018": "CWE-250", "KUB019": "CWE-250", "KUB020": "CWE-250", "TF005": "CWE-200", "KUB005": "CWE-250",
     "TF006": "CWE-200",
@@ -30466,6 +30519,7 @@ _CWE_NAMES = {
     "CWE-643": "Improper Neutralization of Data within XPath Expressions "
                "('XPath Injection')",
     "CWE-693": "Protection Mechanism Failure",
+    "CWE-778": "Insufficient Logging",
     "CWE-798": "Use of Hard-coded Credentials",
     "CWE-862": "Missing Authorization",
     "CWE-915": "Improperly Controlled Modification of "

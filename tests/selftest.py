@@ -359,7 +359,7 @@ EXPECTED = {
     # path argument to a file sink counts as user-influenced there.
     "mktemp_vuln.js": {"PATH003", "PATH001"},
     "mktemp_vuln.php": {"PATH003", "PATH001"},
-    "tf_vuln.tf": {"SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", "TF001", "TF002", "TF003", "TF004", "TF007", "TF012", "TF011", "TF016", "TF020", "TF021", "TF022", "TF024", "TF005", "TF006", "TF010", "TF009"},
+    "tf_vuln.tf": {"SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", "TF001", "TF002", "TF003", "TF004", "TF007", "TF012", "TF011", "TF016", "TF020", "TF021", "TF022", "TF024", "TF005", "TF006", "TF010", "TF009", "TF013"},
     "k8s_vuln.yaml": {"KUB016", "KUB006", "KUB007", "KUB001", "KUB002", "KUB003", "KUB004", "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", "KUB018", "KUB019", "KUB020", "KUB005", "KUB009", "KUB011", "KUB010", "KUB012", "KUB015"},
     "go_vuln.go": {"SEC006", "SEC001", "SEC002", "SEC005", "SQLI003", "CMD003", "CRY003", "CRY004", "RAND003",
                    "TLS004", "TLS002", "REDOS001", "LOG001", "LOG002", "XSS005", "AUTH001",
@@ -527,7 +527,7 @@ PINNED_MATRIX = {
     ("SSRF001", "go"), ("SSRF001", "js"), ("SSRF001", "php"), ("SSRF001", "py"),
     ("SSRF001", "rb"), ("SSRF001", "cs"), ("SSRF001", "rs"), ("SSTI001", "cs"), ("SSTI001", "go"), ("SSTI001", "js"), ("SSTI001", "php"),
     ("SSTI001", "py"), ("SSTI001", "rb"), ("SSTI001", "rs"), ("TF001", "tf"), ("TF002", "tf"), ("TF003", "tf"), ("TF004", "tf"), ("TF007", "tf"), ("TF012", "tf"), ("TF011", "tf"), ("TF016", "tf"), ("TF020", "tf"), ("TF021", "tf"), ("TF022", "tf"), ("TF024", "tf"),
-    ("TIMEOUT001", "go"), ("TIMEOUT001", "js"), ("TIMEOUT001", "php"), ("TIMEOUT001", "py"), ("TIMEOUT001", "rb"), ("TIMEOUT001", "rs"), ("TLS001", "js"), ("TLS001", "php"), ("TLS001", "py"), ("TF005", "tf"), ("TF006", "tf"), ("TF010", "tf"), ("TF009", "tf"),
+    ("TIMEOUT001", "go"), ("TIMEOUT001", "js"), ("TIMEOUT001", "php"), ("TIMEOUT001", "py"), ("TIMEOUT001", "rb"), ("TIMEOUT001", "rs"), ("TLS001", "js"), ("TLS001", "php"), ("TLS001", "py"), ("TF005", "tf"), ("TF006", "tf"), ("TF010", "tf"), ("TF009", "tf"), ("TF013", "tf"),
     ("TLS001", "rb"), ("TLS001", "rs"), ("TLS002", "cs"), ("TLS002", "go"), ("TLS002", "js"),
     ("TLS002", "php"), ("TLS002", "py"), ("TLS002", "rb"), ("TLS002", "rs"), ("TLS003", "js"),
     ("TLS003", "php"), ("TLS003", "py"), ("TLS003", "rb"), ("TLS003", "rs"),
@@ -24952,6 +24952,57 @@ class TestCsrf002Cs(unittest.TestCase):
         self.assertEqual(len(csrf_cs(
             '// [IgnoreAntiforgeryToken]\n'
             'var s = "[IgnoreAntiforgeryToken]";\n')), 0)
+
+
+class TestIssue1063Tf013(unittest.TestCase):
+    """Issue #1063: TF013 — aws_cloudtrail with enable_logging = false
+    fires, while true, other resources, quoted strings, and comments
+    stay silent."""
+
+    def test_issue1063_tf013(self):
+        sys.path.insert(0, ROOT)
+        import loophalt
+
+        def tf13(src):
+            with tempfile.NamedTemporaryFile(
+                    suffix=".tf", mode="w", delete=False) as tmp:
+                tmp.write(src)
+                path = tmp.name
+            try:
+                return [f for f in loophalt.scan_file(path)
+                        if f.rule_id == "TF013"]
+            finally:
+                os.unlink(path)
+
+        hits = tf13(
+            'resource "aws_cloudtrail" "main" {\n'
+            '  name           = "main"\n'
+            '  s3_bucket_name = "logs"\n'
+            '  enable_logging = false\n'
+            '}\n')
+        self.assertEqual(len(hits), 1)
+        self.assertEqual(hits[0].severity, "medium")
+        self.assertEqual(len(tf13(
+            'resource "aws_cloudtrail" "safe" {\n'
+            '  enable_logging = true\n'
+            '}\n')), 0)
+        self.assertEqual(len(tf13(
+            'resource "aws_cloudwatch_log_group" "other" {\n'
+            '  enable_logging = false\n'
+            '}\n')), 0)
+        self.assertEqual(len(tf13(
+            'resource "aws_cloudtrail" "c" {\n'
+            '  # enable_logging = false\n'
+            '  description = "enable_logging = false"\n'
+            '}\n')), 0)
+        # a following resource is outside the closed trail block
+        self.assertEqual(len(tf13(
+            'resource "aws_cloudtrail" "safe" {\n'
+            '  enable_logging = true\n'
+            '}\n'
+            'resource "aws_cloudwatch_log_group" "other" {\n'
+            '  enable_logging = false\n'
+            '}\n')), 0)
 
 
 class TestKubernetesSeccomp(unittest.TestCase):
