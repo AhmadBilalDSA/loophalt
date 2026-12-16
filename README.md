@@ -511,6 +511,7 @@ That writes one object per rule with `id`, `languages`, `severity`,
 | <a name="rule-redos001"></a>REDOS001 | medium | ReDoS — regex with nested quantifiers (C#: literal `new Regex(...)` / static `Regex.IsMatch` / `Match` / `Matches` / `Replace` / `Split` patterns, including verbatim `@"..."`) |
 | <a name="rule-redos002"></a>REDOS002 | high | ReDoS / pattern injection — `RegExp` built from user input (JS, Python, Go, PHP, Ruby, C# `new Regex()`) |
 | <a name="rule-redos003"></a>REDOS003 | medium | ReDoS — C# `Regex.IsMatch` / `Match` / `Matches` / `Replace` / `Split` and `new Regex()` with no `TimeSpan` matchTimeout and no `RegexOptions.NonBacktracking` |
+| <a name="rule-csrf002"></a>CSRF002 | medium | CSRF protection explicitly disabled — Rails `skip_before_action :verify_authenticity_token` / `skip_forgery_protection`, or `protect_from_forgery with: :null_session` in a controller that renders HTML forms; Laravel `VerifyCsrfToken::$except = ['*']` (or a leading-wildcard pattern) disables CSRF site-wide |
 | <a name="rule-upl001"></a>UPL001 | high | File upload accepted without type validation |
 | <a name="rule-redos001"></a>REDOS001 | medium | ReDoS — regex with nested quantifiers |
 | <a name="rule-redos002"></a>REDOS002 | high | ReDoS / pattern injection — `RegExp` built from user input (JS, Python, Go, PHP, Ruby, Rust) |
@@ -995,7 +996,7 @@ loophalt/
 ├── README.md
 └── tests/
     ├── selftest.py        # python3 tests/selftest.py
-    └── fixtures/          # 82 fixtures (38 vulnerable + 36 clean + 8 other)
+    └── fixtures/          # 84 fixtures (39 vulnerable + 37 clean + 8 other)
 ```
 
 ## Contributing

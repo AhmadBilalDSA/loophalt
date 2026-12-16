@@ -102,6 +102,7 @@ above it, `2` usage/environment errors (missing path, bad git ref).
 | REDOS001 | CWE-1333 | js,py,go,php,rb,rs,cs |
 | REDOS002 | CWE-1333 | js,py,go,php,rb,cs |
 | REDOS003 | CWE-1333 | cs |
+| CSRF002 | CWE-352 | rb, php |
 | UPL001 | CWE-434 | js,py,php,go,rb,cs |
 | REDOS001 | CWE-1333 | js,py,go,php,rb,rs |
 | REDOS002 | CWE-1333 | js,py,go,php,rb,rs |

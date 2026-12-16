@@ -16704,6 +16704,71 @@ def _csrf002_py(ctx):
             break
     return lines
 
+# Laravel disables CSRF the same way, per middleware: adding '*' (or a
+# leading-wildcard pattern) to VerifyCsrfToken::$except switches token
+# verification off for every route (issue #973). A narrow, specific URI
+# exception for a webhook ('stripe/webhook', 'stripe/*') is the
+# legitimate shape and stays silent.
+_CSRF002_PHP_CLASS = re.compile(r"\bclass\s+VerifyCsrfToken\b")
+_CSRF002_PHP_EXCEPT = re.compile(r"\$except\s*=")
+_CSRF002_WHY_PHP = ("Laravel verifies a CSRF token on every "
+                    "state-changing request by default — adding '*' (or a "
+                    "leading-wildcard pattern) to "
+                    "VerifyCsrfToken::$except switches that check off for "
+                    "every route, so a malicious page can ride a "
+                    "logged-in victim's session for any state-changing "
+                    "action.")
+_CSRF002_FIX_PHP = ("Remove the wildcard from $except and list only the "
+                    "specific URIs that genuinely need an exemption (for "
+                    "example a 'stripe/webhook' endpoint), or move the "
+                    "webhook to a route outside the web middleware group.")
+
+
+def _php_csrf002_wildcard_lines(text):
+    """(line, element) for wildcard $except entries in a VerifyCsrfToken
+    class (issue #973).
+
+    ``text`` is the whole file. Comments, quoted strings and heredocs
+    are masked before matching, so a commented-out $except or one named
+    only in a string stays silent; the array elements are read from the
+    comment-masked (strings kept) copy, so '*' and leading-wildcard
+    entries fire while scoped exceptions ('stripe/webhook', 'stripe/*')
+    stay silent. The hit lands on the $except assignment line, so a
+    multi-line array still reports once, where the property is set.
+    """
+    code = _php_mask_strings_and_comments(text)
+    masked = _php_mask_comments(text)
+    out = []
+    for m in _CSRF002_PHP_CLASS.finditer(code):
+        brace = code.find("{", m.end())
+        if brace == -1:
+            continue
+        _inner, end = _php_span(code, brace, "{", "}")
+        for em in _CSRF002_PHP_EXCEPT.finditer(code, brace + 1, end - 1):
+            idx = em.end()
+            while idx < len(masked) and masked[idx] in " \t\r\n":
+                idx += 1
+            if idx >= len(masked):
+                continue
+            if masked[idx] == "[":
+                inner, _ = _php_span(masked, idx, "[", "]")
+            elif masked.startswith("array", idx):
+                paren = idx + 5
+                while paren < len(masked) and masked[paren] in " \t\r\n":
+                    paren += 1
+                if paren >= len(masked) or masked[paren] != "(":
+                    continue
+                inner, _ = _php_span(masked, paren, "(", ")")
+            else:
+                continue
+            for start, stop in _php_string_spans(inner):
+                element = inner[start + 1:stop - 1]
+                if element == "*" or element.startswith("*"):
+                    out.append((code.count("\n", 0, em.start()) + 1,
+                                element))
+                    break
+    return out
+
 
 def _rb_class_body(lines, lineno):
     """0-based (start, end) slice of the `class` body enclosing a 1-based
@@ -16773,6 +16838,16 @@ def rule_CSRF002(ctx):
                     "([IgnoreAntiforgeryToken])", i,
                     _CSRF002_CS_WHY, _CSRF002_CS_FIX))
                 break
+        return out
+    if ctx.lang == "php":
+        out = []
+        for lineno, _element in _php_csrf002_wildcard_lines(
+                "\n".join(ctx.lines)):
+            out.append(ctx.hit(
+                "CSRF002", "medium",
+                "Laravel CSRF protection disabled "
+                "(VerifyCsrfToken $except wildcard)", lineno,
+                _CSRF002_WHY_PHP, _CSRF002_FIX_PHP))
         return out
     if ctx.lang != "rb":
         return []
@@ -29431,7 +29506,7 @@ RULES = [
     ("REDIR001", ("js", "py", "go", "php", "rb", "cs", "rs"), rule_REDIR001),
     ("ZIP001", ("js", "py", "php", "go", "rb", "cs", "rs"), rule_ZIP001),
     ("CSRF001", ("js", "py", "go", "php", "rs", "cs", "rb"), rule_CSRF001),
-    ("CSRF002", ("rb", "py", "go", "cs"), rule_CSRF002),
+    ("CSRF002", ("rb", "py", "go", "cs", "php"), rule_CSRF002),
     ("UPL001", ("js", "py", "php", "go", "rb", "cs", "rs"), rule_UPL001),
     ("REDOS001", ("js", "py", "go", "php", "rb", "rs", "cs"), rule_REDOS001),
     ("REDOS002", ("js", "py", "go", "php", "rb", "cs", "rs"), rule_REDOS002),

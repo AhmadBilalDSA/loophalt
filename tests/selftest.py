@@ -406,6 +406,7 @@ EXPECTED = {
                         "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", "DOCK006", "DOCK007"},
     "vue_vuln.vue": {"EVAL001"},
     "svelte_vuln.svelte": {"EVAL001"},
+    "php_csrf_vuln.php": {"CSRF002", "SQLI004", "HDR001"},
 }
 
 # Same rules must fire for the alternate extensions as for their .php counterpart.
@@ -413,7 +414,7 @@ EXPECTED["php_vuln.phtml"] = EXPECTED["php_vuln.php"]
 
 CLEAN = ["py_concat_clean.py", "php_concat_clean.php",
          "js_clean.js", "ts_clean.ts", "ts_clean.mts", "php_clean.phtml", "py_clean.py", "go_clean.go",
-         "php_clean.php", "blade_clean.blade.php", "all_clean.js", "v2_clean.js", "v2_clean.py",
+         "php_clean.php", "php_csrf_clean.php", "blade_clean.blade.php", "all_clean.js", "v2_clean.js", "v2_clean.py",
          "v2_clean.php", "v2_clean.go", "mktemp_clean.py", "mktemp_clean.js",
          "mktemp_clean.php",
          "go_text_template_clean.go", "ruby_clean.rb", "ruby_clean.erb",
@@ -476,7 +477,7 @@ PINNED_MATRIX = {
     ("CRY006", "go"), ("CRY006", "js"), ("CRY006", "php"), ("CRY006", "py"),
     ("CRY006", "rb"), ("CRY006", "rs"), ("CRY007", "cs"), ("CRY007", "go"), ("CRY007", "js"),
     ("CRY007", "php"), ("CRY007", "py"), ("CRY007", "rb"), ("CRY007", "rs"), ("CRY008", "js"), ("CRY008", "py"), ("CRY008", "go"), ("CRY008", "php"), ("CRY008", "cs"), ("CRY008", "rb"), ("CRY008", "rs"), ("CRY009", "js"), ("CRY009", "py"), ("CRY009", "go"), ("CRY009", "php"), ("CRY009", "cs"), ("CRY009", "rb"), ("CRY009", "rs"), ("CRY010", "js"), ("CRY010", "py"), ("CRY010", "go"), ("CRY010", "php"), ("CRY010", "cs"), ("CRY010", "rb"), ("CRY010", "rs"), ("CRY011", "js"), ("CRY011", "py"), ("CRY011", "go"), ("CRY011", "php"), ("CRY011", "cs"), ("CRY011", "rb"), ("CRY011", "rs"), ("CSRF001", "go"), ("CSRF001", "js"),
-    ("CSRF001", "php"), ("CSRF001", "py"), ("CSRF001", "rs"), ("CSRF001", "cs"), ("CSRF001", "rb"), ("CSRF002", "rb"), ("CSRF002", "py"), ("CSRF002", "go"), ("DBG001", "go"), ("DBG001", "js"),    ("DBG001", "php"), ("DBG001", "py"), ("DBG001", "rb"), ("DBG001", "cs"), ("DBG001", "rs"), ("DESER001", "js"), ("DESER001", "php"), ("DESER001", "py"), ("DESER001", "cs"), ("CSRF002", "cs"),
+    ("CSRF001", "php"), ("CSRF001", "py"), ("CSRF001", "rs"), ("CSRF001", "cs"), ("CSRF001", "rb"), ("CSRF002", "rb"), ("CSRF002", "py"), ("CSRF002", "go"), ("DBG001", "go"), ("DBG001", "js"),    ("DBG001", "php"), ("DBG001", "py"), ("DBG001", "rb"), ("DBG001", "cs"), ("DBG001", "rs"), ("DESER001", "js"), ("DESER001", "php"), ("DESER001", "py"), ("DESER001", "cs"), ("CSRF002", "cs"), ("CSRF002", "php"),
     ("DESER002", "js"), ("DESER002", "py"), ("DESER003", "rb"), ("DESER004", "cs"),
     ("DISP001", "cs"), ("DISP001", "go"), ("DISP001", "php"), ("DISP001", "py"), ("DISP001", "rb"), ("DISP001", "rs"), ("DOCK001", "docker"), ("DOCK002", "docker"),
     ("DOCK003", "docker"), ("DOCK004", "docker"), ("DOCK005", "docker"), ("DOCK013", "docker"), ("DOS001", "go"), ("DOS001", "py"), ("DOS001", "cs"), ("DOS001", "js"), ("PLG001", "go"), ("LIB002", "rs"), ("DESER005", "rs"), ("DOS001", "php"), ("DOCK006", "docker"), ("DOCK007", "docker"), ("DOS001", "rb"), ("DISP001", "js"),
@@ -6659,6 +6660,77 @@ class TestFixtures(unittest.TestCase):
             [f for f in self._scan_source(clean, ".cs")
              if f["rule_id"] == "CSRF002"], [],
             "CSRF002 clean idioms must not fire in .cs")
+
+    def test_php_csrf002_fixture_lines(self):
+        """Issue #973: every CSRF002-marked line in the dedicated PHP
+        fixture fires CSRF002, and no other line in it does."""
+        for name in ("php_csrf_vuln.php",):
+            _code, findings = scan(os.path.join(FIX, name))
+            hit_lines = {f["line"] for f in findings
+                         if f["rule_id"] == "CSRF002"}
+            with open(os.path.join(FIX, name),
+                      encoding="utf-8") as fh:
+                lines = fh.readlines()
+            expected_lines = {
+                i for i, line in enumerate(lines, 1)
+                if "// CSRF002" in line
+            }
+            self.assertEqual(
+                hit_lines, expected_lines,
+                f"{name}: CSRF002 fixture lines mismatch: "
+                f"missing {sorted(expected_lines - hit_lines)}, "
+                f"extra {sorted(hit_lines - expected_lines)}")
+            self.assertEqual(
+                {f["severity"] for f in findings
+                 if f["rule_id"] == "CSRF002"}, {"medium"})
+
+    def test_php_csrf002_silent_idioms(self):
+        """Issue #973: a specific URI ('stripe/webhook') and a scoped
+        wildcard ('stripe/*') stay clean, as do a commented-out $except,
+        the sink named only in a string, $except in another class, and a
+        bare assignment with no VerifyCsrfToken class — while '*' and a
+        leading-wildcard pattern fire, in either array spelling."""
+        clean = (
+            "<?php\n"
+            "class VerifyCsrfToken extends Middleware {\n"
+            "    protected $except = ['stripe/webhook'];\n"
+            "}\n"
+            "class VerifyCsrfToken extends Middleware {\n"
+            "    protected $except = ['stripe/*'];\n"
+            "}\n"
+            "class VerifyCsrfToken extends Middleware {\n"
+            "    // protected $except = ['*'];\n"
+            "    protected $doc = \"VerifyCsrfToken \\$except = ['*']\";\n"
+            "}\n"
+            "class OtherMiddleware {\n"
+            "    protected $except = ['*'];\n"
+            "}\n"
+            "$except = ['*'];\n"
+        )
+        self.assertEqual(self._scan_source(clean, ".php"), [],
+                         "CSRF002 clean idioms must not fire in .php")
+        vuln = (
+            "<?php\n"
+            "class VerifyCsrfToken extends Middleware {\n"
+            "    protected $except = ['*'];\n"
+            "}\n"
+            "class VerifyCsrfToken extends Middleware {\n"
+            "    protected $except = [\n"
+            "        '*/webhook',\n"
+            "    ];\n"
+            "}\n"
+            "class VerifyCsrfToken extends Middleware {\n"
+            "    protected $except = array(\"*\");\n"
+            "}\n"
+        )
+        findings = self._scan_source(vuln, ".php")
+        csrf = [f for f in findings if f["rule_id"] == "CSRF002"]
+        self.assertEqual({f["line"] for f in csrf}, {3, 6, 11},
+                         "'*' (line 3), a leading wildcard in a "
+                         "multi-line array (line 6) and array() syntax "
+                         "(line 11) must each fire CSRF002 once")
+        self.assertEqual(len(csrf), 3,
+                         "single-line + multi-line + array() = 3 findings")
 
     def test_dedupe_identical_findings(self):
         """Issue #55: a rule double-emitting the same finding on one
