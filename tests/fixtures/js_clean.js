@@ -273,3 +273,9 @@ const dtoUser = new User(schema.parse(req.body));
 
 // SSH001-safe: strict host-key checking stays silent
 var sshCfgOk = { StrictHostKeyChecking: "yes" };
+// --- Issue #969: ASSERT001 safe counterparts (must stay silent) ---
+console.assert(items.length > 0, 'items must not be empty'); // ASSERT001-safe: internal invariant
+assert.ok(req.user && req.user.isAdmin, 'admin only'); // ASSERT001-safe: node:assert throws
+if (!req.user || !req.user.isAdmin) { throw new Error('admin only'); } // ASSERT001-safe: real check
+// console.assert(req.user.isAdmin); // ASSERT001-safe: commented out
+const assertNote = "console.assert(req.user.isAdmin)"; // ASSERT001-safe: in a string

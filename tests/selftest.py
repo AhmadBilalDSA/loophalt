@@ -325,7 +325,7 @@ EXPECTED = {
                    "REDOS001", "REDOS002", "LOG001", "LOG002", "ZIP001", "TLS002", "CRY001", "CRY005",
                    "LDAP001", "CSRF001", "HDR001", "DESER001", "DBG001",
                    "CRY002", "CRY003", "SEC003", "SEC004", "XPATH001", "CRY006", "EVAL005",
-                   "EXTRACT001", "LS001", "MSG001", "CLEAR001", "CRY007", "SEC007", "EVAL008", "TIMEOUT001", "DOS001", "TMO001", "LIB001", "CRY008", "CRY009", "CRY010", "CRY011", "TLS006", "MASS001", "SSH001", "GQL001", "BIND001"},
+                   "EXTRACT001", "LS001", "MSG001", "CLEAR001", "CRY007", "SEC007", "EVAL008", "TIMEOUT001", "DOS001", "TMO001", "LIB001", "CRY008", "CRY009", "CRY010", "CRY011", "TLS006", "MASS001", "SSH001", "GQL001", "BIND001", "ASSERT001"},
     "ts_vuln.ts": {"SQLI001", "SSRF001", "PATH001", "PATH002", "HDR001"},
     "ts_vuln.mts": {"SQLI001", "SSRF001", "PATH001", "PATH002", "HDR001"},
     "ts_vuln.cts": {"SQLI001", "SSRF001", "PATH001", "PATH002", "HDR001"},
@@ -450,7 +450,7 @@ PINNED_MATRIX = {
     ("SEC003", "docker"), ("SEC004", "tf"), ("SEC004", "yaml"), ("SEC004", "docker"),
     ("SEC005", "tf"), ("SEC005", "yaml"), ("SEC005", "docker"), ("SEC006", "tf"),
     ("SEC006", "yaml"), ("SEC006", "docker"),
-    ("ASSERT001", "php"), ("ASSERT001", "py"), ("ASSERT001", "cs"), ("AUTH001", "cs"), ("AUTH001", "go"), ("AUTH001", "js"), ("AUTH001", "php"), ("AUTH001", "py"), ("AUTH001", "rb"), ("AUTH001", "rs"), ("ASSERT001", "rs"),
+    ("ASSERT001", "php"), ("ASSERT001", "py"), ("ASSERT001", "cs"), ("AUTH001", "cs"), ("AUTH001", "go"), ("AUTH001", "js"), ("AUTH001", "php"), ("AUTH001", "py"), ("AUTH001", "rb"), ("AUTH001", "rs"), ("ASSERT001", "rs"), ("ASSERT001", "js"),
     ("BIND001", "cs"), ("BIND001", "rb"), ("BIND001", "rs"), ("CLEAR001", "go"), ("CLEAR001", "js"), ("CLEAR001", "php"),
     ("CLEAR001", "py"), ("CLEAR001", "rb"), ("CLEAR001", "cs"), ("CLEAR001", "rs"), ("CMD001", "js"), ("CMD002", "py"), ("BIND001", "go"), ("BIND001", "js"), ("BIND001", "php"), ("BIND001", "py"),
     ("CMD003", "go"), ("CMD004", "php"), ("CMD005", "rb"), ("CMD006", "cs"),
@@ -11709,6 +11709,48 @@ class TestFixtures(unittest.TestCase):
                         f"ASSERT001 missing from fixture lines {sorted(expected_lines - hits)}")
         self.assertEqual({f["severity"] for f in findings
                           if f["rule_id"] == "ASSERT001"}, {"medium"})
+
+    def test_assert001_js(self):
+        """ASSERT001 (issue #969): JS console.assert() guarding auth /
+        request data fires; node:assert/assert.ok(), a real if/throw
+        check, internal-invariant asserts, and assert-shaped text in
+        strings or comments stay silent."""
+        sys.path.insert(0, ROOT)
+        import loophalt
+        src = (
+            "app.get('/admin', (req, res) => {\n"                    # 1 silent
+            "  console.assert(req.user && req.user.isAdmin, 'admin only');\n"  # 2 ASSERT001
+            "  console.assert(session.role === 'admin');\n"           # 3 ASSERT001
+            "  console.assert(token === expected);\n"                 # 4 ASSERT001
+            "  console.assert(req.headers['x-token']);\n"             # 5 ASSERT001
+            "  if (!req.user.isAdmin) { throw new Error('no'); }\n"   # 6 silent
+            "  console.assert(items.length > 0);\n"                   # 7 silent
+            "  assert.ok(req.user && req.user.isAdmin);\n"            # 8 silent
+            "  // console.assert(req.user.isAdmin);\n"                # 9 silent
+            "  const s = \"console.assert(req.user.isAdmin)\";\n"    # 10 silent
+            "  res.send(secret);\n"                                   # 11 silent
+            "});\n"                                                   # 12 silent
+        )
+        with tempfile.NamedTemporaryFile(
+                suffix=".js", mode="w", delete=False) as tmp:
+            tmp.write(src)
+            path = tmp.name
+        try:
+            findings = loophalt.scan_file(path)
+            by_key = {(f.rule_id, f.line): f for f in findings}
+            for ln in (2, 3, 4, 5):
+                self.assertIn(("ASSERT001", ln), by_key,
+                              f"ASSERT001 line {ln} missing")
+                self.assertEqual(by_key[("ASSERT001", ln)].severity,
+                                 "medium")
+            self.assertEqual(
+                [f.rule_id for f in findings if f.line == 2],
+                ["ASSERT001"])
+            for ln in (6, 7, 8, 9, 10):
+                self.assertNotIn(ln, {f.line for f in findings},
+                                 f"line {ln}: safe counterpart flagged")
+        finally:
+            os.unlink(path)
 
     def test_ruby_pctq_strings(self):
         """Ruby %Q{} interpolated strings (issue #202): %Q with any

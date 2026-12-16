@@ -393,3 +393,9 @@ app.post('/users', async (req, res) => {
 var sshCfg = { StrictHostKeyChecking: "no" };
 // BIND001: service bound to all interfaces (issue #583)
 app.listen(3000, "0.0.0.0"); // BIND001
+// --- Issue #969: ASSERT001 console.assert() as auth validation ---
+app.get('/admin', (req, res) => {
+  console.assert(req.user && req.user.isAdmin, 'admin only'); // ASSERT001
+  console.assert(session.role === 'admin'); // ASSERT001
+  res.send(secret);
+});

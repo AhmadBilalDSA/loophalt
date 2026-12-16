@@ -26767,7 +26767,7 @@ _ASSERT001_RE = re.compile(
 
 
 def rule_ASSERT001(ctx):
-    """Assert used as runtime input validation (Python, PHP and Rust)."""
+    """Assert used as runtime input validation (Python, PHP, C# and JS)."""
     out = []
     if ctx.lang == "cs":
         # C# (issue #851): Debug.Assert is conditional on DEBUG and
@@ -26881,6 +26881,37 @@ def rule_ASSERT001(ctx):
                 "Validate with a real if/throw: if (!...) throw ... . "
                 "Keep assert for internal invariants that must never "
                 "fail."))
+        return out
+    if ctx.lang == "js":
+        # JavaScript (issue #969): Node's console.assert() only logs
+        # to stderr when the condition is falsy and execution
+        # continues, so it is no guard at all -- unlike node:assert /
+        # assert.ok(), which throw. The keyword list mirrors the
+        # C#/PHP branches: only a console.assert whose condition
+        # mentions req / user / auth / token / permission / role /
+        # session / input values fires; a pure internal invariant
+        # stays silent.
+        pat = re.compile(
+            r"\bconsole\.assert\s*\(.*\b("
+            r"req\.|request\.|input\b|params?\b|args\b|"
+            r"headers?\b|cookies?\b|session\b|user\b|auth|token|"
+            r"password|permission|role\b|isAdmin|isAuthenticated|"
+            r"currentUser)",
+            re.I)
+        for i, line in enumerate(ctx.lines, 1):
+            code = _strip_line_comment(line, ("//",))
+            m = pat.search(code)
+            if not m or _in_string(code, m.start(), "js"):
+                continue
+            out.append(ctx.hit(
+                "ASSERT001", "medium",
+                "assert used as runtime validation", i,
+                "Node's console.assert() only logs to stderr and "
+                "execution continues, so a check guarding user "
+                "input, auth or permissions is no guard at all.",
+                "Validate with a real if/throw: if (!...) throw ... . "
+                "Keep console.assert for internal invariants that "
+                "must never fail, or use node:assert, which throws."))
         return out
     pat = _ASSERT001_RE
     for i, line in enumerate(ctx.lines, 1):
@@ -28479,7 +28510,7 @@ RULES = [
     ("PLG001", ("go",), rule_PLG001),
     ("LIB002", ("rs",), rule_LIB002),
     ("EXC001", ("py", "js", "php", "go", "cs"), rule_EXC001),
-    ("ASSERT001", ("py", "php", "cs", "rs"), rule_ASSERT001),
+    ("ASSERT001", ("py", "php", "cs", "rs", "js"), rule_ASSERT001),
     ("CLEAR001", ("js", "py", "go", "php", "rb", "cs", "rs"), rule_CLEAR001),
     ("DOCK001", ("docker",), rule_DOCK001),
     ("DOCK002", ("docker",), rule_DOCK002),
