@@ -325,7 +325,7 @@ EXPECTED = {
                    "REDOS001", "REDOS002", "LOG001", "LOG002", "ZIP001", "TLS002", "CRY001", "CRY005",
                    "LDAP001", "CSRF001", "HDR001", "DESER001", "DBG001",
                    "CRY002", "CRY003", "SEC003", "SEC004", "XPATH001", "CRY006", "EVAL005",
-                   "EXTRACT001", "LS001", "MSG001", "CLEAR001", "CRY007", "SEC007", "EVAL008", "TIMEOUT001", "DOS001", "TMO001", "LIB001", "CRY008", "CRY009", "CRY010", "CRY011", "TLS006"},
+                   "EXTRACT001", "LS001", "MSG001", "WS002", "CLEAR001", "CRY007", "SEC007", "EVAL008", "TIMEOUT001", "DOS001", "TMO001", "LIB001", "CRY008", "CRY009", "CRY010", "CRY011", "TLS006"},
     "ts_vuln.ts": {"SQLI001", "SSRF001", "PATH001", "PATH002", "HDR001"},
     "ts_vuln.mts": {"SQLI001", "SSRF001", "PATH001", "PATH002", "HDR001"},
     "ts_vuln.cts": {"SQLI001", "SSRF001", "PATH001", "PATH002", "HDR001"},
@@ -490,7 +490,7 @@ PINNED_MATRIX = {
     ("KUB004", "yaml"), ("KUB007", "yaml"), ("KUB006", "yaml"), ("KUB016", "yaml"), ("LDAP001", "js"), ("LDAP001", "php"), ("LDAP001", "py"),
     ("LDAP001", "rb"), ("LDAP001", "cs"), ("LDAP001", "rs"), ("LOG001", "go"), ("LOG001", "js"), ("LOG001", "php"),
     ("LOG001", "py"), ("LOG001", "rb"), ("LOG001", "cs"), ("LOG001", "rs"), ("LOG002", "go"), ("LOG002", "js"), ("LOG002", "php"),
-    ("LOG002", "py"), ("LOG002", "rb"), ("LOG002", "cs"), ("LOG002", "rs"), ("LS001", "js"), ("MASS001", "go"), ("MASS001", "php"), ("MASS001", "py"), ("MASS001", "rb"), ("MASS001", "rs"), ("MSG001", "js"),
+    ("LOG002", "py"), ("LOG002", "rb"), ("LOG002", "cs"), ("LOG002", "rs"), ("LS001", "js"), ("MASS001", "go"), ("MASS001", "php"), ("MASS001", "py"), ("MASS001", "rb"), ("MASS001", "rs"), ("MSG001", "js"), ("WS002", "js"),
     ("NOSQL001", "cs"), ("NOSQL001", "go"), ("NOSQL001", "js"), ("NOSQL001", "php"), ("NOSQL001", "py"),
     ("PATH001", "go"), ("PATH001", "js"), ("PATH001", "php"), ("PATH001", "py"), ("PATH001", "rb"),
     ("PATH001", "rs"), ("PATH002", "go"), ("PATH002", "js"), ("PATH002", "php"),
@@ -1442,6 +1442,48 @@ class TestFixtures(unittest.TestCase):
         _code, findings = scan(os.path.join(FIX, "js_clean.js"))
         self.assertEqual([f for f in findings if f["rule_id"] == "MSG001"], [])
 
+    def test_ws002_verify_client_accepts_every_origin(self):
+        """WS002 (issue #1139): a ws verifyClient that unconditionally
+        accepts -- () => true, function () { return true; }, and the
+        callback form cb(true) -- fires. An origin-allowlist check, a
+        conditional callback, no verifyClient at all, a commented-out
+        form and the pattern named in a string stay silent."""
+        code = (
+            "const a = new WebSocketServer({ verifyClient: () => true });\n"  # 1 WS002
+            "const b = new WebSocketServer({ verifyClient: function () { return true; } });\n"  # 2 WS002
+            "const c = new WebSocketServer({ verifyClient: (info, cb) => cb(true) });\n"  # 3 WS002
+            "const d = new WebSocketServer({\n"  # 4 WS002
+            "  verifyClient: (info, done) => {\n"  # 5
+            "    done(true);\n"  # 6
+            "  },\n"  # 7
+            "});\n"  # 8
+            "const e = new WebSocketServer({ verifyClient: (info) => allowed.includes(info.origin) });\n"  # 9 silent
+            "const f = new WebSocketServer({ verifyClient: (info, cb) => { if (allowed.includes(info.origin)) cb(true); else cb(false, 403); } });\n"  # 10 silent
+            "const g = new WebSocketServer({ port: 8080 });\n"  # 11 silent
+            "// const h = new WebSocketServer({ verifyClient: () => true });\n"  # 12 silent
+            "const note = \"verifyClient: () => true\";\n"  # 13 silent
+            "const i = new WebSocketServer({ verifyClient: () => false });\n"  # 14 silent
+        )
+        findings = self._scan_source(code, ".js")
+        ws = [f for f in findings if f["rule_id"] == "WS002"]
+        self.assertEqual(sorted(f["line"] for f in ws), [1, 2, 3, 5])
+        self.assertEqual({f["severity"] for f in ws}, {"high"})
+        # Fixture lines marked WS002 must fire on their own line, and
+        # the clean fixture must not fire WS002 at all.
+        _code, findings = scan(os.path.join(FIX, "js_vuln.js"))
+        hits = {f["line"] for f in findings if f["rule_id"] == "WS002"}
+        with open(os.path.join(FIX, "js_vuln.js"), encoding="utf-8") as fh:
+            lines = fh.readlines()
+        expected_lines = {
+            i for i, line in enumerate(lines, 1)
+            if line.rstrip().endswith("// WS002")
+        }
+        self.assertTrue(expected_lines.issubset(hits),
+                        f"WS002 missing from fixture lines {sorted(expected_lines - hits)}")
+        _code, findings = scan(os.path.join(FIX, "js_clean.js"))
+        self.assertEqual([f for f in findings if f["rule_id"] == "WS002"], [])
+
+
     def test_ruby_path001(self):
         """PATH001 (issue #206): Ruby file sinks fire on a tainted path
         (variable, direct source, interpolation, concat, command-style
@@ -2009,8 +2051,8 @@ class TestFixtures(unittest.TestCase):
         self.assertTrue(results, "SARIF has no results")
         self.assertTrue(all("ruleId" in r for r in results))
         # every rule carries full metadata, not just the ones that fired
-        self.assertEqual(len(rules), 139, "SARIF should list all 139 rules")
-        self.assertEqual(len({r["id"] for r in rules}), 139,
+        self.assertEqual(len(rules), 140, "SARIF should list all 140 rules")
+        self.assertEqual(len({r["id"] for r in rules}), 140,
                          "SARIF rule IDs must be unique")
         for rule in rules:
             with self.subTest(rule=rule["id"]):
@@ -2332,7 +2374,7 @@ class TestFixtures(unittest.TestCase):
         validate_sarif(doc, self)
 
     def test_sarif_zero_findings_full_rules(self):
-        """A clean scan (0 results) still lists all 139 rules with full        descriptions and help links (issue #7), and the empty document
+        """A clean scan (0 results) still lists all 140 rules with full        descriptions and help links (issue #7), and the empty document
         validates — zero results is a valid SARIF document, not a
         defect (Sourcery follow-up to PRs #65/#67)."""
         code, sarif = scan_sarif(os.path.join(FIX, "py_clean.py"))
@@ -2340,7 +2382,7 @@ class TestFixtures(unittest.TestCase):
         rules = sarif["runs"][0]["tool"]["driver"]["rules"]
         self.assertEqual(sarif["runs"][0]["results"], [])
         validate_sarif(sarif, self)
-        self.assertEqual(len(rules), 139)
+        self.assertEqual(len(rules), 140)
         self.assertTrue(all(
             r.get("fullDescription", {}).get("text", "").strip()
             and r.get("help", {}).get("text", "").strip()
@@ -2751,7 +2793,7 @@ class TestFixtures(unittest.TestCase):
             [sys.executable, SCANNER, "scan", "--rules", "."],
             capture_output=True, text=True, cwd=ROOT)
         self.assertEqual(proc.returncode, 0)
-        self.assertIn("139 rules total", proc.stdout)
+        self.assertIn("140 rules total", proc.stdout)
         total = re.search(r"\b(\d+) rules total\b", proc.stdout)
         self.assertIsNotNone(total, "--rules output has no rule count")
         with open(os.path.join(ROOT, "action.yml"), encoding="utf-8") as fh:
@@ -3092,8 +3134,8 @@ class TestFixtures(unittest.TestCase):
             capture_output=True, text=True, cwd=ROOT)
         self.assertEqual(proc.returncode, 0)
         ids = sorted(set(re.findall(r"\b[A-Z]+\d{3}\b", proc.stdout)))
-        self.assertEqual(len(ids), 139,
-                         "--rules should list 139 rule IDs")
+        self.assertEqual(len(ids), 140,
+                         "--rules should list 140 rule IDs")
         for rid in ids:
             with self.subTest(rule=rid):
                 proc = subprocess.run(

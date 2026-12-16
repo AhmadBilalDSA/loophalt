@@ -365,3 +365,9 @@ window.postMessage({ type: 'auth', token: token }, '*'); // MSG001
 frame.contentWindow.postMessage(buildMessage('auth', token), '*'); // MSG001
 frame.contentWindow.postMessage({ type: 'auth', token: token }, '*', [port]); // MSG001
 window.postMessage({ type: 'auth', token: token }, { targetOrigin: '*' }); // MSG001
+
+// --- Issue #1139: WS002 ws verifyClient accepts every origin ---
+const { WebSocketServer } = require('ws');
+const wssAny = new WebSocketServer({ port: 8080, verifyClient: () => true }); // WS002
+const wssFn = new WebSocketServer({ port: 8081, verifyClient: function () { return true; } }); // WS002
+const wssCb = new WebSocketServer({ port: 8082, verifyClient: (info, cb) => cb(true) }); // WS002

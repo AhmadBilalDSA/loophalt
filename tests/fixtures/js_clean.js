@@ -252,3 +252,12 @@ window.postMessage(['auth', '*', 'extra'], 'https://app.example.com'); // MSG001
 window.postMessage({ type: 'auth', token: token }, { targetOrigin: 'https://app.example.com' }); // MSG001-safe: exact targetOrigin
 worker.postMessage({ type: 'auth', token: token }, [port]); // MSG001-safe: Worker transfer list, no target origin
 worker.postMessage({ type: 'auth', token: token }, { transfer: [port] }); // MSG001-safe: Worker transfer options
+
+// --- Issue #1139: WS002 safe counterparts (must stay silent) ---
+const { WebSocketServer: WsServerClean } = require('ws');
+const allowedWsOrigins = ['https://app.example.com'];
+const wssChecked = new WsServerClean({ port: 8083, verifyClient: (info) => allowedWsOrigins.includes(info.origin) }); // WS002-safe: origin allowlist
+const wssCheckedCb = new WsServerClean({ port: 8084, verifyClient: (info, cb) => { if (allowedWsOrigins.includes(info.origin)) cb(true); else cb(false, 403); } }); // WS002-safe: conditional callback
+const wssNoVerify = new WsServerClean({ port: 8085 }); // WS002-safe: no verifyClient at all
+// const wssCommented = new WsServerClean({ verifyClient: () => true }); // WS002-safe: commented out
+const wsNote = "verifyClient: () => true"; // WS002-safe: named in a string

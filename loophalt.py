@@ -25912,6 +25912,184 @@ def rule_MSG001(ctx):
     return out
 
 
+def rule_WS002(ctx):
+    """ws verifyClient that unconditionally accepts every origin.
+
+    Only an unconditional accept fires: an arrow/function whose whole
+    body is `return true`, an expression body of `true`, or a callback
+    form whose whole body calls the callback with `true` (cb(true)).
+    A verifyClient that inspects info.origin (allowlist or any other
+    condition), one that rejects, and no verifyClient at all (absence
+    alone is not flagged -- many deployments authenticate on
+    connection) stay silent, as do commented-out forms (ctx.lines
+    blanks comments) and the pattern named only in a string (string
+    contents are masked before matching, while a quoted
+    "verifyClient" key still counts). Multi-line bodies fire on the
+    line verifyClient starts.
+    """
+    text = "\n".join(ctx.lines)
+    if "verifyClient" not in text:
+        return []
+    # A quoted key is still the option; unquote it (same length, so
+    # offsets and line numbers never shift), then mask every other
+    # string literal so a pattern named in a string cannot fire.
+    text = re.sub(r"(['\"`])verifyClient\1",
+                  lambda m: " verifyClient ", text)
+    chars = list(text)
+    i, n = 0, len(text)
+    while i < n:
+        if text[i] in "'\"`":
+            quote, j = text[i], i + 1
+            while j < n:
+                if text[j] == "\\":
+                    j += 2
+                    continue
+                if text[j] == quote:
+                    j += 1
+                    break
+                if text[j] == "\n" and quote != "`":
+                    break
+                j += 1
+            for k in range(i, min(j, n)):
+                if chars[k] != "\n":
+                    chars[k] = " "
+            i = j
+        else:
+            i += 1
+    code = "".join(chars)
+
+    def matching(pos, open_ch, close_ch):
+        depth = 0
+        for k in range(pos, n):
+            if code[k] == open_ch:
+                depth += 1
+            elif code[k] == close_ch:
+                depth -= 1
+                if depth == 0:
+                    return k
+        return None
+
+    def callback_name(params):
+        parts = [p.strip() for p in params.split(",") if p.strip()]
+        if len(parts) >= 2:
+            m = re.match(r"([A-Za-z_$][\w$]*)", parts[1])
+            if m:
+                return m.group(1)
+        return None
+
+    def accepts(body, cb):
+        names = {cb} if cb else {"cb", "callback"}
+        stmt = body.strip().strip(";").strip()
+        if re.fullmatch(r"\(?\s*true\s*\)?", stmt):
+            return True
+        for name in names:
+            pat = (r"(?:return\s+)?" + re.escape(name) +
+                   r"\s*\(\s*true\s*(?:,[^)]*)?\)")
+            if re.fullmatch(pat, stmt, re.S):
+                return True
+        return False
+
+    out, seen_lines = [], set()
+    for m in re.finditer(r"\bverifyClient\b", code):
+        rest = code[m.end():]
+        head = re.match(
+            r"\s*(?::|=)?\s*(?:async\s+)?"
+            r"(?:function\s*\*?\s*(?:[A-Za-z_$][\w$]*)?\s*)?",
+            rest)
+        pos = m.end() + head.end()
+        params, body = None, None
+        if pos < n and code[pos] == "(":
+            close = matching(pos, "(", ")")
+            if close is None:
+                continue
+            params = code[pos + 1:close]
+            after = close + 1
+            arrow = re.match(r"\s*=>", code[after:])
+            brace = re.match(r"\s*\{", code[after:])
+            if arrow:
+                start = after + arrow.end()
+                nxt = re.match(r"\s*\{", code[start:])
+                if nxt:
+                    bstart = start + nxt.end() - 1
+                    bend = matching(bstart, "{", "}")
+                    if bend is None:
+                        continue
+                    body = code[bstart + 1:bend]
+                else:
+                    depth, k = 0, start
+                    while k < n:
+                        ch = code[k]
+                        if ch in "([{":
+                            depth += 1
+                        elif ch in ")]}":
+                            if depth == 0:
+                                break
+                            depth -= 1
+                        elif depth == 0 and ch in ",;":
+                            break
+                        k += 1
+                    body = code[start:k]
+            elif brace:
+                # function body, or method shorthand verifyClient() {}
+                bstart = after + brace.end() - 1
+                bend = matching(bstart, "{", "}")
+                if bend is None:
+                    continue
+                body = code[bstart + 1:bend]
+            else:
+                continue
+        else:
+            single = re.match(r"([A-Za-z_$][\w$]*)\s*=>", code[pos:])
+            if not single:
+                continue
+            params = single.group(1)
+            start = pos + single.end()
+            nxt = re.match(r"\s*\{", code[start:])
+            if nxt:
+                bstart = start + nxt.end() - 1
+                bend = matching(bstart, "{", "}")
+                if bend is None:
+                    continue
+                body = code[bstart + 1:bend]
+            else:
+                depth, k = 0, start
+                while k < n:
+                    ch = code[k]
+                    if ch in "([{":
+                        depth += 1
+                    elif ch in ")]}":
+                        if depth == 0:
+                            break
+                        depth -= 1
+                    elif depth == 0 and ch in ",;":
+                        break
+                    k += 1
+                body = code[start:k]
+        # A block body must be a lone accept statement: strip a
+        # leading return for the `return true` form, then judge.
+        stmt = body.strip()
+        inner = re.sub(r"^return\s+", "", stmt)
+        if not (accepts(inner, callback_name(params)) or
+                accepts(stmt, callback_name(params))):
+            continue
+        lineno = code.count("\n", 0, m.start()) + 1
+        if lineno in seen_lines:
+            continue
+        seen_lines.add(lineno)
+        out.append(ctx.hit(
+            "WS002", "high",
+            "WebSocket verifyClient accepts every origin", lineno,
+            "verifyClient unconditionally accepts the handshake, so "
+            "any website can open an authenticated WebSocket with "
+            "the victim's cookies -- cross-site WebSocket hijacking "
+            "(the same-origin policy does not apply to WebSocket "
+            "handshakes).",
+            "Check info.origin against an allowlist of your own "
+            "origins in verifyClient and reject everything else "
+            "(return false, or cb(false, 403))."))
+    return out
+
+
 def rule_PPROF001(ctx):
     """Go net/http/pprof exposed."""
     pats = {"go": [
@@ -26095,6 +26273,7 @@ RULES = [
     ("XSS008", ("cs",), rule_XSS008),
     ("LS001", ("js",), rule_LS001),
     ("MSG001", ("js",), rule_MSG001),
+    ("WS002", ("js",), rule_WS002),
     ("PPROF001", ("go",), rule_PPROF001),
     ("EXTRACT001", ("py", "js"), rule_EXTRACT001),
     ("TF001", ("tf",), rule_TF001),
@@ -26157,6 +26336,8 @@ RULE_CWE = {
     # postMessage origin (CWE-707), pprof exposure (CWE-489 family —
     # debug code in production), zip-slip extraction (CWE-22).
     "XSS007": "CWE-79", "LS001": "CWE-922", "MSG001": "CWE-707",
+    # Missing origin validation in WebSockets (CWE-1385).
+    "WS002": "CWE-1385",
     "PPROF001": "CWE-489", "EXTRACT001": "CWE-22",
     # IaC wave (2026-12-01): public ACL (CWE-732), open ingress and
     # host namespaces (CWE-200), unencrypted storage (CWE-311),
@@ -26360,6 +26541,7 @@ _CWE_NAMES = {
     "CWE-1321": "Improperly Controlled Modification of Object "
                 "Prototype Attributes ('Prototype Pollution')",
     "CWE-1333": "Inefficient Regular Expression Complexity",
+    "CWE-1385": "Missing Origin Validation in WebSockets",
     "CWE-1336": "Improper Neutralization of Special Elements Used in "
                 "a Template Engine",
 }
