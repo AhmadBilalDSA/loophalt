@@ -51,6 +51,12 @@ cipher = OpenSSL::Cipher.new('aes-256-gcm')
 cipher2 = OpenSSL::Cipher::AES256.new
 otp = SecureRandom.random_number(1_000_000)
 
+# A fresh random IV per message stays clean (CRY005).
+cipher = OpenSSL::Cipher.new('aes-256-cbc')
+cipher.iv = SecureRandom.random_bytes(16)
+random_iv = OpenSSL::Random.random_bytes(cipher.iv_len)
+cipher.iv = random_iv
+
 # verified JWT with a real key and a pinned algorithm is safe
 claims = JWT.decode(token, key, true, algorithm: 'HS256')
 example = "JWT.decode(token, nil, false, algorithm: 'none')"
@@ -426,3 +432,9 @@ example = "Nokogiri::XML(xml, nil, nil, Nokogiri::XML::ParseOptions::NOENT)" # s
 # --- Issue #211: JWT.decode with a key verifies the signature ---
 JWT.decode(token, key) # JWT001-safe: key given, verification on
 JWT.decode(token, key, true, algorithm: 'HS256') # JWT001-safe
+
+File.read("/etc/hosts") # safe: literal path
+File.read(File.join("uploads", File.basename(params[:f]))) # safe: basename
+safe_name = File.basename(params[:name])
+File.read("uploads/" + safe_name) # safe: basename'd var
+File.read("uploads/#{File.basename(params[:file])}") # safe: basename in interpolation

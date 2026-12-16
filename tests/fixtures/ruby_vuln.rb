@@ -71,6 +71,14 @@ cipher2 = OpenSSL::Cipher.new('rc4') # CRY003 (RC4 cipher name)
 cipher3 = OpenSSL::Cipher::DES.new # CRY003 (DES class)
 cipher4 = OpenSSL::Cipher::RC4.new # CRY003 (RC4 class)
 
+cipher = OpenSSL::Cipher.new('aes-256-cbc')
+cipher.iv = "\0" * 16 # CRY005 (zero IV into CBC)
+cipher.iv = "\x00" * cipher.iv_len # CRY005 (zero IV, iv_len form)
+zero_iv = "\0" * 16
+cipher.iv = zero_iv # CRY005 (tracked zero IV variable)
+des_cipher = OpenSSL::Cipher.new('des-ede3-cbc') # CRY005 (DES cipher)
+OpenSSL::Cipher::DES.new # CRY005 (DES cipher class)
+
 @user = User.new(params[:user]) # MASS001 (raw params)
 @account.update(params[:account]) # MASS001
 User.create(params[:user]) # MASS001
@@ -540,3 +548,12 @@ rexml_doc4 = REXML::Document.new( # XXE001 (multi-line)
 JWT.decode(token, nil, false) # JWT001 (nil key, verification off)
 JWT.decode(token, key, false) # JWT001 (third argument false)
 JWT.decode(token, nil, true) # JWT001 (nil key leaves nothing to verify)
+
+f = params[:file] # tainted
+File.read("/var/data/" + f) # PATH002 (tainted concat into path)
+File.read(File.join("uploads", params[:f])) # PATH002 (File.join)
+File.read("uploads/#{params[:file]}") # PATH002 (interpolation)
+path = "uploads/" + params[:file]
+File.read(path) # PATH002 (joined var)
+File.read("/etc/hosts") # safe: literal path
+File.read(File.join("uploads", File.basename(params[:f]))) # safe: basename
