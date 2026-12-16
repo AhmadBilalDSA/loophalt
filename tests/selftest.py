@@ -387,7 +387,7 @@ EXPECTED = {
     "v2_vuln.go": {"SSTI001", "CORS002", "CMP001", "XSS005", "HDR002", "CRLF001"},
     "ruby_vuln.rb": {"SEC006", "CMD005", "EVAL004", "EVAL007", "SQLI005", "DESER003", "RAND005", "CRY001", "CRY002", "CRY003", "MASS001",
                      "DISP001", "REDIR001", "CLEAR001", "TLS001", "JWT002", "PATH001", "ERR001", "LDAP001", "TLS002", "TLS003", "CRLF001",
-                     "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "CRY004", "CRY006", "CRY007", "REDOS001", "ZIP001", "LOG001", "LOG002", "SSRF001", "XPATH001", "XSS007", "REDOS002", "TIMEOUT001", "UPL001", "BIND001", "SSTI001", "CORS001", "CORS002", "CSRF002", "DBG001", "AUTH001", "CMP001", "SEC007", "COOKIE001", "XSS005", "HDR002", "CRY008", "CRY009", "CRY010", "CRY011", "SES001", "XXE001"},
+                     "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "CRY004", "CRY006", "CRY007", "REDOS001", "ZIP001", "LOG001", "LOG002", "SSRF001", "XPATH001", "XSS007", "REDOS002", "TIMEOUT001", "UPL001", "BIND001", "SSTI001", "CORS001", "CORS002", "CSRF002", "DBG001", "AUTH001", "CMP001", "SEC007", "COOKIE001", "XSS005", "HDR002", "CRY008", "CRY009", "CRY010", "CRY011", "SES001", "XXE001", "JWT001"},
     "ruby_vuln.erb": {"CMD005", "SQLI005", "EVAL004", "DESER003", "RAND005", "XSS007", "SSTI001", "MASS001", "XSS005"},    "cs_vuln.cs": {"CRY004", "CRY005", "SEC006", "CMD006", "SQLI006", "XSS008", "DESER004", "TLS005", "LOG001",
                    "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "CRY001", "CRY002", "CRY003",
                    "CRY006", "CRY007", "AUTH001", "NOSQL001", "EXC001", "LDAP001", "UPL001", "PATH002", "REDIR001", "JWT001", "SSRF001", "BIND001", "JWT002", "TIMEOUT001", "XPATH001", "XXE001", "TLS002", "CLEAR001", "LOG002", "CMP001", "DBG001", "CRLF001", "ZIP001", "PERM001", "DESER001", "ASSERT001", "DISP001", "XSS005", "DOS001", "SSH001", "CORS002", "SSTI001", "SEC007", "ERR001", "CRY008", "CRY009", "CRY010", "CRY011", "REDOS001", "CSRF001", "REDOS002", "HDR002", "REDOS003", "EVAL001", "COOKIE001"},
@@ -484,7 +484,7 @@ PINNED_MATRIX = {
     ("HDR001", "go"), ("HDR001", "js"), ("HDR001", "php"), ("HDR001", "py"),
     ("HDR001", "cs"), ("HDR001", "rs"),
     ("HDR002", "go"), ("HDR002", "js"), ("HDR002", "py"), ("HDR002", "php"), ("HDR002", "rb"), ("HDR002", "cs"), ("HDR002", "rs"), ("JWT001", "cs"), ("JWT001", "go"), ("JWT001", "js"), ("JWT001", "php"), ("JWT001", "py"),
-     ("JWT001", "rs"),
+     ("JWT001", "rb"), ("JWT001", "rs"),
     ("JWT002", "go"), ("JWT002", "js"), ("JWT002", "php"), ("JWT002", "py"),
     ("JWT002", "rb"), ("KUB001", "yaml"), ("KUB002", "yaml"), ("KUB003", "yaml"),
     ("KUB004", "yaml"), ("KUB007", "yaml"), ("KUB006", "yaml"), ("KUB016", "yaml"), ("LDAP001", "js"), ("LDAP001", "php"), ("LDAP001", "py"),
@@ -1920,7 +1920,9 @@ class TestFixtures(unittest.TestCase):
     def test_ruby_jwt002_disabled_verify_with_nested_token_expression(self):
         findings = self._scan_source(
             "JWT.decode(token.strip(), nil, false)\n", ".rb")
-        self.assertEqual([f["rule_id"] for f in findings], ["JWT002"])
+        # JWT001 fires too: nil key and verify=false (issue #211).
+        self.assertEqual(
+            sorted(f["rule_id"] for f in findings), ["JWT001", "JWT002"])
 
     def test_ruby_jwt002_does_not_scan_unbalanced_heredoc_or_regex_quotes(self):
         samples = (
@@ -1934,7 +1936,9 @@ class TestFixtures(unittest.TestCase):
         for code, expected_line in samples:
             with self.subTest(expected_line=expected_line):
                 findings = self._scan_source(code, ".rb")
-                self.assertEqual([f["rule_id"] for f in findings], ["JWT002"])
+                self.assertEqual(
+                    sorted(f["rule_id"] for f in findings),
+                    ["JWT001", "JWT002"])
                 self.assertEqual(findings[0]["line"], expected_line)
 
     def test_ruby_jwt002_masks_complete_heredoc_bodies(self):
@@ -23216,6 +23220,54 @@ class TestIssue1022Dock001(unittest.TestCase):
         self.assertEqual(len(hits), 1)
         self.assertEqual(hits[0]["line"], 3)
 
+
+
+class TestIssue211Jwt001Ruby(unittest.TestCase):
+    """JWT001 (Ruby): JWT.decode with a nil key or a false verify arg."""
+
+    def _jwt001(self, src):
+        sys.path.insert(0, ROOT)
+        import loophalt
+        ctx = loophalt.Ctx("case.rb", "rb", src.splitlines())
+        return [f for f in loophalt.rule_JWT001(ctx)
+                if f.rule_id == "JWT001"]
+
+    def test_nil_key_is_flagged(self):
+        for code in (
+            "JWT.decode(token, nil, false)\n",
+            "JWT.decode(token, nil, true, algorithm: 'HS256')\n",
+            "JWT.decode(token, nil)\n",
+        ):
+            with self.subTest(code=code):
+                self.assertEqual(len(self._jwt001(code)), 1)
+
+    def test_false_verify_argument_is_flagged(self):
+        self.assertEqual(
+            len(self._jwt001("JWT.decode(token, key, false)\n")), 1)
+
+    def test_verified_decode_stays_silent(self):
+        for code in (
+            "JWT.decode(token, key)\n",
+            "JWT.decode(token, key, true, algorithm: 'HS256')\n",
+            "JWT.decode(token, ENV['JWT_SECRET'], true)\n",
+        ):
+            with self.subTest(code=code):
+                self.assertEqual(self._jwt001(code), [])
+
+    def test_comments_strings_and_heredocs_are_not_flagged(self):
+        code = (
+            "# JWT.decode(token, nil, false)\n"
+            "example = \"JWT.decode(token, nil, false)\"\n"
+            "message = <<~TXT\n"
+            "  JWT.decode(token, nil, false)\n"
+            "TXT\n"
+        )
+        self.assertEqual(self._jwt001(code), [])
+
+    def test_line_number_of_a_flagged_call(self):
+        code = "token = params[:token]\nJWT.decode(token, key, false)\n"
+        hits = self._jwt001(code)
+        self.assertEqual([h.line for h in hits], [2])
 
 
 if __name__ == "__main__":
