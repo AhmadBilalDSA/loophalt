@@ -394,7 +394,7 @@ EXPECTED = {
                      "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "CRY004", "CRY006", "CRY007", "REDOS001", "ZIP001", "LOG001", "LOG002", "SSRF001", "XPATH001", "XSS007", "REDOS002", "TIMEOUT001", "UPL001", "BIND001", "SSTI001", "CORS001", "CORS002", "CSRF002", "DBG001", "AUTH001", "CMP001", "SEC007", "COOKIE001", "XSS005", "HDR002", "CRY008", "CRY009", "CRY010", "CRY011", "SES001", "XXE001", "JWT001", "CRY005", "SSH001", "LIB001", "DOS001"},
     "ruby_vuln.erb": {"CMD005", "SQLI005", "EVAL004", "DESER003", "RAND005", "XSS007", "SSTI001", "MASS001", "XSS005"},    "cs_vuln.cs": {"CRY004", "CRY005", "SEC006", "CMD006", "SQLI006", "XSS008", "DESER004", "TLS005", "LOG001",
                    "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "CRY001", "CRY002", "CRY003",
-                   "CRY006", "CRY007", "AUTH001", "NOSQL001", "EXC001", "LDAP001", "UPL001", "PATH002", "REDIR001", "JWT001", "SSRF001", "BIND001", "JWT002", "TIMEOUT001", "XPATH001", "XXE001", "TLS002", "CLEAR001", "LOG002", "CMP001", "DBG001", "CRLF001", "ZIP001", "PERM001", "DESER001", "ASSERT001", "DISP001", "XSS005", "DOS001", "SSH001", "CORS002", "SSTI001", "SEC007", "ERR001", "CRY008", "CRY009", "CRY010", "CRY011", "REDOS001", "CSRF001", "REDOS002", "HDR002", "REDOS003", "EVAL001", "COOKIE001", "CORS001", "MASS001"},
+                   "CRY006", "CRY007", "AUTH001", "NOSQL001", "EXC001", "LDAP001", "UPL001", "PATH002", "REDIR001", "JWT001", "SSRF001", "BIND001", "JWT002", "TIMEOUT001", "XPATH001", "XXE001", "TLS002", "CLEAR001", "LOG002", "CMP001", "DBG001", "CRLF001", "ZIP001", "PERM001", "DESER001", "ASSERT001", "DISP001", "XSS005", "DOS001", "SSH001", "CORS002", "SSTI001", "SEC007", "ERR001", "CRY008", "CRY009", "CRY010", "CRY011", "REDOS001", "CSRF001", "REDOS002", "HDR002", "REDOS003", "EVAL001", "COOKIE001", "CORS001", "MASS001", "CSRF002"},
     "cs_razor_vuln.cshtml": {"XSS005"},
     "cs_bare_vuln.cs": {"HDR001", "SEC002"},
     "rs_vuln.rs": {"SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006",
@@ -476,7 +476,7 @@ PINNED_MATRIX = {
     ("CRY006", "go"), ("CRY006", "js"), ("CRY006", "php"), ("CRY006", "py"),
     ("CRY006", "rb"), ("CRY006", "rs"), ("CRY007", "cs"), ("CRY007", "go"), ("CRY007", "js"),
     ("CRY007", "php"), ("CRY007", "py"), ("CRY007", "rb"), ("CRY007", "rs"), ("CRY008", "js"), ("CRY008", "py"), ("CRY008", "go"), ("CRY008", "php"), ("CRY008", "cs"), ("CRY008", "rb"), ("CRY008", "rs"), ("CRY009", "js"), ("CRY009", "py"), ("CRY009", "go"), ("CRY009", "php"), ("CRY009", "cs"), ("CRY009", "rb"), ("CRY009", "rs"), ("CRY010", "js"), ("CRY010", "py"), ("CRY010", "go"), ("CRY010", "php"), ("CRY010", "cs"), ("CRY010", "rb"), ("CRY010", "rs"), ("CRY011", "js"), ("CRY011", "py"), ("CRY011", "go"), ("CRY011", "php"), ("CRY011", "cs"), ("CRY011", "rb"), ("CRY011", "rs"), ("CSRF001", "go"), ("CSRF001", "js"),
-    ("CSRF001", "php"), ("CSRF001", "py"), ("CSRF001", "rs"), ("CSRF001", "cs"), ("CSRF001", "rb"), ("CSRF002", "rb"), ("CSRF002", "py"), ("CSRF002", "go"), ("DBG001", "go"), ("DBG001", "js"),    ("DBG001", "php"), ("DBG001", "py"), ("DBG001", "rb"), ("DBG001", "cs"), ("DBG001", "rs"), ("DESER001", "js"), ("DESER001", "php"), ("DESER001", "py"), ("DESER001", "cs"),
+    ("CSRF001", "php"), ("CSRF001", "py"), ("CSRF001", "rs"), ("CSRF001", "cs"), ("CSRF001", "rb"), ("CSRF002", "rb"), ("CSRF002", "py"), ("CSRF002", "go"), ("DBG001", "go"), ("DBG001", "js"),    ("DBG001", "php"), ("DBG001", "py"), ("DBG001", "rb"), ("DBG001", "cs"), ("DBG001", "rs"), ("DESER001", "js"), ("DESER001", "php"), ("DESER001", "py"), ("DESER001", "cs"), ("CSRF002", "cs"),
     ("DESER002", "js"), ("DESER002", "py"), ("DESER003", "rb"), ("DESER004", "cs"),
     ("DISP001", "cs"), ("DISP001", "go"), ("DISP001", "php"), ("DISP001", "py"), ("DISP001", "rb"), ("DISP001", "rs"), ("DOCK001", "docker"), ("DOCK002", "docker"),
     ("DOCK003", "docker"), ("DOCK004", "docker"), ("DOCK005", "docker"), ("DOCK013", "docker"), ("DOS001", "go"), ("DOS001", "py"), ("DOS001", "cs"), ("DOS001", "js"), ("PLG001", "go"), ("LIB002", "rs"), ("DESER005", "rs"), ("DOS001", "php"), ("DOCK006", "docker"), ("DOCK007", "docker"), ("DOS001", "rb"), ("DISP001", "js"),
@@ -6619,6 +6619,46 @@ class TestFixtures(unittest.TestCase):
                           "live sink next to the comment must still fire")
         finally:
             os.unlink(path)
+
+    def test_cs_csrf002_ignore_antiforgery_token(self):
+        """Issue #972: [IgnoreAntiforgeryToken] fires CSRF002 in C# at
+        controller and action level, combined with other attributes,
+        fully qualified, and with the Attribute suffix — while
+        [ValidateAntiForgeryToken] / [AutoValidateAntiforgeryToken],
+        a commented-out attribute, the name inside a string, and a
+        class definition stay silent."""
+        vuln = (
+            "[IgnoreAntiforgeryToken]\n"
+            "public class TransferController : Controller { }\n"
+            "[HttpPost, IgnoreAntiforgeryToken]\n"
+            "public IActionResult Transfer() { return Ok(); }\n"
+            "[Microsoft.AspNetCore.Mvc.IgnoreAntiforgeryTokenAttribute]\n"
+            "[HttpPost]\n"
+            "public IActionResult Payout() { return Ok(); }\n"
+        )
+        csrf = [f for f in self._scan_source(vuln, ".cs")
+                if f["rule_id"] == "CSRF002"]
+        self.assertEqual({f["line"] for f in csrf}, {1, 3, 5},
+                         "controller-level, combined and fully-qualified "
+                         "[IgnoreAntiforgeryToken] must each fire CSRF002")
+        self.assertEqual({f["severity"] for f in csrf}, {"medium"})
+        clean = (
+            "[AutoValidateAntiforgeryToken]\n"
+            "public class SafeController : Controller\n"
+            "{\n"
+            "    [ValidateAntiForgeryToken]\n"
+            "    [HttpPost]\n"
+            "    public IActionResult Transfer() { return Ok(); }\n"
+            "    // [IgnoreAntiforgeryToken]\n"
+            "    public IActionResult Note()\n"
+            "    { var s = \"[IgnoreAntiforgeryToken]\"; return Ok(s); }\n"
+            "}\n"
+            "public class IgnoreAntiforgeryTokenAttribute : Attribute { }\n"
+        )
+        self.assertEqual(
+            [f for f in self._scan_source(clean, ".cs")
+             if f["rule_id"] == "CSRF002"], [],
+            "CSRF002 clean idioms must not fire in .cs")
 
     def test_dedupe_identical_findings(self):
         """Issue #55: a rule double-emitting the same finding on one

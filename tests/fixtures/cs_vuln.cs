@@ -648,3 +648,15 @@ public class UsersController : ControllerBase
         return Ok();
     }
 }
+
+// --- Issue #972: CSRF002 C# — [IgnoreAntiforgeryToken] disables antiforgery validation ---
+[IgnoreAntiforgeryToken] // CSRF002
+public class TransferController : Controller
+{
+    [HttpPost, IgnoreAntiforgeryToken] // CSRF002
+    public IActionResult Transfer() { return Ok(); }
+
+    [Microsoft.AspNetCore.Mvc.IgnoreAntiforgeryTokenAttribute] // CSRF002
+    [HttpPost]
+    public IActionResult Payout() { return Ok(); }
+}

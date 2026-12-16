@@ -619,3 +619,15 @@ public void ConfigureCorsAllowlist(CorsPolicyBuilder policy)
     policy.WithOrigins("https://app.example.com").AllowAnyHeader(); // CORS001-safe
     policy.AllowAnyMethod(); // CORS001-safe: no wildcard origin
 }
+
+// --- Issue #972: CSRF002-safe ASP.NET Core antiforgery validation stays on ---
+[AutoValidateAntiforgeryToken]
+public class SafeTransferController : Controller
+{
+    [ValidateAntiForgeryToken]
+    [HttpPost]
+    public IActionResult Transfer() { return Ok(); }
+
+    // [IgnoreAntiforgeryToken] // CSRF002-safe: commented out
+    public IActionResult Note() { var s = "[IgnoreAntiforgeryToken]"; return Ok(s); }
+}
