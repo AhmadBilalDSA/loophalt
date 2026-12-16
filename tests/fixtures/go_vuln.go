@@ -612,3 +612,13 @@ func sesLoginGoAuthenticated(w http.ResponseWriter, r *http.Request) {
 	session.Values["authenticated"] = true // SES001
 	session.Save(r, w)
 }
+
+// --- Issue #965: PATH003 Go port — predictable temp path, no O_EXCL ---
+func predictableTempPath(data []byte) {
+	p := filepath.Join(os.TempDir(), fmt.Sprintf("up-%d", rand.Int())) // PATH003
+	_ = os.WriteFile(p, data, 0644)
+	q := fmt.Sprintf("/tmp/report-%d", os.Getpid()) // PATH003
+	f, _ := os.Create(q)
+	_ = f
+	_ = os.WriteFile("/tmp/fixed-upload.txt", data, 0644) // PATH003
+}

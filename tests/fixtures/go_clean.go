@@ -633,3 +633,23 @@ func sesUnsavedGo(w http.ResponseWriter, r *http.Request) {
 	session.Values["uid"] = user.ID
 	_ = session
 }
+
+// --- Issue #965: PATH003 Go port — atomic temp creation stays silent ---
+func safeTempPath(data []byte) error {
+	f, err := os.CreateTemp("", "up-*")
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	if _, err := f.Write(data); err != nil {
+		return err
+	}
+	p := filepath.Join(os.TempDir(), "fixed-excl.txt")
+	g, err := os.OpenFile(p, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0644)
+	if err != nil {
+		return err
+	}
+	defer g.Close()
+	// os.WriteFile(filepath.Join(os.TempDir(), "commented.txt"), data, 0644)
+	return nil
+}
