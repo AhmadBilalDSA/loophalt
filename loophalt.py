@@ -22887,6 +22887,84 @@ def rule_MASS001(ctx):
                     "the model.",
                     taint=_taint_note(None, "request body", sink)))
         return out
+    if ctx.lang == "js":
+        # JS/TS (issue #1138, the branch #843 described): Express +
+        # Mongoose mass assignment — new Model(req.body),
+        # Model.create(req.body) and the update family
+        # (findByIdAndUpdate / findOneAndUpdate / updateOne /
+        # updateMany) handed the whole request body, so a submitted
+        # isAdmin: true lands straight on the model. An allowlisted
+        # pick (new User({ name: req.body.name }), _.pick(req.body,
+        # [...])), a validated DTO, and commented-out or in-string
+        # code stay silent: the argument must BE the whole body (or
+        # a plain alias of it, or a spread of it), never one field.
+        body_re = r"(?:req|request)\.body"
+        alias_re = re.compile(
+            r"(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*"
+            + body_re + r"\s*;?\s*$")
+        sink_re = re.compile(
+            r"(?:\bnew\s+(?:[A-Za-z_$][\w$]*\.)*[A-Z][\w$]*"
+            r"|\b(?:[A-Za-z_$][\w$]*\.)*[A-Z][\w$]*\.create"
+            r"|\.(?:findByIdAndUpdate|findOneAndUpdate|updateOne"
+            r"|updateMany))\s*\(")
+        aliases = set()
+        for i, line in enumerate(ctx.lines, 1):
+            m = alias_re.search(line)
+            if m and not _in_string(line, m.start(), "js"):
+                aliases.add(m.group(1))
+            for m in sink_re.finditer(line):
+                if _in_string(line, m.start(), "js"):
+                    continue
+                # Top-level arguments only: req.body nested inside
+                # _.pick(req.body, [...]) is an allowlist, not the
+                # whole body handed to the model.
+                rest = line[m.end():]
+                parts, depth, cur = [], 0, ""
+                for ch in rest:
+                    if ch in "([{":
+                        depth += 1
+                    elif ch in ")]}":
+                        if depth == 0:
+                            break
+                        depth -= 1
+                    if ch == "," and depth == 0:
+                        parts.append(cur)
+                        cur = ""
+                    else:
+                        cur += ch
+                parts.append(cur)
+                whole = alias = None
+                for part in parts:
+                    part = part.strip()
+                    if re.fullmatch(body_re, part):
+                        whole = part
+                    elif part in aliases:
+                        alias = part
+                    elif part.startswith("{") and re.search(
+                            r"\.\.\." + body_re + r"\b", part):
+                        whole = part
+                    elif part.startswith("{"):
+                        am = re.search(
+                            r"\.\.\.([A-Za-z_$][\w$]*)\b", part)
+                        if am and am.group(1) in aliases:
+                            alias = am.group(1)
+                if not whole and not alias:
+                    continue
+                sink = re.search(r"(\w+)\s*\($", m.group(0)).group(1)
+                out.append(ctx.hit(
+                    "MASS001", "high",
+                    "Mongoose mass assignment with raw request body", i,
+                    "Passing the whole req.body straight to a Mongoose "
+                    "model lets an attacker set any schema field — "
+                    "including admin flags — by adding it to the "
+                    "request; the model takes every submitted field.",
+                    "Pass only an allowlist — new User({ name: "
+                    "req.body.name, email: req.body.email }) or "
+                    "_.pick(req.body, ['name', 'email']) — and keep "
+                    "privileged fields out of the pick; never hand "
+                    "req.body itself to the model.",
+                    taint=_taint_note(alias, "req.body", sink)))
+        return out
     for i, line in enumerate(ctx.lines, 1):
         for m, args in _rb_call_args(
                 ctx, i,
@@ -26151,7 +26229,7 @@ RULES = [
     ("XSS006", ("py",), rule_XSS006),
     ("DESER003", ("rb",), rule_DESER003),
     ("DESER004", ("cs",), rule_DESER004),
-    ("MASS001", ("rb", "py", "php", "go", "rs"), rule_MASS001),
+    ("MASS001", ("rb", "py", "php", "go", "rs", "js"), rule_MASS001),
     ("DISP001", ("rb", "php", "py", "go", "cs", "rs"), rule_DISP001),
     ("DESER005", ("rs",), rule_DESER005),
     ("SEC006", ("js", "py", "go", "php", "rb", "cs", "rs",

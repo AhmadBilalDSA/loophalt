@@ -365,3 +365,11 @@ window.postMessage({ type: 'auth', token: token }, '*'); // MSG001
 frame.contentWindow.postMessage(buildMessage('auth', token), '*'); // MSG001
 frame.contentWindow.postMessage({ type: 'auth', token: token }, '*', [port]); // MSG001
 window.postMessage({ type: 'auth', token: token }, { targetOrigin: '*' }); // MSG001
+
+// --- Issue #1138: MASS001 Mongoose mass assignment ---
+app.post('/users', async (req, res) => {
+  const newUser = new User(req.body); // MASS001
+  await newUser.save();
+  await User.findByIdAndUpdate(req.params.id, req.body); // MASS001
+  res.json(newUser);
+});
