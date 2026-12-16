@@ -52,3 +52,8 @@ volumeMounts:
     mountPath: /host
     mountPropagation: Bidirectional
 volumeMounts: [{name: host, mountPath: /host, mountPropagation: Bidirectional}]
+
+# KUB011
+ports:
+  - containerPort: 8080
+    hostPort: 8080

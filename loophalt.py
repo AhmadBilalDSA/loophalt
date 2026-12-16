@@ -29183,6 +29183,19 @@ def rule_KUB005(ctx):
     return out
 
 
+def rule_KUB011(ctx):
+    """Container binds a hostPort on the node network."""
+    out = []
+    for number, path, value in _yaml_block_values(ctx):
+        if path[-1] != "hostPort":
+            continue
+        out.append(ctx.hit(
+            "KUB011", "medium", "Kubernetes container exposes a hostPort", number,
+            "hostPort binds the container port directly on every node's network interface, bypassing Service routing and NetworkPolicy expectations and risking port collisions with node services.",
+            "Remove hostPort and expose the workload through a Service (ClusterIP, NodePort, or LoadBalancer) instead."))
+    return out
+
+
 # ---------------------------------------------------------------------------
 # Wave 3 (competitor study §3 remainder): Brakeman's Rails XSS idiom,
 # Bearer-style browser-storage / postMessage checks, Gosec's pprof
@@ -29621,6 +29634,7 @@ RULES = [
     ("SES001", ("php", "py", "rb", "rs"), rule_SES001),
     ("GQL001", ("js", "py"), rule_GQL001),
     ("KUB009", ("yaml",), rule_KUB009),
+    ("KUB011", ("yaml",), rule_KUB011),
 
 ]
 
@@ -29676,6 +29690,7 @@ RULE_CWE = {
     "KUB016": "CWE-250", "KUB018": "CWE-250", "KUB019": "CWE-250", "KUB020": "CWE-250", "TF005": "CWE-200", "KUB005": "CWE-250",
     "TF006": "CWE-200",
     "KUB009": "CWE-522",
+    "KUB011": "CWE-200",
     # SQL injection (CWE-89).
     "SQLI001": "CWE-89", "SQLI002": "CWE-89", "SQLI003": "CWE-89",
     "SQLI004": "CWE-89", "SQLI005": "CWE-89", "SQLI006": "CWE-89", "SQLI007": "CWE-89",

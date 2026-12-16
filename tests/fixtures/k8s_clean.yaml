@@ -68,3 +68,7 @@ data:
   note: "mountPropagation: Bidirectional"
   script: |
     mountPropagation: Bidirectional
+
+# KUB011 clean: no hostPort
+ports:
+  - containerPort: 8080
