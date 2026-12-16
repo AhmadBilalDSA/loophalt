@@ -31277,6 +31277,51 @@ def rule_EXTRACT001(ctx):
     return out
 
 
+def rule_GQL002(ctx):
+    """Python GraphQLView registered with graphiql=True.
+
+    The Python counterpart of the JS GraphQL introspection rule
+    (issue #1081, PR #1101 claims GQL001 for that family, so this
+    one is GQL002): flask-graphql / graphene-django serve the
+    interactive GraphiQL IDE on the endpoint when graphiql=True,
+    handing anyone the full schema via introspection plus a query
+    console against the live API. Only a literal graphiql=True
+    keyword argument on a GraphQLView / GraphQLView.as_view(...)
+    registration fires — graphiql=False, an omitted flag and a
+    debug-gated value (graphiql=app.debug / settings.DEBUG) stay
+    silent. Matching runs over ctx.lines (comments and docstrings
+    already blanked) via _call_args_ml, so commented-out code and a
+    registration named only inside a string never fire, and a
+    registration wrapped across lines is still caught; the flag is
+    judged per top-level argument, so graphiql=True nested in a
+    dict or another call's arguments does not count.
+    """
+    out = []
+    for i in range(1, len(ctx.lines) + 1):
+        if "GraphQLView" not in ctx.lines[i - 1]:
+            continue
+        for args in _call_args_ml(
+                ctx.lines, i, r"(?<![\w])GraphQLView(?:\.as_view)?",
+                "py"):
+            if any(re.fullmatch(r"graphiql\s*=\s*\(?\s*True\s*\)?",
+                                part.strip())
+                   for part in _split_top_level_args(args)):
+                out.append(ctx.hit(
+                    "GQL002", "medium",
+                    "GraphQLView registered with graphiql=True", i,
+                    "graphiql=True serves the interactive GraphiQL "
+                    "IDE on the production GraphQL endpoint, "
+                    "publishing the full schema via introspection "
+                    "and giving anyone a ready-made query console "
+                    "against the live API (CWE-200).",
+                    "Disable GraphiQL in production "
+                    "(graphiql=False), or gate it on a debug "
+                    "setting (graphiql=app.debug / "
+                    "graphiql=settings.DEBUG) so it never ships "
+                    "enabled."))
+    return out
+
+
 # ---------------------------------------------------------------------------
 # Rule registry
 
@@ -31469,6 +31514,7 @@ RULES = [
     ("GHA001", ("yaml",), rule_GHA001),
     ("GHA002", ("yaml",), rule_GHA002),
     ("KUB017", ("yaml",), rule_KUB017),
+    ("GQL002", ("py",), rule_GQL002),
 
 ]
 
@@ -31609,6 +31655,9 @@ RULE_CWE = {
     "SES001": "CWE-384",
     # WebSocket origin check disabled (CWE-346: origin validation).
     "WS001": "CWE-346",
+    # GraphQL GraphiQL IDE enabled in Python (CWE-200,
+    # same family as the JS introspection rule #1081).
+    "GQL002": "CWE-200",
 }
 
 

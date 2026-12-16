@@ -461,3 +461,11 @@ def run_allowed(user):
     if user not in ("ls", "pwd"):
         raise SystemExit("command not allowed")
     os.system(user)  # CMD002-safe: membership guard exits on anything else
+
+# --- Issue #1140: GQL002-safe GraphQLView registrations ---
+app.add_url_rule('/graphql', view_func=GraphQLView.as_view('graphql', schema=schema, graphiql=False))
+urlpatterns = [path('graphql/', GraphQLView.as_view(schema=schema))]
+debug_view = GraphQLView.as_view('graphql', schema=schema, graphiql=app.debug)
+django_view = GraphQLView.as_view(graphiql=settings.DEBUG)
+# GraphQLView.as_view('graphql', schema=schema, graphiql=True)
+GRAPHIQL_NOTE = "GraphQLView.as_view(graphiql=True) would ship the IDE"

@@ -576,3 +576,12 @@ def run_unguarded(user):
         os.system(user)  # CMD002 (value can still be anything else)
 # BIND001: service bound to all interfaces (issue #583)
 app.run(host="0.0.0.0", port=5000)  # BIND001
+
+# --- Issue #1140: GQL002 GraphQLView graphiql=True ---
+app.add_url_rule('/graphql', view_func=GraphQLView.as_view('graphql', schema=schema, graphiql=True))  # GQL002
+urlpatterns = [path('graphql/', GraphQLView.as_view(graphiql=True))]  # GQL002
+graphql_view = GraphQLView.as_view(
+    'graphql',
+    schema=schema,
+    graphiql=True,
+)  # GQL002 (multiline registration)

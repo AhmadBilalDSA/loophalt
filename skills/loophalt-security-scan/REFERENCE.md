@@ -249,4 +249,5 @@ above it, `2` usage/environment errors (missing path, bad git ref).
 | XPATH001 | CWE-643 | js,py,php,rb,cs,rs,go |
 | SES001 | CWE-384 | php,py |
 | WS001 | CWE-346 | go |
+| GQL002 | CWE-200 | py |
 
