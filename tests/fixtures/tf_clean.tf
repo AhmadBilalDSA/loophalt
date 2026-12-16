@@ -74,3 +74,10 @@ resource "aws_lambda_function_url" "safe" {
   function_name      = "f"
   authorization_type = "AWS_IAM"
 }
+
+resource "azurerm_mssql_server" "sql" {
+  name                          = "sql"
+  public_network_access_enabled = false
+  # public_network_access_enabled = true
+  description                   = "public_network_access_enabled = true"
+}
