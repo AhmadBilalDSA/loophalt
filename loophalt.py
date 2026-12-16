@@ -29426,6 +29426,21 @@ def rule_KUB018(ctx):
     return out
 
 
+def rule_KUB012(ctx):
+    """Kubernetes procMount is Unmasked."""
+    out = []
+    for number, path, value in _yaml_block_values(ctx):
+        if path[-2:] != ("securityContext", "procMount"):
+            continue
+        unsafe = value.strip("\"'") == "Unmasked"
+        if unsafe:
+            out.append(ctx.hit(
+                "KUB012", "high", "Kubernetes procMount is Unmasked", number,
+                "procMount: Unmasked removes the masking of sensitive /proc paths (such as /proc/kcore and /proc/sysrq-trigger), exposing the host kernel surface to a compromised container.",
+                "Use procMount: Default so sensitive /proc paths stay masked."))
+    return out
+
+
 def rule_KUB007(ctx):
     """Kubernetes seccomp profile is Unconfined."""
     out = []
@@ -30154,6 +30169,7 @@ RULES = [
     ("GQL001", ("js", "py"), rule_GQL001),
     ("KUB009", ("yaml",), rule_KUB009),
     ("KUB011", ("yaml",), rule_KUB011),
+    ("KUB012", ("yaml",), rule_KUB012),
 
 ]
 
@@ -30210,6 +30226,7 @@ RULE_CWE = {
     "TF006": "CWE-200",
     "KUB009": "CWE-522",
     "KUB011": "CWE-200", "KUB010": "CWE-250",
+    "KUB012": "CWE-693",
     # SQL injection (CWE-89).
     "SQLI001": "CWE-89", "SQLI002": "CWE-89", "SQLI003": "CWE-89",
     "SQLI004": "CWE-89", "SQLI005": "CWE-89", "SQLI006": "CWE-89", "SQLI007": "CWE-89",

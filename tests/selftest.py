@@ -360,7 +360,7 @@ EXPECTED = {
     "mktemp_vuln.js": {"PATH003", "PATH001"},
     "mktemp_vuln.php": {"PATH003", "PATH001"},
     "tf_vuln.tf": {"SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", "TF001", "TF002", "TF003", "TF004", "TF007", "TF012", "TF011", "TF016", "TF020", "TF021", "TF022", "TF024", "TF005", "TF006", "TF010", "TF009"},
-    "k8s_vuln.yaml": {"KUB016", "KUB006", "KUB007", "KUB001", "KUB002", "KUB003", "KUB004", "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", "KUB018", "KUB019", "KUB020", "KUB005", "KUB009", "KUB011", "KUB010"},
+    "k8s_vuln.yaml": {"KUB016", "KUB006", "KUB007", "KUB001", "KUB002", "KUB003", "KUB004", "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", "KUB018", "KUB019", "KUB020", "KUB005", "KUB009", "KUB011", "KUB010", "KUB012"},
     "go_vuln.go": {"SEC006", "SEC001", "SEC002", "SEC005", "SQLI003", "CMD003", "CRY003", "CRY004", "RAND003",
                    "TLS004", "TLS002", "REDOS001", "LOG001", "LOG002", "XSS005", "AUTH001",
                    "HDR001", "UPL001", "CRY005", "ERR001", "CORS001", "JWT002",
@@ -495,7 +495,7 @@ PINNED_MATRIX = {
      ("JWT001", "rb"), ("JWT001", "rs"), ("HDR001", "rb"),
     ("JWT002", "go"), ("JWT002", "js"), ("JWT002", "php"), ("JWT002", "py"),
     ("JWT002", "rb"), ("KUB001", "yaml"), ("KUB002", "yaml"), ("KUB003", "yaml"),
-    ("KUB004", "yaml"), ("KUB007", "yaml"), ("KUB006", "yaml"), ("KUB016", "yaml"), ("KUB018", "yaml"), ("LDAP001", "js"), ("LDAP001", "php"), ("LDAP001", "py"), ("KUB019", "yaml"), ("KUB020", "yaml"), ("KUB005", "yaml"), ("KUB009", "yaml"), ("KUB011", "yaml"), ("KUB010", "yaml"),
+    ("KUB004", "yaml"), ("KUB007", "yaml"), ("KUB006", "yaml"), ("KUB016", "yaml"), ("KUB018", "yaml"), ("LDAP001", "js"), ("LDAP001", "php"), ("LDAP001", "py"), ("KUB019", "yaml"), ("KUB020", "yaml"), ("KUB005", "yaml"), ("KUB009", "yaml"), ("KUB011", "yaml"), ("KUB010", "yaml"), ("KUB012", "yaml"),
     ("LDAP001", "rb"), ("LDAP001", "cs"), ("LDAP001", "rs"), ("LOG001", "go"), ("LOG001", "js"), ("LOG001", "php"),
     ("LOG001", "py"), ("LOG001", "rb"), ("LOG001", "cs"), ("LOG001", "rs"), ("LOG002", "go"), ("LOG002", "js"), ("LOG002", "php"),
     ("LOG002", "py"), ("LOG002", "rb"), ("LOG002", "cs"), ("LOG002", "rs"), ("LS001", "js"), ("MASS001", "go"), ("MASS001", "php"), ("MASS001", "py"), ("MASS001", "rb"), ("MASS001", "rs"), ("MASS001", "js"), ("MSG001", "js"), ("MASS001", "cs"),
@@ -24998,6 +24998,35 @@ class TestKubernetesHostPort(unittest.TestCase):
                     stream.write(source)
                 _, findings = scan(path)
                 hits = [f for f in findings if f["rule_id"] == "KUB011"]
+                self.assertEqual(len(hits), expected)
+
+
+
+class TestKubernetesProcMount(unittest.TestCase):
+    """Issue #1048: KUB012 fires on securityContext.procMount:
+    Unmasked and stays silent on Default, ConfigMap data text and
+    commented-out occurrences."""
+
+    def test_block_settings(self):
+        cases = [('securityContext:\n  procMount: Unmasked\n', 1),
+         ("securityContext:\n  procMount: 'Unmasked' # unsafe\n", 1),
+         ('spec:\n  containers:\n    - name: web\n'
+          '      securityContext:\n        procMount: Unmasked\n', 1),
+         ('securityContext:\n  procMount: Default\n', 0),
+         ('securityContext:\n  procMount: unmasked\n', 0),
+         ('# securityContext:\n#   procMount: Unmasked\n', 0),
+         ('apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: example\n'
+          'data:\n  pod.yaml: |\n    securityContext:\n'
+          '      procMount: Unmasked\n', 0),
+         ('note: "securityContext: procMount: Unmasked"\n', 0),
+         ('other:\n  procMount: Unmasked\n', 0)]
+        for source, expected in cases:
+            with self.subTest(source=source), tempfile.TemporaryDirectory() as directory:
+                path = os.path.join(directory, "pod.yaml")
+                with open(path, "w", encoding="utf-8") as stream:
+                    stream.write(source)
+                _, findings = scan(path)
+                hits = [f for f in findings if f["rule_id"] == "KUB012"]
                 self.assertEqual(len(hits), expected)
 
 

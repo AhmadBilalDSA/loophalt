@@ -72,3 +72,4 @@ data:
 # KUB011 clean: no hostPort
 ports:
   - containerPort: 8080
+  procMount: Default

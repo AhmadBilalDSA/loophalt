@@ -58,3 +58,4 @@ ports:
   - containerPort: 8080
     hostPort: 8080
   readOnlyRootFilesystem: false
+  procMount: Unmasked
