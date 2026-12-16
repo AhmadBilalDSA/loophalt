@@ -216,3 +216,8 @@ data "aws_iam_policy_document" "reader_all" {
     ]
   }
 }
+
+resource "aws_elasticache_replication_group" "cache" {
+  replication_group_id        = "cache"
+  at_rest_encryption_enabled  = false
+}

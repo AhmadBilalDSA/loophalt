@@ -1,0 +1,1 @@
+- **TF023 — Flag Terraform `aws_elasticache_replication_group` with `at_rest_encryption_enabled = false` (fixes #1128)** — detects ElastiCache replication groups with at-rest encryption disabled in `.tf` files while keeping `true`, an omitted attribute, other resources, and commented lines silent; adds fixture and `TestTf023` selftest coverage.

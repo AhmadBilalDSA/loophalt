@@ -299,3 +299,15 @@ locals {
   tf015_note  = "Resource = \"*\" grants every resource"
   tf015_other = "\"Resource\": \"*\""
 }
+
+# At-rest encryption on, omitted (AWS default), and commented-out
+# false all stay silent.
+resource "aws_elasticache_replication_group" "encrypted" {
+  replication_group_id       = "encrypted"
+  at_rest_encryption_enabled = true
+}
+
+resource "aws_elasticache_replication_group" "default" {
+  replication_group_id = "default"
+  # at_rest_encryption_enabled = false
+}
