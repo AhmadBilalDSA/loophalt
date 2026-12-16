@@ -610,6 +610,8 @@ That writes one object per rule with `id`, `languages`, `severity`,
 | <a name="rule-kub009"></a>KUB009 | medium | Kubernetes: `automountServiceAccountToken: true` mounts an API token in every pod |
 | <a name="rule-kub011"></a>KUB011 | medium | Kubernetes: container exposes a `hostPort` on the node network |
 | <a name="rule-kub010"></a>KUB010 | medium | Kubernetes: readOnlyRootFilesystem is false (writable container root filesystem) |
+| <a name="rule-tmo001"></a>TMO001 | medium | Go `http.ListenAndServe` / `http.Server` and Node `http.Server` without timeouts, or C# Kestrel limits explicitly set to `Timeout.InfiniteTimeSpan` |
+| <a name="rule-ses001"></a>SES001 | medium | Session fixation — PHP `session_id()` called with user-controlled input; Python Django login that writes `request.session[...]` after `authenticate()` with no `cycle_key()`/`flush()` (CWE-384) |
 
 Each finding carries: rule id, severity, `file:line`, code snippet, taint
 path (when tracked), *why it matters*, and a *fix suggestion*.
@@ -1001,7 +1003,7 @@ loophalt/
 ├── README.md
 └── tests/
     ├── selftest.py        # python3 tests/selftest.py
-    └── fixtures/          # 86 fixtures (40 vulnerable + 38 clean + 8 other)
+    └── fixtures/          # 88 fixtures (41 vulnerable + 39 clean + 8 other)
 ```
 
 ## Contributing

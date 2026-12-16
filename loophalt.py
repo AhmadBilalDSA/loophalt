@@ -21471,6 +21471,31 @@ def _tmo001_rs(ctx):
         "request.")]
 
 
+def _tmo001_cs(ctx):
+    """Explicitly disabled Kestrel keep-alive and request-header limits."""
+    raw = "\n".join(ctx.lines)
+    inert = re.compile(
+        r'//[^\n]*|/\*.*?\*/|(?P<raw>"{3,}).*?(?P=raw)|'
+        r'@"(?:[^"]|"")*"|"(?:\\.|[^"\\])*"|'
+        r"'(?:\\.|[^'\\])*'", re.S)
+    text = inert.sub(lambda m: " " * len(m.group(0)), raw)
+    disabled = re.compile(
+        r"\bLimits\s*\.\s*(KeepAliveTimeout|RequestHeadersTimeout)"
+        r"\s*=\s*(?:System\s*\.\s*Threading\s*\.\s*)?"
+        r"Timeout\s*\.\s*InfiniteTimeSpan\s*;")
+    out = []
+    for match in disabled.finditer(text):
+        line = raw.count("\n", 0, match.start()) + 1
+        out.append(ctx.hit(
+            "TMO001", "medium",
+            "Kestrel %s explicitly disabled" % match.group(1), line,
+            "An infinite connection/header timeout allows slow clients "
+            "to retain server resources without that time limit.",
+            "Keep Kestrel's default limit or configure a finite "
+            "TimeSpan sized to legitimate requests."))
+    return out
+
+
 def rule_TMO001(ctx):
     """HTTP server started with no timeouts (Slowloris) — Go
     http.ListenAndServe / http.Server, Node http.Server, gunicorn
@@ -21481,6 +21506,8 @@ def rule_TMO001(ctx):
         return _tmo001_py(ctx)
     if ctx.lang == "rs":
         return _tmo001_rs(ctx)
+    if ctx.lang == "cs":
+        return _tmo001_cs(ctx)
     raw = "\n".join(ctx.lines)
     # Blank multi-line /* */ comments and backtick raw strings first:
     # the per-line // strip and string blanking below cannot see
@@ -30013,7 +30040,7 @@ RULES = [
     ("DOCK004", ("docker",), rule_DOCK004),
     ("DOCK005", ("docker",), rule_DOCK005),
     ("DOCK013", ("docker",), rule_DOCK013),
-    ("TMO001", ("go", "js", "py", "rs"), rule_TMO001),
+    ("TMO001", ("go", "js", "py", "rs", "cs"), rule_TMO001),
     ("DOCK006", ("docker",), rule_DOCK006),
     ("DOCK007", ("docker",), rule_DOCK007),
     ("XSS007", ("rb",), rule_XSS007),

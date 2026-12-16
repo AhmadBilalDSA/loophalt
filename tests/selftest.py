@@ -316,6 +316,7 @@ def validate_sarif(sarif, testcase):
 # rule -> fixtures that must trigger it (subset assertion: each listed rule
 # must appear at least once in the fixture's findings)
 EXPECTED = {
+    "kestrel_vuln.cs": {"TMO001"},
     "py_concat_vuln.py": {"CMD002", "PATH001", "SSRF001"},
     "php_concat_vuln.php": {"CMD004"},
     "js_vuln.js": {"SEC006", "EXC001", "SEC001", "SEC002", "SEC005", "SQLI001", "AUTH001", "XSS001", "XSS002", "XSS003", "CRY004",
@@ -413,7 +414,7 @@ EXPECTED = {
 # Same rules must fire for the alternate extensions as for their .php counterpart.
 EXPECTED["php_vuln.phtml"] = EXPECTED["php_vuln.php"]
 
-CLEAN = ["py_concat_clean.py", "php_concat_clean.php",
+CLEAN = ["kestrel_clean.cs", "py_concat_clean.py", "php_concat_clean.php",
          "js_clean.js", "ts_clean.ts", "ts_clean.mts", "php_clean.phtml", "py_clean.py", "go_clean.go",
          "php_clean.php", "php_csrf_clean.php", "blade_clean.blade.php", "all_clean.js", "v2_clean.js", "v2_clean.py",
          "v2_clean.php", "v2_clean.go", "mktemp_clean.py", "mktemp_clean.js",
@@ -532,7 +533,7 @@ PINNED_MATRIX = {
     ("TLS003", "php"), ("TLS003", "py"), ("TLS003", "rb"), ("TLS003", "rs"),
     ("TLS004", "go"),
     ("TLS005", "cs"), ("TLS006", "js"), ("TLS006", "py"), ("TMO001", "go"), ("TMO001", "js"), ("TMO001", "py"), ("TMO001", "rs"), ("UPL001", "cs"), ("UPL001", "go"), ("UPL001", "js"),
-    ("UPL001", "php"), ("UPL001", "py"), ("UPL001", "rb"), ("XPATH001", "js"), ("XPATH001", "php"), ("UPL001", "rs"),
+    ("UPL001", "php"), ("UPL001", "py"), ("UPL001", "rb"), ("XPATH001", "js"), ("XPATH001", "php"), ("UPL001", "rs"), ("TMO001", "cs"),
     ("XPATH001", "py"), ("XPATH001", "rb"), ("XSS001", "js"), ("XSS002", "js"), ("XSS003", "js"),
     ("XSS004", "php"), ("XSS005", "cs"), ("XSS005", "go"), ("XSS005", "js"), ("XSS005", "php"), ("XSS005", "py"), ("XSS005", "rb"), ("XSS005", "rs"), ("XSS006", "py"),
     ("XSS007", "rb"), ("XSS008", "cs"), ("XXE001", "php"), ("XXE001", "py"), ("XXE001", "rb"), ("XXE002", "js"),
@@ -972,8 +973,8 @@ class TestFixtures(unittest.TestCase):
                     f"{name}: expected rules not fired: {sorted(missing)} "
                     f"(got {sorted(got)})")
                 self.assertEqual(
-                    code, 1,
-                    f"{name}: exit code should be 1 (critical/high present)")
+                    code, 0 if name == "kestrel_vuln.cs" else 1,
+                    f"{name}: unexpected scanner exit code")
                 if name == "ruby_vuln.rb":
                     with open(os.path.join(FIX, name), encoding="utf-8") as fh:
                         sha1_line = next(
@@ -25877,6 +25878,28 @@ class TestIssue929Kub005RunAsRoot(unittest.TestCase):
         _code, clean = scan(os.path.join(FIX, "k8s_clean.yaml"))
         self.assertEqual([f for f in clean if f["rule_id"] == "KUB005"], [],
                          "k8s_clean.yaml: KUB005 must stay silent")
+
+
+class TestKestrelDisabledTimeouts(unittest.TestCase):
+    def test_disabled_limits_and_inert_examples(self):
+        sys.path.insert(0, ROOT)
+        import loophalt
+        vuln = loophalt.scan_file(os.path.join(FIX, "kestrel_vuln.cs"))
+        hits = [f for f in vuln if f.rule_id == "TMO001"]
+        self.assertEqual([f.line for f in hits], [2, 3])
+        self.assertEqual({f.severity for f in hits}, {"medium"})
+        clean = loophalt.scan_file(os.path.join(FIX, "kestrel_clean.cs"))
+        self.assertEqual([f for f in clean if f.rule_id == "TMO001"], [])
+
+    def test_comment_quotes_do_not_hide_a_later_assignment(self):
+        sys.path.insert(0, ROOT)
+        import loophalt
+        source = [
+            '// an unmatched " in a comment',
+            'options.Limits.KeepAliveTimeout = Timeout.InfiniteTimeSpan;',
+        ]
+        hits = loophalt.scan_lines("example.cs", "cs", source)
+        self.assertEqual([f.line for f in hits if f.rule_id == "TMO001"], [2])
 
 
 if __name__ == "__main__":

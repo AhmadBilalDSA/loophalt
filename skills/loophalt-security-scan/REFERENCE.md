@@ -187,6 +187,7 @@ above it, `2` usage/environment errors (missing path, bad git ref).
 | TMO001 | CWE-400 | go,js,py,rs |
 | DOCK006 | CWE-295 | docker |
 | DOCK007 | CWE-732 | docker |
+| TMO001 | CWE-400 | go,js,cs |
 | XSS007 | CWE-79 | rb |
 | XSS008 | CWE-79 | cs |
 | LS001 | CWE-922 | js |
