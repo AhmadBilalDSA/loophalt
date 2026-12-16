@@ -407,6 +407,7 @@ EXPECTED = {
     "vue_vuln.vue": {"EVAL001"},
     "svelte_vuln.svelte": {"EVAL001"},
     "php_csrf_vuln.php": {"CSRF002", "SQLI004", "HDR001"},
+    "mktemp_vuln.cs": {"PATH003"},
 }
 
 # Same rules must fire for the alternate extensions as for their .php counterpart.
@@ -416,7 +417,7 @@ CLEAN = ["py_concat_clean.py", "php_concat_clean.php",
          "js_clean.js", "ts_clean.ts", "ts_clean.mts", "php_clean.phtml", "py_clean.py", "go_clean.go",
          "php_clean.php", "php_csrf_clean.php", "blade_clean.blade.php", "all_clean.js", "v2_clean.js", "v2_clean.py",
          "v2_clean.php", "v2_clean.go", "mktemp_clean.py", "mktemp_clean.js",
-         "mktemp_clean.php",
+         "mktemp_clean.php", "mktemp_clean.cs",
          "go_text_template_clean.go", "ruby_clean.rb", "ruby_clean.erb",
          "ruby_redirect_clean.rb", "tf_clean.tf", "k8s_clean.yaml",
          "cs_clean.cs", "cs_razor_clean.cshtml",
@@ -500,7 +501,7 @@ PINNED_MATRIX = {
     ("NOSQL001", "cs"), ("NOSQL001", "go"), ("NOSQL001", "js"), ("NOSQL001", "php"), ("NOSQL001", "py"),
     ("PATH001", "go"), ("PATH001", "js"), ("PATH001", "php"), ("PATH001", "py"), ("PATH001", "rb"),
     ("PATH001", "rs"), ("PATH002", "go"), ("PATH002", "js"), ("PATH002", "php"),
-    ("PATH002", "py"), ("PATH002", "rs"), ("PATH003", "py"), ("PATH003", "js"), ("PATH003", "php"), ("PATH003", "rs"), ("PERM001", "rs"), ("PERM001", "cs"),
+    ("PATH002", "py"), ("PATH002", "rs"), ("PATH003", "py"), ("PATH003", "js"), ("PATH003", "php"), ("PATH003", "rs"), ("PATH003", "cs"), ("PERM001", "rs"), ("PERM001", "cs"),
     ("PPROF001", "go"), ("PROTO001", "js"), ("RAND001", "js"), ("RAND002", "py"),
     ("RAND003", "go"), ("RAND004", "php"), ("RAND005", "rb"), ("REDIR001", "go"),
     ("REDIR001", "js"), ("REDIR001", "php"), ("REDIR001", "py"), ("REDIR001", "rb"),
@@ -875,6 +876,89 @@ class TestFixtures(unittest.TestCase):
                 code = ("fn main() {\n    let data = b\"x\";\n"
                         "    let suffix = \"abc\";\n" + body + "}\n")
                 findings = self._scan_source(code, ".rs")
+                self.assertNotIn("PATH003", rule_ids(findings), name)
+
+    def test_path003_cs_predictable_temp_path(self):
+        """PATH003 flags a Path.GetTempPath() path built from
+        Environment.ProcessId / DateTime.Now / a non-crypto Random /
+        a counter and written with File or FileStream (issue #1009);
+        Path.GetTempFileName()/GetRandomFileName(), Guid-named files,
+        crypto-random names and commented-out code stay silent."""
+        vuln = {
+            "var + WriteAllText":
+                'var p = Path.Combine(Path.GetTempPath(), "app-" + Environment.ProcessId + ".tmp");\n'
+                "File.WriteAllText(p, data);\n",
+            "var + File.Create":
+                'var p = Path.Combine(Path.GetTempPath(), "r-" + DateTime.Now.Ticks + ".tmp");\n'
+                "File.Create(p);\n",
+            "var + new FileStream":
+                'var p = Path.Combine(Path.GetTempPath(), "x-" + new Random().Next() + ".tmp");\n'
+                "using (var fs = new FileStream(p, FileMode.Create)) { }\n",
+            "counter":
+                'var p = Path.Combine(Path.GetTempPath(), "c-" + (i++) + ".tmp");\n'
+                "File.WriteAllText(p, data);\n",
+            "interpolated string":
+                'var p = $"{Path.GetTempPath()}/x-{Environment.ProcessId}.tmp";\n'
+                "File.WriteAllText(p, data);\n",
+            "inline WriteAllText":
+                'File.WriteAllText(Path.Combine(Path.GetTempPath(), "i-" + Environment.ProcessId), data);\n',
+            "pid in a variable":
+                "var id = Environment.ProcessId;\n"
+                'var p = Path.Combine(Path.GetTempPath(), "v-" + id + ".tmp");\n'
+                "File.WriteAllText(p, data);\n",
+            "+= across statements":
+                'var p = Path.Combine(Path.GetTempPath(), "part-");\n'
+                "p += Environment.ProcessId;\n"
+                "File.WriteAllText(p, data);\n",
+        }
+        for name, body in vuln.items():
+            with self.subTest(case=name):
+                code = ("using System;\nusing System.IO;\n" + body)
+                findings = self._scan_source(code, ".cs")
+                self.assertIn("PATH003", rule_ids(findings), name)
+        clean = {
+            "GetTempFileName":
+                "var p = Path.GetTempFileName();\n"
+                "File.WriteAllText(p, data);\n",
+            "GetRandomFileName":
+                "var p = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());\n"
+                "File.WriteAllText(p, data);\n",
+            "Guid-named":
+                'var p = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString() + ".tmp");\n'
+                "File.WriteAllText(p, data);\n",
+            "crypto RNG":
+                "var b = RandomNumberGenerator.GetBytes(8);\n"
+                'var p = Path.Combine(Path.GetTempPath(), Convert.ToHexString(b) + ".tmp");\n'
+                "File.WriteAllText(p, data);\n",
+            "fixed literal name":
+                'var p = Path.Combine(Path.GetTempPath(), "fixed.tmp");\n'
+                "File.WriteAllText(p, data);\n",
+            "non-tmp directory":
+                'var p = "/var/log/app-" + Environment.ProcessId + ".log";\n'
+                "File.WriteAllText(p, data);\n",
+            "no sink":
+                'var p = Path.Combine(Path.GetTempPath(), "up-" + Environment.ProcessId + ".tmp");\n',
+            "reassigned to GetTempFileName":
+                'var p = Path.Combine(Path.GetTempPath(), "stale-" + Environment.ProcessId);\n'
+                "p = Path.GetTempFileName();\n"
+                "File.WriteAllText(p, data);\n",
+            "line comment":
+                '// var p = Path.Combine(Path.GetTempPath(), "x-" + Environment.ProcessId); File.WriteAllText(p, data);\n',
+            "single-line block comment":
+                '/* File.WriteAllText(Path.Combine(Path.GetTempPath(), "b-" + Environment.ProcessId), data); */\n',
+            "multi-line block comment":
+                "/*\n"
+                'var q = Path.Combine(Path.GetTempPath(), "m-" + Environment.ProcessId);\n'
+                "File.WriteAllText(q, data);\n"
+                "*/\n",
+            "sink named in a string":
+                'var s = "File.WriteAllText(Path.Combine(Path.GetTempPath(), \\"x\\" + Environment.ProcessId), data)";\n',
+        }
+        for name, body in clean.items():
+            with self.subTest(case=name):
+                code = ("using System;\nusing System.IO;\n"
+                        "using System.Security.Cryptography;\n" + body)
+                findings = self._scan_source(code, ".cs")
                 self.assertNotIn("PATH003", rule_ids(findings), name)
 
     def test_vulnerable_fixtures(self):
