@@ -37,3 +37,19 @@ other: 'hostPID: true'
 script: |
   privileged: true
   hostNetwork: true
+
+# KUB020: HostToContainer / None, a commented-out line, and the
+# setting named only in a ConfigMap data: string stay silent.
+volumeMounts:
+  - name: data
+    mountPath: /data
+    mountPropagation: HostToContainer
+  - name: cache
+    mountPath: /cache
+    mountPropagation: None
+# mountPropagation: Bidirectional
+kind: ConfigMap
+data:
+  note: "mountPropagation: Bidirectional"
+  script: |
+    mountPropagation: Bidirectional

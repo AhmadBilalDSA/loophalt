@@ -37,3 +37,10 @@ securityContext:
 # KUB001-KUB003 flow form must keep firing.
 securityContext: {privileged: true, allowPrivilegeEscalation: true}
 spec: {hostIPC: true}
+
+# KUB020: Bidirectional mount propagation, block and flow form.
+volumeMounts:
+  - name: host
+    mountPath: /host
+    mountPropagation: Bidirectional
+volumeMounts: [{name: host, mountPath: /host, mountPropagation: Bidirectional}]
