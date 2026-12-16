@@ -391,7 +391,7 @@ EXPECTED = {
     "v2_vuln.go": {"SSTI001", "CORS002", "CMP001", "XSS005", "HDR002", "CRLF001"},
     "ruby_vuln.rb": {"SEC006", "CMD005", "EVAL004", "EVAL007", "SQLI005", "DESER003", "RAND005", "CRY001", "CRY002", "CRY003", "MASS001",
                      "DISP001", "REDIR001", "CLEAR001", "TLS001", "JWT002", "PATH001", "ERR001", "LDAP001", "TLS002", "TLS003", "CRLF001",
-                     "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "CRY004", "CRY006", "CRY007", "REDOS001", "ZIP001", "LOG001", "LOG002", "SSRF001", "XPATH001", "XSS007", "REDOS002", "TIMEOUT001", "UPL001", "BIND001", "SSTI001", "CORS001", "CORS002", "CSRF002", "DBG001", "AUTH001", "CMP001", "SEC007", "COOKIE001", "XSS005", "HDR002", "CRY008", "CRY009", "CRY010", "CRY011", "SES001", "XXE001", "JWT001", "PATH002", "CRY005", "SSH001", "LIB001"},
+                     "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "CRY004", "CRY006", "CRY007", "REDOS001", "ZIP001", "LOG001", "LOG002", "SSRF001", "XPATH001", "XSS007", "REDOS002", "TIMEOUT001", "UPL001", "BIND001", "SSTI001", "CORS001", "CORS002", "CSRF002", "DBG001", "AUTH001", "CMP001", "SEC007", "COOKIE001", "XSS005", "HDR002", "CRY008", "CRY009", "CRY010", "CRY011", "SES001", "XXE001", "JWT001", "PATH002", "CRY005", "SSH001", "LIB001", "DOS001"},
     "ruby_vuln.erb": {"CMD005", "SQLI005", "EVAL004", "DESER003", "RAND005", "XSS007", "SSTI001", "MASS001", "XSS005"},    "cs_vuln.cs": {"CRY004", "CRY005", "SEC006", "CMD006", "SQLI006", "XSS008", "DESER004", "TLS005", "LOG001",
                    "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "CRY001", "CRY002", "CRY003",
                    "CRY006", "CRY007", "AUTH001", "NOSQL001", "EXC001", "LDAP001", "UPL001", "PATH002", "REDIR001", "JWT001", "SSRF001", "BIND001", "JWT002", "TIMEOUT001", "XPATH001", "XXE001", "TLS002", "CLEAR001", "LOG002", "CMP001", "DBG001", "CRLF001", "ZIP001", "PERM001", "DESER001", "ASSERT001", "DISP001", "XSS005", "DOS001", "SSH001", "CORS002", "SSTI001", "SEC007", "ERR001", "CRY008", "CRY009", "CRY010", "CRY011", "REDOS001", "CSRF001", "REDOS002", "HDR002", "REDOS003", "EVAL001", "COOKIE001", "CORS001", "MASS001"},
@@ -479,7 +479,7 @@ PINNED_MATRIX = {
     ("CSRF001", "php"), ("CSRF001", "py"), ("CSRF001", "rs"), ("CSRF001", "cs"), ("CSRF001", "rb"), ("CSRF002", "rb"), ("CSRF002", "py"), ("CSRF002", "go"), ("DBG001", "go"), ("DBG001", "js"),    ("DBG001", "php"), ("DBG001", "py"), ("DBG001", "rb"), ("DBG001", "cs"), ("DBG001", "rs"), ("DESER001", "js"), ("DESER001", "php"), ("DESER001", "py"), ("DESER001", "cs"),
     ("DESER002", "js"), ("DESER002", "py"), ("DESER003", "rb"), ("DESER004", "cs"),
     ("DISP001", "cs"), ("DISP001", "go"), ("DISP001", "php"), ("DISP001", "py"), ("DISP001", "rb"), ("DISP001", "rs"), ("DOCK001", "docker"), ("DOCK002", "docker"),
-    ("DOCK003", "docker"), ("DOCK004", "docker"), ("DOCK005", "docker"), ("DOCK013", "docker"), ("DOS001", "go"), ("DOS001", "py"), ("DOS001", "cs"), ("DOS001", "js"), ("PLG001", "go"), ("LIB002", "rs"), ("DESER005", "rs"), ("DOS001", "php"), ("DOCK006", "docker"), ("DOCK007", "docker"),
+    ("DOCK003", "docker"), ("DOCK004", "docker"), ("DOCK005", "docker"), ("DOCK013", "docker"), ("DOS001", "go"), ("DOS001", "py"), ("DOS001", "cs"), ("DOS001", "js"), ("PLG001", "go"), ("LIB002", "rs"), ("DESER005", "rs"), ("DOS001", "php"), ("DOCK006", "docker"), ("DOCK007", "docker"), ("DOS001", "rb"),
     ("ERR001", "go"), ("ERR001", "js"), ("ERR001", "php"), ("ERR001", "py"), ("ERR001", "rb"),
     ("ERR001", "cs"), ("ERR001", "rs"),
     ("EVAL001", "cs"), ("EVAL001", "go"), ("EVAL001", "js"), ("EVAL001", "php"), ("EVAL001", "py"), ("EVAL001", "rs"),
@@ -4288,6 +4288,41 @@ class TestFixtures(unittest.TestCase):
             if want:
                 self.assertEqual(found[0].severity, "medium",
                                  "DOS001 must be medium")
+
+    def test_issue919_dos001_rb(self):
+        """Issue #919: DOS001 Ruby port — request.body.read (no length)
+        and request.raw_post without a content_length guard fire, while
+        request.body.read(n), content_length-guarded reads, and comments
+        stay silent."""
+        sys.path.insert(0, ROOT)
+        import loophalt
+
+        def dos_rb(src):
+            with tempfile.NamedTemporaryFile(
+                    suffix=".rb", mode="w", delete=False) as tmp:
+                tmp.write(src)
+                path = tmp.name
+            try:
+                return [f for f in loophalt.scan_file(path)
+                        if f.rule_id == "DOS001"]
+            finally:
+                os.unlink(path)
+
+        cases = [
+            ("post '/up' do\n  data = request.body.read\n  data.length.to_s\nend\n", 1),
+            ("def create\n  raw = request.raw_post\nend\n", 1),
+            ("post '/safe' do\n  data = request.body.read(1024)\nend\n", 0),
+            ("def create\n  return head(:payload_too_large) if request.content_length > 1024\n"
+             "  request.raw_post\nend\n", 0),
+            ("# data = request.body.read\n", 0),
+        ]
+        for src, want in cases:
+            found = dos_rb(src)
+            self.assertEqual(
+                len(found), want,
+                f"DOS001 Ruby expected {want}, got {len(found)} for:\n{src}")
+            if want:
+                self.assertEqual(found[0].severity, "medium")
 
     def test_dos001_python_flask_body_read(self):
         """DOS001 (issue #916): Flask request.get_data(),

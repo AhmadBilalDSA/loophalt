@@ -25884,8 +25884,53 @@ def _dos001_javascript(ctx):
     return out
 
 
+def _dos001_ruby(ctx):
+    """Unbounded request-body read in Ruby (Sinatra/Rack/Rails, issue #919)."""
+    out = []
+    why = ("request.body.read (with no length argument) and request.raw_post "
+           "buffer the entire request body in memory with no size limit — one "
+           "oversized request can exhaust server memory (CWE-400, uncontrolled "
+           "resource consumption).")
+    fix = ("Pass an explicit byte limit (`request.body.read(max_bytes)`) or "
+           "reject requests whose `request.content_length` exceeds your cap "
+           "before reading the body.")
+    # Track whether a content_length guard appears in the preceding lines.
+    guard_re = re.compile(
+        r"(?:request\.content_length|CONTENT_LENGTH|content_length)(?:\s*\.\s*to_i)?\s*[><=]"
+    )
+    body_read_re = re.compile(
+        r"(?<![A-Za-z0-9_])request\.body\.read\b(?!\s*\()"
+    )
+    body_read_empty_parens_re = re.compile(
+        r"(?<![A-Za-z0-9_])request\.body\.read\s*\(\s*\)"
+    )
+    raw_post_re = re.compile(
+        r"(?<![A-Za-z0-9_])request\.raw_post\b"
+    )
+    for i, raw in enumerate(ctx.lines, 1):
+        stripped = raw.strip()
+        if stripped.startswith("#"):
+            continue
+        code = stripped.split("#", 1)[0]
+        if not (body_read_re.search(code)
+                or body_read_empty_parens_re.search(code)
+                or raw_post_re.search(code)):
+            continue
+        lookback = "\n".join(ctx.lines[max(0, i - 6):i])
+        if guard_re.search(lookback):
+            continue
+        shape = ("request.raw_post"
+                 if raw_post_re.search(code)
+                 else "request.body.read")
+        out.append(ctx.hit(
+            "DOS001", "medium",
+            f"unbounded request-body read ({shape} with no size limit)", i,
+            why, fix))
+    return out
+
+
 def rule_DOS001(ctx):
-    """Unbounded request-body read: Go, Flask, C#, JS and PHP bodies."""
+    """Unbounded request-body read: Go, Flask, C#, JS, and Ruby bodies."""
     if ctx.lang == "cs":
         return _dos001_csharp(ctx)
     if ctx.lang == "py":
@@ -25894,6 +25939,8 @@ def rule_DOS001(ctx):
         return _dos001_javascript(ctx)
     if ctx.lang == "php":
         return _rule_DOS001_php(ctx)
+    if ctx.lang == "rb":
+        return _dos001_ruby(ctx)
     out = []
     if ctx.lang != "go":
         return out
@@ -28428,7 +28475,7 @@ RULES = [
     ("BIND001", ("js", "py", "go", "php", "rb", "rs", "cs"), rule_BIND001),
     ("SSH001", ("js", "py", "go", "php", "rb", "rs", "cs"), rule_SSH001),
     ("TIMEOUT001", ("py", "rb", "js", "rs", "cs", "go", "php"), rule_TIMEOUT001),
-    ("DOS001", ("go", "py", "cs", "js", "php"), rule_DOS001),
+    ("DOS001", ("go", "py", "cs", "js", "php", "rb"), rule_DOS001),
     ("PLG001", ("go",), rule_PLG001),
     ("LIB002", ("rs",), rule_LIB002),
     ("EXC001", ("py", "js", "php", "go", "cs"), rule_EXC001),

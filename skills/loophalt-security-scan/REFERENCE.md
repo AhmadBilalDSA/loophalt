@@ -166,6 +166,7 @@ above it, `2` usage/environment errors (missing path, bad git ref).
 | DOS001 | CWE-400 | go,py,cs,js |
 | TIMEOUT001 | CWE-400 | py,rb,js,rs,cs |
 | DOS001 | CWE-400 | go,py,cs,js,php |
+| DOS001 | CWE-400 | go,py,cs,js,rb |
 | PLG001 | CWE-829 | go |
 | LIB002 | CWE-829 | rs |
 | EXC001 | CWE-703 | py,js,php,go,cs |

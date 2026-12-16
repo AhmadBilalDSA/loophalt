@@ -577,3 +577,9 @@ Net::SSH.start(host, user, verify_host_key: false)
 # NOTE (issue #356): the HDR001 Rails entrypoint cannot live in this
 # file — these header-name strings silence HDR001's file-wide
 # heuristic by design, so its entrypoint lives in hdr001_vuln.rb.
+
+# --- Issue #919: DOS001 unbounded request body read ---
+post '/up' do
+  data = request.body.read
+  data.length.to_s
+end
