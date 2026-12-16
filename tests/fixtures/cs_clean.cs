@@ -567,3 +567,10 @@ public void SetSessionCookieSafe(HttpResponse Response, string token)
     Response.Headers.Append("Set-Cookie", "handbuilt=abc; HttpOnly; Secure; SameSite=Lax"); // COOKIE001-safe: both flags in header
     // Response.Cookies.Append("commented", token); // COOKIE001-safe: commented out
 }
+
+// --- Issue #564: an explicit CORS origin list is not a wildcard ---
+public void ConfigureCorsAllowlist(CorsPolicyBuilder policy)
+{
+    policy.WithOrigins("https://app.example.com").AllowAnyHeader(); // CORS001-safe
+    policy.AllowAnyMethod(); // CORS001-safe: no wildcard origin
+}

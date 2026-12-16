@@ -390,7 +390,7 @@ EXPECTED = {
                      "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "CRY004", "CRY006", "CRY007", "REDOS001", "ZIP001", "LOG001", "LOG002", "SSRF001", "XPATH001", "XSS007", "REDOS002", "TIMEOUT001", "UPL001", "BIND001", "SSTI001", "CORS001", "CORS002", "CSRF002", "DBG001", "AUTH001", "CMP001", "SEC007", "COOKIE001", "XSS005", "HDR002", "CRY008", "CRY009", "CRY010", "CRY011", "SES001", "XXE001", "JWT001"},
     "ruby_vuln.erb": {"CMD005", "SQLI005", "EVAL004", "DESER003", "RAND005", "XSS007", "SSTI001", "MASS001", "XSS005"},    "cs_vuln.cs": {"CRY004", "CRY005", "SEC006", "CMD006", "SQLI006", "XSS008", "DESER004", "TLS005", "LOG001",
                    "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "CRY001", "CRY002", "CRY003",
-                   "CRY006", "CRY007", "AUTH001", "NOSQL001", "EXC001", "LDAP001", "UPL001", "PATH002", "REDIR001", "JWT001", "SSRF001", "BIND001", "JWT002", "TIMEOUT001", "XPATH001", "XXE001", "TLS002", "CLEAR001", "LOG002", "CMP001", "DBG001", "CRLF001", "ZIP001", "PERM001", "DESER001", "ASSERT001", "DISP001", "XSS005", "DOS001", "SSH001", "CORS002", "SSTI001", "SEC007", "ERR001", "CRY008", "CRY009", "CRY010", "CRY011", "REDOS001", "CSRF001", "REDOS002", "HDR002", "REDOS003", "EVAL001", "COOKIE001"},
+                   "CRY006", "CRY007", "AUTH001", "NOSQL001", "EXC001", "LDAP001", "UPL001", "PATH002", "REDIR001", "JWT001", "SSRF001", "BIND001", "JWT002", "TIMEOUT001", "XPATH001", "XXE001", "TLS002", "CLEAR001", "LOG002", "CMP001", "DBG001", "CRLF001", "ZIP001", "PERM001", "DESER001", "ASSERT001", "DISP001", "XSS005", "DOS001", "SSH001", "CORS002", "SSTI001", "SEC007", "ERR001", "CRY008", "CRY009", "CRY010", "CRY011", "REDOS001", "CSRF001", "REDOS002", "HDR002", "REDOS003", "EVAL001", "COOKIE001", "CORS001"},
     "cs_razor_vuln.cshtml": {"XSS005"},
     "cs_bare_vuln.cs": {"HDR001", "SEC002"},
     "rs_vuln.rs": {"SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006",
@@ -453,7 +453,7 @@ PINNED_MATRIX = {
     ("CMD007", "rs"), ("CMD008", "rb"), ("CMP001", "go"), ("CMP001", "js"), ("CMP001", "php"),
     ("CMP001", "py"), ("CMP001", "rb"), ("CMP001", "cs"), ("COOKIE001", "js"), ("COOKIE001", "php"), ("COOKIE001", "py"), ("COOKIE001", "rb"), ("COOKIE001", "rs"), ("COOKIE001", "go"), ("COOKIE001", "cs"),
     ("CORS001", "go"), ("CORS001", "js"), ("CORS001", "php"), ("CORS001", "py"),
-    ("CORS001", "rb"), ("CORS001", "rs"),
+    ("CORS001", "rb"), ("CORS001", "rs"), ("CORS001", "cs"),
     ("CORS002", "go"), ("CORS002", "js"), ("CORS002", "php"), ("CORS002", "py"),
     ("CORS002", "rb"), ("CORS002", "rs"), ("CORS002", "cs"),
     ("CRLF001", "js"), ("CRLF001", "php"), ("CRLF001", "py"), ("CRLF001", "rb"),
@@ -23365,6 +23365,35 @@ class TestIssue211Jwt001Ruby(unittest.TestCase):
         code = "token = params[:token]\nJWT.decode(token, key, false)\n"
         hits = self._jwt001(code)
         self.assertEqual([h.line for h in hits], [2])
+
+
+class TestIssue564Cors001CSharp(unittest.TestCase):
+    """CORS001 (C#): AllowAnyOrigin / WithOrigins wildcard."""
+
+    def _cors001(self, src):
+        sys.path.insert(0, ROOT)
+        import loophalt
+        ctx = loophalt.Ctx("case.cs", "cs", src.splitlines())
+        return [f for f in loophalt.rule_CORS001(ctx)
+                if f.rule_id == "CORS001"]
+
+    def test_wildcard_origin_is_flagged(self):
+        for code in (
+            "builder.Services.AddCors(o => o.AddPolicy(\"p\", p => p.AllowAnyOrigin()));\n",
+            "policy.WithOrigins(\"*\").AllowAnyHeader();\n",
+            "policy.WithOrigins(\"https://a.example\", \"*\");\n",
+        ):
+            with self.subTest(code=code):
+                self.assertEqual(len(self._cors001(code)), 1)
+
+    def test_explicit_origins_and_other_methods_stay_silent(self):
+        for code in (
+            "policy.WithOrigins(\"https://app.example\").AllowAnyHeader();\n",
+            "policy.AllowAnyHeader().AllowAnyMethod();\n",
+            "// policy.AllowAnyOrigin();\n",
+        ):
+            with self.subTest(code=code):
+                self.assertEqual(self._cors001(code), [])
 
 
 if __name__ == "__main__":
