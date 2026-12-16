@@ -73,3 +73,7 @@ data:
 ports:
   - containerPort: 8080
   procMount: Default
+  windowsOptions:
+    hostProcess: false
+    # hostProcess: true
+note: "windowsOptions: hostProcess: true"

@@ -29572,6 +29572,33 @@ def rule_KUB009(ctx):
     return out
 
 
+def rule_KUB015(ctx):
+    """Kubernetes windowsOptions hostProcess: true runs the container
+    as a host process."""
+    out = []
+    for number, path, value in _yaml_block_values(ctx):
+        if path[-2:] == ("windowsOptions", "hostProcess"):
+            unsafe = value.lower() == "true"
+        elif path[-1:] == ("windowsOptions",) and value.startswith("{"):
+            unsafe = bool(re.search(r"\bhostProcess:\s*true\b", value,
+                                    re.IGNORECASE))
+        else:
+            continue
+        if unsafe:
+            out.append(ctx.hit(
+                "KUB015", "high",
+                "Kubernetes windowsOptions hostProcess: true runs the "
+                "container as a host process", number,
+                "A Windows HostProcess container runs directly on the "
+                "host with broad host privileges, effectively removing "
+                "the container boundary; it is meant for node-management "
+                "DaemonSets, not ordinary workloads.",
+                "Remove hostProcess: true (or set it to false) and run "
+                "the workload as a regular Windows container; reserve "
+                "HostProcess for trusted node-management DaemonSets."))
+    return out
+
+
 def rule_KUB001(ctx):
     """Privileged container."""
     out = []
@@ -30198,6 +30225,7 @@ RULES = [
     ("KUB009", ("yaml",), rule_KUB009),
     ("KUB011", ("yaml",), rule_KUB011),
     ("KUB012", ("yaml",), rule_KUB012),
+    ("KUB015", ("yaml",), rule_KUB015),
 
 ]
 
@@ -30255,6 +30283,7 @@ RULE_CWE = {
     "KUB009": "CWE-522",
     "KUB011": "CWE-200", "KUB010": "CWE-250",
     "KUB012": "CWE-693",
+    "KUB015": "CWE-250",
     # SQL injection (CWE-89).
     "SQLI001": "CWE-89", "SQLI002": "CWE-89", "SQLI003": "CWE-89",
     "SQLI004": "CWE-89", "SQLI005": "CWE-89", "SQLI006": "CWE-89", "SQLI007": "CWE-89",
@@ -33278,6 +33307,10 @@ def suggest_fix(finding, lines, lang=None):
         return raw, raw.replace("ContainerAdministrator",
                                 "ContainerUser"), \
             "the workload must not need local administrator rights"
+    if rid == "KUB015" and "hostProcess:" in raw:
+        return raw, re.sub(r"(hostProcess:\s*)true\b", r"\g<1>false",
+                           raw, flags=re.IGNORECASE), \
+            "the workload must not need host-level access"
     if rid == "KUB003":
         for a in ("hostNetwork: true", "hostPID: true", "hostIPC: true"):
             if a in raw:
