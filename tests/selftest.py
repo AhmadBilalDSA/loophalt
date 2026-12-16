@@ -396,7 +396,7 @@ EXPECTED = {
     "rs_vuln.rs": {"SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006",
                    "SQLI007", "CMD007", "TLS001", "TLS003", "CRY001", "CRY002", "CRY006",
                    "PATH001", "PATH002", "REDOS001", "PERM001", "BIND001", "HDR001", "CORS001", "CORS002", "JWT002", "COOKIE001", "JWT001", "NOSQL001", "SSRF001", "TIMEOUT001", "CRY007", "CRY004",
-                   "SSTI001", "SSH001", "LDAP001", "AUTH001", "CSRF001", "CRY005", "TLS002", "CLEAR001", "XPATH001", "MASS001", "LIB002", "DBG001", "CRY003", "LOG001", "CRY008", "CRY009", "CRY010", "CRY011", "PATH003", "LOG002", "ERR001", "REDIR001", "XSS005", "DISP001"},
+                   "SSTI001", "SSH001", "LDAP001", "AUTH001", "CSRF001", "CRY005", "TLS002", "CLEAR001", "XPATH001", "MASS001", "LIB002", "DBG001", "CRY003", "LOG001", "CRY008", "CRY009", "CRY010", "CRY011", "PATH003", "LOG002", "ERR001", "REDIR001", "XSS005", "DISP001", "TMO001"},
     "rs_hdr002_vuln.rs": {"HDR002", "SEC002"},
     "Dockerfile_vuln": {"DOCK001", "DOCK002", "DOCK003", "DOCK004", "DOCK005",
                         "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006"},
@@ -524,7 +524,7 @@ PINNED_MATRIX = {
     ("TLS002", "php"), ("TLS002", "py"), ("TLS002", "rb"), ("TLS002", "rs"), ("TLS003", "js"),
     ("TLS003", "php"), ("TLS003", "py"), ("TLS003", "rb"), ("TLS003", "rs"),
     ("TLS004", "go"),
-    ("TLS005", "cs"), ("TLS006", "js"), ("TLS006", "py"), ("TMO001", "go"), ("TMO001", "js"), ("TMO001", "py"), ("UPL001", "cs"), ("UPL001", "go"), ("UPL001", "js"),
+    ("TLS005", "cs"), ("TLS006", "js"), ("TLS006", "py"), ("TMO001", "go"), ("TMO001", "js"), ("TMO001", "py"), ("TMO001", "rs"), ("UPL001", "cs"), ("UPL001", "go"), ("UPL001", "js"),
     ("UPL001", "php"), ("UPL001", "py"), ("UPL001", "rb"), ("XPATH001", "js"), ("XPATH001", "php"),
     ("XPATH001", "py"), ("XPATH001", "rb"), ("XSS001", "js"), ("XSS002", "js"), ("XSS003", "js"),
     ("XSS004", "php"), ("XSS005", "cs"), ("XSS005", "go"), ("XSS005", "js"), ("XSS005", "php"), ("XSS005", "py"), ("XSS005", "rb"), ("XSS005", "rs"), ("XSS006", "py"),
@@ -8705,6 +8705,103 @@ class TestFixtures(unittest.TestCase):
         self.assertEqual(second_bare, [],
                          "a timeout anywhere in the file silences "
                          "the file-level check")
+
+    def test_tmo001_rs(self):
+        """Issue #922: TMO001 ported to Rust — a bare axum::serve
+        fires exactly once at the serve call, and a TimeoutLayer /
+        tower::timeout / header_read_timeout signal anywhere in the
+        file stays silent, as do a serve call named only in a
+        comment, a string or a #[cfg(test)] module, and another
+        crate's serve. A zero-duration layer is no timeout and
+        still fires, and a timeout layer named only in a comment
+        does not silence a bare serve."""
+        sys.path.insert(0, ROOT)
+        import loophalt
+
+        def tmo_findings(src):
+            with tempfile.NamedTemporaryFile(
+                    suffix=".rs", mode="w", delete=False) as tmp:
+                tmp.write(src)
+                path = tmp.name
+            try:
+                return [f for f in loophalt.scan_file(path)
+                        if f.rule_id == "TMO001"]
+            finally:
+                os.unlink(path)
+
+        # The issue's vulnerable snippet.
+        bare = tmo_findings(
+            "#[tokio::main]\n"
+            "async fn main() {\n"
+            "    let listener = tokio::net::TcpListener::bind("
+            "\"0.0.0.0:3000\").await.unwrap();\n"
+            "    axum::serve(listener, app()).await.unwrap();\n"
+            "}\n")
+        self.assertEqual(len(bare), 1,
+                         "bare axum::serve must fire exactly once")
+        self.assertEqual(bare[0].line, 4,
+                         "bare axum::serve must report at its "
+                         "serve call")
+        self.assertEqual(bare[0].severity, "medium",
+                         "TMO001 must be medium")
+
+        # A timeout layer on the router stays silent, imported or
+        # fully qualified, as does hyper's header_read_timeout.
+        for layer in (
+                "TimeoutLayer::new(Duration::from_secs(30))",
+                "tower_http::timeout::TimeoutLayer::new("
+                "Duration::from_secs(30))",
+                "tower::timeout::TimeoutLayer::new("
+                "Duration::from_secs(30))"):
+            self.assertEqual(tmo_findings(
+                "async fn main() {\n"
+                "    let app = Router::new().layer(" + layer + ");\n"
+                "    axum::serve(listener, app).await.unwrap();\n"
+                "}\n"), [], layer)
+        self.assertEqual(tmo_findings(
+            "async fn main() {\n"
+            "    let mut server = hyper::server::conn::http1::"
+            "Builder::new();\n"
+            "    server.header_read_timeout("
+            "Duration::from_secs(10));\n"
+            "    axum::serve(listener, app()).await.unwrap();\n"
+            "}\n"), [], "header_read_timeout must stay silent")
+
+        # A zero-duration layer means no timeout at all.
+        for layer in ("TimeoutLayer::new(Duration::ZERO)",
+                      "tower_http::timeout::TimeoutLayer::new("
+                      "Duration::from_secs(0))"):
+            self.assertEqual(len(tmo_findings(
+                "async fn main() {\n"
+                "    let app = Router::new().layer(" + layer + ");\n"
+                "    axum::serve(listener, app).await.unwrap();\n"
+                "}\n")), 1, layer)
+
+        # A timeout layer named only in a comment does not silence
+        # a bare serve; a serve named only in a comment, a string
+        # or a test module is not a served app.
+        self.assertEqual(len(tmo_findings(
+            "// TODO: add TimeoutLayer::new(Duration::from_secs(30))\n"
+            "async fn main() { axum::serve(l, app()).await; }\n")), 1,
+            "a commented-out TimeoutLayer must not silence the rule")
+        for source in (
+                "// axum::serve(listener, app) starts the server\n",
+                "const HELP: &str = \"call axum::serve(l, app)\";\n",
+                "#[cfg(test)]\n"
+                "mod tests {\n"
+                "    async fn spawn() { axum::serve(l, app()).await; }\n"
+                "}\n",
+                "async fn main() { other::serve(l, app()).await; }\n",
+                "async fn main() { app.serve(l).await; }\n"):
+            self.assertEqual(tmo_findings(source), [], source)
+
+        # serve imported from axum counts under its bare name.
+        imported = tmo_findings(
+            "use axum::serve;\n"
+            "async fn main() { serve(listener, app()).await; }\n")
+        self.assertEqual(len(imported), 1,
+                         "use axum::serve + serve(...) must fire")
+        self.assertEqual(imported[0].line, 2)
 
     def test_tmo001_py(self):
         """Issue #1078: TMO001 ported to Python — gunicorn started

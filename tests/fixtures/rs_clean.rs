@@ -76,10 +76,13 @@ fn main() {
     // env::args() input is validated upstream.
 }
 
-// An axum app that sets response headers in middleware (HDR001, issue #598).
+// An axum app that sets response headers in middleware (HDR001, issue #598) and bounds requests with a timeout layer (TMO001, issue #922).
 async fn serve_app() {
     let app = Router::new()
         .route("/", get(index))
+        .layer(tower_http::timeout::TimeoutLayer::new(
+            Duration::from_secs(30),
+        ))
         .layer(SetResponseHeaderLayer::if_not_present(
             header::X_FRAME_OPTIONS,
             HeaderValue::from_static("DENY"),
