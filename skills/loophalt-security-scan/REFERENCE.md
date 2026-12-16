@@ -196,6 +196,7 @@ above it, `2` usage/environment errors (missing path, bad git ref).
 | XSS008 | CWE-79 | cs |
 | LS001 | CWE-922 | js |
 | MSG001 | CWE-707 | js |
+| WS002 | CWE-1385 | js |
 | PPROF001 | CWE-489 | go |
 | EXTRACT001 | CWE-22 | py,js |
 | TF001 | CWE-732 | tf |

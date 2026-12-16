@@ -326,7 +326,7 @@ EXPECTED = {
                    "REDOS001", "REDOS002", "LOG001", "LOG002", "ZIP001", "TLS002", "CRY001", "CRY005",
                    "LDAP001", "CSRF002", "HDR001", "DESER001", "DBG001",
                    "CRY002", "CRY003", "SEC003", "SEC004", "XPATH001", "CRY006", "EVAL005",
-                   "EXTRACT001", "LS001", "MSG001", "CLEAR001", "CRY007", "SEC007", "EVAL008", "TIMEOUT001", "DOS001", "TMO001", "LIB001", "CRY008", "CRY009", "CRY010", "CRY011", "TLS006", "MASS001", "SSH001", "GQL001", "BIND001", "ASSERT001", "DISP001"},
+                   "EXTRACT001", "LS001", "MSG001", "CLEAR001", "CRY007", "SEC007", "EVAL008", "TIMEOUT001", "DOS001", "TMO001", "LIB001", "CRY008", "CRY009", "CRY010", "CRY011", "TLS006", "MASS001", "SSH001", "GQL001", "BIND001", "ASSERT001", "DISP001", "WS002"},
     "ts_vuln.ts": {"SQLI001", "SSRF001", "PATH001", "PATH002", "HDR001"},
     "ts_vuln.mts": {"SQLI001", "SSRF001", "PATH001", "PATH002", "HDR001"},
     "ts_vuln.cts": {"SQLI001", "SSRF001", "PATH001", "PATH002", "HDR001"},
@@ -501,7 +501,7 @@ PINNED_MATRIX = {
     ("KUB004", "yaml"), ("KUB007", "yaml"), ("KUB006", "yaml"), ("KUB016", "yaml"), ("KUB018", "yaml"), ("LDAP001", "js"), ("LDAP001", "php"), ("LDAP001", "py"), ("KUB019", "yaml"), ("KUB020", "yaml"), ("KUB005", "yaml"), ("KUB009", "yaml"), ("KUB011", "yaml"), ("KUB010", "yaml"), ("KUB012", "yaml"), ("KUB015", "yaml"), ("KUB013", "yaml"), ("KUB014", "yaml"), ("GHA001", "yaml"), ("GHA002", "yaml"), ("KUB017", "yaml"),
     ("LDAP001", "rb"), ("LDAP001", "cs"), ("LDAP001", "rs"), ("LOG001", "go"), ("LOG001", "js"), ("LOG001", "php"),
     ("LOG001", "py"), ("LOG001", "rb"), ("LOG001", "cs"), ("LOG001", "rs"), ("LOG002", "go"), ("LOG002", "js"), ("LOG002", "php"),
-    ("LOG002", "py"), ("LOG002", "rb"), ("LOG002", "cs"), ("LOG002", "rs"), ("LS001", "js"), ("MASS001", "go"), ("MASS001", "php"), ("MASS001", "py"), ("MASS001", "rb"), ("MASS001", "rs"), ("MASS001", "js"), ("MSG001", "js"), ("MASS001", "cs"),
+    ("LOG002", "py"), ("LOG002", "rb"), ("LOG002", "cs"), ("LOG002", "rs"), ("LS001", "js"), ("MASS001", "go"), ("MASS001", "php"), ("MASS001", "py"), ("MASS001", "rb"), ("MASS001", "rs"), ("MASS001", "js"), ("MSG001", "js"), ("MASS001", "cs"), ("WS002", "js"),
     ("NOSQL001", "cs"), ("NOSQL001", "go"), ("NOSQL001", "js"), ("NOSQL001", "php"), ("NOSQL001", "py"),
     ("PATH001", "go"), ("PATH001", "js"), ("PATH001", "php"), ("PATH001", "py"), ("PATH001", "rb"),
     ("PATH001", "rs"), ("PATH002", "go"), ("PATH002", "js"), ("PATH002", "php"),
@@ -1537,6 +1537,48 @@ class TestFixtures(unittest.TestCase):
                         f"MSG001 missing from fixture lines {sorted(expected_lines - hits)}")
         _code, findings = scan(os.path.join(FIX, "js_clean.js"))
         self.assertEqual([f for f in findings if f["rule_id"] == "MSG001"], [])
+
+    def test_ws002_verify_client_accepts_every_origin(self):
+        """WS002 (issue #1139): a ws verifyClient that unconditionally
+        accepts -- () => true, function () { return true; }, and the
+        callback form cb(true) -- fires. An origin-allowlist check, a
+        conditional callback, no verifyClient at all, a commented-out
+        form and the pattern named in a string stay silent."""
+        code = (
+            "const a = new WebSocketServer({ verifyClient: () => true });\n"  # 1 WS002
+            "const b = new WebSocketServer({ verifyClient: function () { return true; } });\n"  # 2 WS002
+            "const c = new WebSocketServer({ verifyClient: (info, cb) => cb(true) });\n"  # 3 WS002
+            "const d = new WebSocketServer({\n"  # 4 WS002
+            "  verifyClient: (info, done) => {\n"  # 5
+            "    done(true);\n"  # 6
+            "  },\n"  # 7
+            "});\n"  # 8
+            "const e = new WebSocketServer({ verifyClient: (info) => allowed.includes(info.origin) });\n"  # 9 silent
+            "const f = new WebSocketServer({ verifyClient: (info, cb) => { if (allowed.includes(info.origin)) cb(true); else cb(false, 403); } });\n"  # 10 silent
+            "const g = new WebSocketServer({ port: 8080 });\n"  # 11 silent
+            "// const h = new WebSocketServer({ verifyClient: () => true });\n"  # 12 silent
+            "const note = \"verifyClient: () => true\";\n"  # 13 silent
+            "const i = new WebSocketServer({ verifyClient: () => false });\n"  # 14 silent
+        )
+        findings = self._scan_source(code, ".js")
+        ws = [f for f in findings if f["rule_id"] == "WS002"]
+        self.assertEqual(sorted(f["line"] for f in ws), [1, 2, 3, 5])
+        self.assertEqual({f["severity"] for f in ws}, {"high"})
+        # Fixture lines marked WS002 must fire on their own line, and
+        # the clean fixture must not fire WS002 at all.
+        _code, findings = scan(os.path.join(FIX, "js_vuln.js"))
+        hits = {f["line"] for f in findings if f["rule_id"] == "WS002"}
+        with open(os.path.join(FIX, "js_vuln.js"), encoding="utf-8") as fh:
+            lines = fh.readlines()
+        expected_lines = {
+            i for i, line in enumerate(lines, 1)
+            if line.rstrip().endswith("// WS002")
+        }
+        self.assertTrue(expected_lines.issubset(hits),
+                        f"WS002 missing from fixture lines {sorted(expected_lines - hits)}")
+        _code, findings = scan(os.path.join(FIX, "js_clean.js"))
+        self.assertEqual([f for f in findings if f["rule_id"] == "WS002"], [])
+
 
     def test_ruby_path001(self):
         """PATH001 (issue #206): Ruby file sinks fire on a tainted path

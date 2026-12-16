@@ -304,3 +304,12 @@ app.use(csrf({
 // app.use(csurf({ ignoreMethods: ['POST'] })); // CSRF002-safe: commented out
 /* app.use(csurf({ ignoreMethods: ['POST'] })); */
 const csrf002Example = "csurf({ ignoreMethods: ['POST'] })"; // CSRF002-safe: quoted example
+
+// --- Issue #1139: WS002 safe counterparts (must stay silent) ---
+const { WebSocketServer: WsServerClean } = require('ws');
+const allowedWsOrigins = ['https://app.example.com'];
+const wssChecked = new WsServerClean({ port: 8083, verifyClient: (info) => allowedWsOrigins.includes(info.origin) }); // WS002-safe: origin allowlist
+const wssCheckedCb = new WsServerClean({ port: 8084, verifyClient: (info, cb) => { if (allowedWsOrigins.includes(info.origin)) cb(true); else cb(false, 403); } }); // WS002-safe: conditional callback
+const wssNoVerify = new WsServerClean({ port: 8085 }); // WS002-safe: no verifyClient at all
+// const wssCommented = new WsServerClean({ verifyClient: () => true }); // WS002-safe: commented out
+const wsNote = "verifyClient: () => true"; // WS002-safe: named in a string

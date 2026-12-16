@@ -415,3 +415,9 @@ const csurf = require('csurf');
 app.use(csurf({ ignoreMethods: ['GET', 'POST', 'PUT', 'DELETE'] })); // CSRF002
 const { doubleCsrf } = require('csrf-csrf');
 const csrfProtection1011 = doubleCsrf({ ignoredMethods: ['GET', 'PATCH'] }); // CSRF002
+
+// --- Issue #1139: WS002 ws verifyClient accepts every origin ---
+const { WebSocketServer } = require('ws');
+const wssAny = new WebSocketServer({ port: 8080, verifyClient: () => true }); // WS002
+const wssFn = new WebSocketServer({ port: 8081, verifyClient: function () { return true; } }); // WS002
+const wssCb = new WebSocketServer({ port: 8082, verifyClient: (info, cb) => cb(true) }); // WS002
