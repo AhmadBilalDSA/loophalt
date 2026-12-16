@@ -74,3 +74,9 @@ resource "aws_lambda_function_url" "safe" {
   function_name      = "f"
   authorization_type = "AWS_IAM"
 }
+
+resource "aws_redshift_cluster" "warehouse" {
+  cluster_identifier  = "warehouse"
+  publicly_accessible = false
+  # publicly_accessible = true
+}
