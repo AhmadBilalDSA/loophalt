@@ -18,7 +18,7 @@ This project is tested with BrowserStack.
 **Loophalt** is a zero-dependency static security scanner that finds the holes
 in your code — hardcoded secrets, SQL injection, XSS, command injection, weak
 crypto and more — across **JavaScript/TypeScript, Python, Go, PHP, Ruby, Rust, C#
-and Dockerfiles, plus Terraform and Kubernetes manifests**. 179 rules, taint tracking, SARIF output — one Python file, no dependencies, no network calls.
+and Dockerfiles, plus Terraform and Kubernetes manifests**. 180 rules, taint tracking, SARIF output — one Python file, no dependencies, no network calls.
 It also explains *why* each finding matters, suggests a fix, and can print
 mechanical fix suggestions as diffs without ever touching your files.
 
@@ -612,6 +612,7 @@ That writes one object per rule with `id`, `languages`, `severity`,
 | <a name="rule-tf017"></a>TF017 | medium | Terraform: ElastiCache encryption disabled (`transit_encryption_enabled`/`at_rest_encryption_enabled` set to `false`) |
 | <a name="rule-tf018"></a>TF018 | high | Terraform: GCP `google_compute_firewall` allow rule with `source_ranges` open to `0.0.0.0/0`/`::/0` |
 | <a name="rule-tf023"></a>TF023 | medium | Terraform: ElastiCache replication group with at-rest encryption disabled (`at_rest_encryption_enabled = false`) |
+| <a name="rule-tf008"></a>TF008 | medium | Terraform: EBS volume / instance block device with `encrypted = false` |
 | <a name="rule-kub001"></a>KUB001 | high | Kubernetes: privileged container (`privileged: true`) |
 | <a name="rule-kub002"></a>KUB002 | medium | Kubernetes: `allowPrivilegeEscalation: true` |
 | <a name="rule-kub003"></a>KUB003 | medium | Kubernetes: pod shares a host namespace (`hostNetwork`/`hostPID`/`hostIPC`) |

@@ -1,5 +1,6 @@
 # Vulnerable Terraform fixture — TF001..TF004, TF012 and TF022 must each fire.
 # Vulnerable Terraform fixture — TF001..TF004, TF012 and TF024 must each fire.
+# Vulnerable Terraform fixture — TF001..TF004 and TF008 must each fire.
 resource "aws_s3_bucket" "uploads" {
   bucket = "my-uploads"
   acl    = "public-read"
@@ -244,4 +245,21 @@ data "aws_iam_policy_document" "reader_all" {
 resource "aws_elasticache_replication_group" "cache" {
   replication_group_id        = "cache"
   at_rest_encryption_enabled  = false
+}
+
+resource "aws_ebs_volume" "data" {
+  availability_zone = "us-east-1a"
+  encrypted         = false
+}
+
+resource "aws_instance" "web" {
+  ami           = "ami-123"
+  instance_type = "t3.micro"
+  root_block_device {
+    encrypted = false
+  }
+  ebs_block_device {
+    device_name = "/dev/sdf"
+    encrypted   = false
+  }
 }

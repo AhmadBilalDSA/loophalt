@@ -311,3 +311,22 @@ resource "aws_elasticache_replication_group" "default" {
   replication_group_id = "default"
   # at_rest_encryption_enabled = false
 }
+
+resource "aws_ebs_volume" "data" {
+  availability_zone = "us-east-1a"
+  encrypted         = true
+}
+
+resource "aws_ebs_volume" "defaulted" {
+  availability_zone = "us-east-1a"
+  # encrypted = false
+}
+
+resource "aws_instance" "web" {
+  ami           = "ami-123"
+  instance_type = "t3.micro"
+  root_block_device {
+    encrypted = true
+  }
+  user_data = "encrypted = false"
+}
