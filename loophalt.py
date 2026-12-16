@@ -17163,6 +17163,32 @@ def _csrf002_js(ctx):
     return out
 
 
+_CSRF002_CS_IGNORE = re.compile(
+    r"\[\s*(?:[^\]]*,\s*)?(?:Microsoft\.AspNetCore\.Mvc\.)?"
+    r"IgnoreAntiforgeryToken(?:\s*\(\s*\))?\s*(?:,[^\]]*)?\]"
+)
+
+
+def _csrf002_cs(ctx):
+    """ASP.NET Core [IgnoreAntiforgeryToken] at controller or action level."""
+    out = []
+    why = ("`[IgnoreAntiforgeryToken]` explicitly disables ASP.NET Core "
+           "antiforgery validation on the controller or action, overriding "
+           "global `[AutoValidateAntiforgeryToken]` protection and leaving "
+           "state-changing endpoints exposed to CSRF (CWE-352).")
+    fix = ("Remove `[IgnoreAntiforgeryToken]` and use "
+           "`[ValidateAntiForgeryToken]` or `[AutoValidateAntiforgeryToken]` "
+           "on state-changing actions.")
+    for i, raw in enumerate(ctx.lines, 1):
+        code = re.sub(r'"[^"\\]*(?:\\.[^"\\]*)*"', '""', _code_line(raw, "cs"))
+        if _CSRF002_CS_IGNORE.search(code):
+            out.append(ctx.hit(
+                "CSRF002", "medium",
+                "ASP.NET Core CSRF protection disabled ([IgnoreAntiforgeryToken])",
+                i, why, fix))
+    return out
+
+
 def rule_CSRF002(ctx):
     """CSRF protection explicitly disabled (Ruby: skip_before_action /
     skip_forgery_protection; Python: @csrf_exempt on a view; Go:
@@ -17180,6 +17206,8 @@ def rule_CSRF002(ctx):
                     _CSRF002_GO_WHY, _CSRF002_GO_FIX))
                 break
         return out
+    if ctx.lang == "cs":
+        return _csrf002_cs(ctx)
     if ctx.lang == "py":
         return [ctx.hit(
             "CSRF002", "medium",

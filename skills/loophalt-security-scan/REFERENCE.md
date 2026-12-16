@@ -92,6 +92,8 @@ above it, `2` usage/environment errors (missing path, bad git ref).
 | ZIP001 | CWE-22 | js,py,php,go,rb,cs,rs |
 | CSRF001 | CWE-352 | js,py,go,php,rs,cs,rb |
 | CSRF002 | CWE-352 | rb,py,go |
+| CSRF001 | CWE-352 | js,py,go,php,rs,cs |
+| CSRF002 | CWE-352 | rb,py,cs |
 | UPL001 | CWE-434 | js,py,php,go,rb,cs |
 | XXE001 | CWE-611 | py,php,cs |
 | REDIR001 | CWE-601 | js,py,go,php,rb,cs |

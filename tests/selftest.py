@@ -24918,6 +24918,42 @@ class TestDock007(unittest.TestCase):
             'FROM alpine:3.19\nRUN echo "chmod -R 777 /app"\n')), 0)
 
 
+class TestCsrf002Cs(unittest.TestCase):
+    """Issue #972: CSRF002 C# port — [IgnoreAntiforgeryToken] at controller
+    or action level fires, while [ValidateAntiForgeryToken],
+    [AutoValidateAntiforgeryToken], strings, and comments stay silent."""
+
+    def test_issue972_csrf002_cs(self):
+        sys.path.insert(0, ROOT)
+        import loophalt
+
+        def csrf_cs(src):
+            with tempfile.NamedTemporaryFile(
+                    suffix=".cs", mode="w", delete=False) as tmp:
+                tmp.write(src)
+                path = tmp.name
+            try:
+                return [f for f in loophalt.scan_file(path)
+                        if f.rule_id == "CSRF002"]
+            finally:
+                os.unlink(path)
+
+        self.assertEqual(len(csrf_cs(
+            "[IgnoreAntiforgeryToken]\n[HttpPost]\n"
+            "public IActionResult Transfer() { return Ok(); }\n")), 1)
+        self.assertEqual(len(csrf_cs(
+            "[Microsoft.AspNetCore.Mvc.IgnoreAntiforgeryToken]\n"
+            "public class ApiController {}\n")), 1)
+        self.assertEqual(len(csrf_cs(
+            "[ValidateAntiForgeryToken]\n[HttpPost]\n"
+            "public IActionResult Transfer() { return Ok(); }\n")), 0)
+        self.assertEqual(len(csrf_cs(
+            "[AutoValidateAntiforgeryToken]\npublic class SafeController {}\n")), 0)
+        self.assertEqual(len(csrf_cs(
+            '// [IgnoreAntiforgeryToken]\n'
+            'var s = "[IgnoreAntiforgeryToken]";\n')), 0)
+
+
 class TestKubernetesSeccomp(unittest.TestCase):
     def test_block_settings(self):
         cases = [('securityContext:\n  seccompProfile:\n    type: Unconfined\n', 1),

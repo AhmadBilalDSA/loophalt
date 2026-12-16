@@ -631,3 +631,8 @@ public class SafeTransferController : Controller
     // [IgnoreAntiforgeryToken] // CSRF002-safe: commented out
     public IActionResult Note() { var s = "[IgnoreAntiforgeryToken]"; return Ok(s); }
 }
+
+// --- Issue #972: CSRF002 C# safe counterparts (must stay silent) ---
+[ValidateAntiForgeryToken]
+[HttpPost]
+public IActionResult TransferSafe() { MoveMoney(); return Ok(); }

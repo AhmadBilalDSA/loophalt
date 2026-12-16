@@ -660,3 +660,8 @@ public class TransferController : Controller
     [HttpPost]
     public IActionResult Payout() { return Ok(); }
 }
+
+// --- Issue #972: CSRF002 C# — [IgnoreAntiforgeryToken] ---
+[IgnoreAntiforgeryToken]
+[HttpPost]
+public IActionResult Transfer() { MoveMoney(); return Ok(); }
