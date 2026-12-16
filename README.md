@@ -571,6 +571,7 @@ That writes one object per rule with `id`, `languages`, `severity`,
 | <a name="rule-dock001"></a>DOCK001 | medium | Dockerfile with no `USER` (container runs as root) |
 | <a name="rule-dock002"></a>DOCK002 | medium | Base image unpinned or `:latest` |
 | <a name="rule-dock003"></a>DOCK003 | high | Secret value baked into Dockerfile `ENV`/`ARG` (incl. later assignments on a multi-assignment `ENV` line) |
+| <a name="rule-dock002"></a>DOCK002 | medium | Base image unpinned or `:latest` (a digest-pinned image stays silent) |
 | <a name="rule-dock004"></a>DOCK004 | high | Remote script piped to shell / remote `ADD` in Dockerfile |
 | <a name="rule-dock005"></a>DOCK005 | medium | `sudo` installed in the container image |
 | <a name="rule-dock013"></a>DOCK013 | medium | Dockerfile `COPY . .` / `ADD . .` copies the whole build context (incl. `.env` / `.git`) into the image |

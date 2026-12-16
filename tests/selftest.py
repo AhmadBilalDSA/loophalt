@@ -3552,6 +3552,49 @@ class TestFixtures(unittest.TestCase):
             _code, findings = scan(target)
             self.assertIn("SEC002", [f["rule_id"] for f in findings])
 
+    def test_dock002_digest_pinned_latest_stays_silent(self):
+        """DOCK002: a :latest tag pinned by digest is reproducible — the
+        digest, not the tag, decides what is pulled, so
+        FROM image:latest@sha256:… must stay silent while a bare
+        :latest, a :latest with an AS alias and an untagged FROM
+        still fire."""
+        digest = ("sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b93"
+                  "4ca495991b7852b855")
+        silent = {
+            "digest-pinned latest":
+                f"FROM python:latest@{digest}\nUSER app\n",
+            "digest-pinned latest with AS alias":
+                f"FROM python:latest@{digest} AS base\nUSER app\n",
+            "digest-pinned latest with --platform":
+                f"FROM --platform=linux/amd64 python:latest@{digest}\n"
+                "USER app\n",
+            "digest-pinned version tag":
+                f"FROM python:3.12.1@{digest}\nUSER app\n",
+        }
+        firing = {
+            "bare latest": "FROM python:latest\nUSER app\n",
+            "latest with AS alias": "FROM python:latest AS base\nUSER app\n",
+            "untagged": "FROM python\nUSER app\n",
+        }
+        for name, source in silent.items():
+            with self.subTest(case=name):
+                with tempfile.TemporaryDirectory() as d:
+                    target = os.path.join(d, "Dockerfile")
+                    with open(target, "w") as fh:
+                        fh.write(source)
+                    _code, findings = scan(target)
+                    self.assertNotIn(
+                        "DOCK002", [f["rule_id"] for f in findings], name)
+        for name, source in firing.items():
+            with self.subTest(case=name):
+                with tempfile.TemporaryDirectory() as d:
+                    target = os.path.join(d, "Dockerfile")
+                    with open(target, "w") as fh:
+                        fh.write(source)
+                    _code, findings = scan(target)
+                    self.assertIn(
+                        "DOCK002", [f["rule_id"] for f in findings], name)
+
     def test_no_rule_crashes(self):
         """Every rule function must run without raising (regression net for
         bad-regex crashes that scan_file would otherwise swallow)."""

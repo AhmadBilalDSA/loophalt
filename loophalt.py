@@ -28772,7 +28772,7 @@ def rule_DOCK002(ctx):
     out = regex_rule(
         ctx, "DOCK002", "medium",
         "Base image unpinned or :latest",
-        {"docker": [r"(?i)^\s*FROM\s+(?:--platform=\S+\s+)?[\w./-]+:(?:latest)\b"]},
+        {"docker": [r"(?i)^\s*FROM\s+(?:--platform=\S+\s+)?[\w./-]+:(?:latest)\b(?!@)"]},
         "A :latest (or moving) base tag makes builds non-reproducible "
         "and silently pulls whatever upstream publishes next — "
         "including compromised images.",
