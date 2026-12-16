@@ -403,7 +403,7 @@ EXPECTED = {
                    "SSTI001", "SSH001", "LDAP001", "AUTH001", "CSRF001", "CRY005", "TLS002", "CLEAR001", "XPATH001", "MASS001", "LIB002", "DBG001", "CRY003", "LOG001", "CRY008", "CRY009", "CRY010", "CRY011", "PATH003", "LOG002", "ERR001", "REDIR001", "XSS005", "DISP001", "TMO001", "SES001", "UPL001", "CRLF001", "EVAL001"},
     "rs_hdr002_vuln.rs": {"HDR002", "SEC002"},
     "Dockerfile_vuln": {"DOCK001", "DOCK002", "DOCK003", "DOCK004", "DOCK005", "DOCK013",
-                        "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", "DOCK006"},
+                        "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", "DOCK006", "DOCK007"},
     "vue_vuln.vue": {"EVAL001"},
     "svelte_vuln.svelte": {"EVAL001"},
 }
@@ -479,7 +479,7 @@ PINNED_MATRIX = {
     ("CSRF001", "php"), ("CSRF001", "py"), ("CSRF001", "rs"), ("CSRF001", "cs"), ("CSRF001", "rb"), ("CSRF002", "rb"), ("CSRF002", "py"), ("CSRF002", "go"), ("DBG001", "go"), ("DBG001", "js"),    ("DBG001", "php"), ("DBG001", "py"), ("DBG001", "rb"), ("DBG001", "cs"), ("DBG001", "rs"), ("DESER001", "js"), ("DESER001", "php"), ("DESER001", "py"), ("DESER001", "cs"),
     ("DESER002", "js"), ("DESER002", "py"), ("DESER003", "rb"), ("DESER004", "cs"),
     ("DISP001", "cs"), ("DISP001", "go"), ("DISP001", "php"), ("DISP001", "py"), ("DISP001", "rb"), ("DISP001", "rs"), ("DOCK001", "docker"), ("DOCK002", "docker"),
-    ("DOCK003", "docker"), ("DOCK004", "docker"), ("DOCK005", "docker"), ("DOCK013", "docker"), ("DOS001", "go"), ("DOS001", "py"), ("DOS001", "cs"), ("DOS001", "js"), ("PLG001", "go"), ("LIB002", "rs"), ("DESER005", "rs"), ("DOS001", "php"), ("DOCK006", "docker"),
+    ("DOCK003", "docker"), ("DOCK004", "docker"), ("DOCK005", "docker"), ("DOCK013", "docker"), ("DOS001", "go"), ("DOS001", "py"), ("DOS001", "cs"), ("DOS001", "js"), ("PLG001", "go"), ("LIB002", "rs"), ("DESER005", "rs"), ("DOS001", "php"), ("DOCK006", "docker"), ("DOCK007", "docker"),
     ("ERR001", "go"), ("ERR001", "js"), ("ERR001", "php"), ("ERR001", "py"), ("ERR001", "rb"),
     ("ERR001", "cs"), ("ERR001", "rs"),
     ("EVAL001", "cs"), ("EVAL001", "go"), ("EVAL001", "js"), ("EVAL001", "php"), ("EVAL001", "py"), ("EVAL001", "rs"),
@@ -24287,6 +24287,39 @@ class TestDock006(unittest.TestCase):
             "FROM alpine:3.19\n# RUN curl -k https://example.com/i.sh\n")), 0)
         self.assertEqual(len(dock6(
             'FROM alpine:3.19\nRUN echo "curl -k https://example.com/i.sh"\n')), 0)
+
+
+class TestDock007(unittest.TestCase):
+    """Issue #980: DOCK007 — Dockerfile RUN chmod with 777/0777/666/0666
+    (including -R) fires, while 755/644, quoted strings, and comments
+    stay silent."""
+
+    def test_issue980_dock007(self):
+        sys.path.insert(0, ROOT)
+        import loophalt
+
+        def dock7(src):
+            with tempfile.TemporaryDirectory() as d:
+                p = os.path.join(d, "Dockerfile")
+                with open(p, "w") as fh:
+                    fh.write(src)
+                return [f for f in loophalt.scan_file(p)
+                        if f.rule_id == "DOCK007"]
+
+        self.assertEqual(len(dock7(
+            "FROM alpine:3.19\nRUN chmod -R 777 /app\nUSER app\n")), 1)
+        self.assertEqual(len(dock7(
+            "FROM alpine:3.19\nRUN chmod 0777 /app\n")), 1)
+        self.assertEqual(len(dock7(
+            "FROM alpine:3.19\nRUN chmod 666 /app/data.db\n")), 1)
+        self.assertEqual(len(dock7(
+            "FROM alpine:3.19\nRUN chmod 755 /app\n")), 0)
+        self.assertEqual(len(dock7(
+            "FROM alpine:3.19\nRUN chmod 644 /app/cfg.json\n")), 0)
+        self.assertEqual(len(dock7(
+            "FROM alpine:3.19\n# RUN chmod -R 777 /app\n")), 0)
+        self.assertEqual(len(dock7(
+            'FROM alpine:3.19\nRUN echo "chmod -R 777 /app"\n')), 0)
 
 
 class TestKubernetesSeccomp(unittest.TestCase):

@@ -27028,6 +27028,35 @@ def rule_DOCK006(ctx):
     return out
 
 
+_DOCK007_CHMOD_RE = re.compile(
+    r"(?i)^\s*RUN\s+.*\bchmod\b[^#\n]*?\b0?(?:777|666)\b"
+)
+
+
+def rule_DOCK007(ctx):
+    """Dockerfile RUN chmod with world-writable mode (777/0777/666/0666)."""
+    if ctx.lang != "docker":
+        return []
+    out = []
+    why = ("`RUN chmod` with mode `777`/`0777`/`666`/`0666` makes files or "
+           "directories world-writable inside the image, allowing any "
+           "low-privilege process to overwrite code or config (CWE-732).")
+    fix = ("Use least-privilege modes such as `755` for executables/"
+           "directories or `644` for data files, and grant write access only "
+           "to the specific service user.")
+    for i, raw in enumerate(ctx.lines, 1):
+        stripped = raw.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        unquoted = re.sub(r'"[^"\\]*(?:\\.[^"\\]*)*"|\'[^\'\\]*(?:\\.[^\'\\]*)*\'', '""', raw)
+        if _DOCK007_CHMOD_RE.search(unquoted):
+            out.append(ctx.hit(
+                "DOCK007", "medium",
+                "world-writable permissions (chmod 777/666) in Dockerfile", i,
+                why, fix))
+    return out
+
+
 # ---------------------------------------------------------------------------
 # IaC wave (giants study 2026-12-01): the Snyk IaC / Checkmarx KICS /
 # Sonar IaC lesson — misconfiguration scanning is pattern work a
@@ -28317,6 +28346,7 @@ RULES = [
     ("DOCK013", ("docker",), rule_DOCK013),
     ("TMO001", ("go", "js", "py", "rs"), rule_TMO001),
     ("DOCK006", ("docker",), rule_DOCK006),
+    ("DOCK007", ("docker",), rule_DOCK007),
     ("XSS007", ("rb",), rule_XSS007),
     ("XSS008", ("cs",), rule_XSS008),
     ("LS001", ("js",), rule_LS001),
@@ -28389,7 +28419,7 @@ RULE_CWE = {
     # baked-in secrets (CWE-798).
     "ASSERT001": "CWE-617", "CLEAR001": "CWE-319",
     "DOCK001": "CWE-250", "DOCK002": "CWE-829", "DOCK003": "CWE-798",
-    "DOCK004": "CWE-829", "DOCK005": "CWE-250", "DOCK013": "CWE-200", "DOCK006": "CWE-295",
+    "DOCK004": "CWE-829", "DOCK005": "CWE-250", "DOCK013": "CWE-200", "DOCK006": "CWE-295", "DOCK007": "CWE-732",
     # wave 3: Rails XSS (CWE-79), web-storage tokens (CWE-922),
     # postMessage origin (CWE-707), pprof exposure (CWE-489 family —
     # debug code in production), zip-slip extraction (CWE-22).
