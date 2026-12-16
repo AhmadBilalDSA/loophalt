@@ -344,6 +344,7 @@ EXPECTED = {
     # app-level heuristic there (issue #971). The view also formats
     # SQL, which keeps the file above the critical/high gate.
     "py_django_csrf_vuln.py": {"CSRF002", "SQLI002"},
+    "py_django_proxy_vuln.py": {"PROXY002"},
     # Same reason as the Django fixture above: ruby_vuln.rb names a
     # token check for CSRF002, which would silence CSRF001 there
     # (issue #1074). The route also interpolates SQL, keeping the
@@ -416,7 +417,7 @@ CLEAN = ["py_concat_clean.py", "php_concat_clean.php",
          "ruby_redirect_clean.rb", "tf_clean.tf", "k8s_clean.yaml",
          "cs_clean.cs", "cs_razor_clean.cshtml",
          "rs_clean.rs", "Dockerfile_clean", "Dockerfile_root_switch_clean", "vue_clean.vue",
-         "svelte_clean.svelte", "py_django_csrf_clean.py",
+         "svelte_clean.svelte", "py_django_csrf_clean.py", "py_django_proxy_clean.py",
          "ruby_sinatra_csrf_clean.rb",
          "deser_torch_clean.py"]
 
@@ -495,7 +496,7 @@ PINNED_MATRIX = {
     ("PATH001", "go"), ("PATH001", "js"), ("PATH001", "php"), ("PATH001", "py"), ("PATH001", "rb"),
     ("PATH001", "rs"), ("PATH002", "go"), ("PATH002", "js"), ("PATH002", "php"),
     ("PATH002", "py"), ("PATH002", "rs"), ("PATH003", "py"), ("PATH003", "js"), ("PATH003", "php"), ("PATH003", "rs"), ("PERM001", "rs"), ("PERM001", "cs"),
-    ("PPROF001", "go"), ("PROTO001", "js"), ("RAND001", "js"), ("RAND002", "py"),
+    ("PPROF001", "go"), ("PROXY002", "py"), ("PROTO001", "js"), ("RAND001", "js"), ("RAND002", "py"),
     ("RAND003", "go"), ("RAND004", "php"), ("RAND005", "rb"), ("REDIR001", "go"),
     ("REDIR001", "js"), ("REDIR001", "php"), ("REDIR001", "py"), ("REDIR001", "rb"),
     ("REDIR002", "js"), ("REDOS001", "cs"), ("REDOS001", "go"), ("REDOS001", "js"), ("REDOS001", "php"),
@@ -868,6 +869,64 @@ class TestFixtures(unittest.TestCase):
                         "    let suffix = \"abc\";\n" + body + "}\n")
                 findings = self._scan_source(code, ".rs")
                 self.assertNotIn("PATH003", rule_ids(findings), name)
+
+
+    def test_proxy002_django_forwarded_headers(self):
+        """PROXY002 (issue #1141): Django settings trusting forwarded
+        headers fire once per setting; False/None, names in comments
+        or strings, reads, attribute writes, override_settings
+        kwargs and non-settings modules stay silent."""
+        vuln = (
+            "ALLOWED_HOSTS = ['example.com']\n"
+            "USE_X_FORWARDED_HOST = True\n"
+            "SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')\n")
+        found = [f for f in self._scan_source(vuln, ".py")
+                 if f["rule_id"] == "PROXY002"]
+        self.assertEqual([f["line"] for f in found], [2, 3])
+        # Indented (conditional settings block), annotated and
+        # multiline-tuple spellings fire too.
+        vuln2 = (
+            "DEBUG = False\n"
+            "if PRODUCTION:\n"
+            "    USE_X_FORWARDED_HOST: bool = True\n"
+            "    SECURE_PROXY_SSL_HEADER = (\n"
+            "        'HTTP_X_FORWARDED_PROTO', 'https')\n")
+        found = [f for f in self._scan_source(vuln2, ".py")
+                 if f["rule_id"] == "PROXY002"]
+        self.assertEqual([f["line"] for f in found], [3, 4])
+        clean = {
+            "false and none":
+                "ALLOWED_HOSTS = ['example.com']\n"
+                "USE_X_FORWARDED_HOST = False\n"
+                "SECURE_PROXY_SSL_HEADER = None\n",
+            "comment and string":
+                "ALLOWED_HOSTS = ['example.com']\n"
+                "# USE_X_FORWARDED_HOST = True\n"
+                "NOTE = 'SECURE_PROXY_SSL_HEADER = (x, y)'\n",
+            "reads only":
+                "from django.conf import settings\n"
+                "ALLOWED_HOSTS = ['example.com']\n"
+                "host = settings.USE_X_FORWARDED_HOST\n"
+                "same = USE_X_FORWARDED_HOST == True\n",
+            "attribute write and kwarg":
+                "ALLOWED_HOSTS = ['example.com']\n"
+                "settings.USE_X_FORWARDED_HOST = True\n"
+                "@override_settings(USE_X_FORWARDED_HOST=True)\n"
+                "def test_it():\n"
+                "    pass\n",
+            "non-settings module":
+                "USE_X_FORWARDED_HOST = True\n"
+                "SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')\n",
+            "env-gated value":
+                "import os\n"
+                "ALLOWED_HOSTS = ['example.com']\n"
+                "USE_X_FORWARDED_HOST = os.environ.get('XFH') == '1'\n",
+        }
+        for name, code in clean.items():
+            with self.subTest(case=name):
+                found = [f for f in self._scan_source(code, ".py")
+                         if f["rule_id"] == "PROXY002"]
+                self.assertEqual(found, [], name)
 
     def test_vulnerable_fixtures(self):
         for name, expected in EXPECTED.items():
