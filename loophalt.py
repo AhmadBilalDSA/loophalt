@@ -25328,50 +25328,79 @@ def rule_KUB006(ctx):
     return out
 
 
+def _kub_true_lines(ctx, keys):
+    """Line numbers where one of ``keys`` is set to YAML true.
+
+    Judged on the parsed block values (like KUB006/KUB007/KUB016),
+    not the raw line: the old per-line regexes for KUB001-KUB003
+    fired on a trailing comment naming the unsafe form
+    (``privileged: false # privileged: true``), on the pair quoted
+    as another key's string value, and inside a ConfigMap text
+    block. Those stay silent now; the block form, the flow form
+    (``securityContext: {privileged: true}``, quoted strings inside
+    it stripped first) and a flow mapping wrapped across lines
+    still fire. A quoted ``"true"`` is a string, not a boolean, so
+    it stays silent; an anchor/tag prefix (``&p true``,
+    ``!!bool true``) does not hide the boolean.
+    """
+    lines = []
+    for number, path, value in _yaml_block_values(ctx):
+        if path and path[-1] in keys:
+            scalar = re.sub(r"^(?:&[\w-]+|!!?\w+)\s+", "", value.strip())
+            if scalar.rstrip(",") in ("true", "True", "TRUE"):
+                lines.append(number)
+                continue
+        if "{" in value:
+            flow = re.sub(r"\"(?:\\.|[^\"\\])*\"|'(?:[^']|'')*'", "''",
+                          value)
+            if any(re.search(r"\b" + key +
+                             r"\s*:\s*(?:true|True|TRUE)\b", flow)
+                   for key in keys):
+                lines.append(number)
+    return lines
+
+
 def rule_KUB001(ctx):
     """Privileged container."""
     out = []
-    for i, line in _iac_lines(ctx):
-        if re.search(r"\bprivileged:\s*true\b", line):
-            out.append(ctx.hit(
-                "KUB001", "high", "Privileged container (privileged: true)",
-                i,
-                "A privileged container gets nearly all host "
-                "capabilities and device access — a compromise of the "
-                "app is effectively a compromise of the node.",
-                "Set privileged: false and grant only the specific "
-                "capabilities the workload needs via add: [...]."))
+    for i in _kub_true_lines(ctx, ("privileged",)):
+        out.append(ctx.hit(
+            "KUB001", "high", "Privileged container (privileged: true)",
+            i,
+            "A privileged container gets nearly all host "
+            "capabilities and device access — a compromise of the "
+            "app is effectively a compromise of the node.",
+            "Set privileged: false and grant only the specific "
+            "capabilities the workload needs via add: [...]."))
     return out
 
 
 def rule_KUB002(ctx):
     """Privilege escalation explicitly allowed."""
     out = []
-    for i, line in _iac_lines(ctx):
-        if re.search(r"\ballowPrivilegeEscalation:\s*true\b", line):
-            out.append(ctx.hit(
-                "KUB002", "medium",
-                "allowPrivilegeEscalation: true", i,
-                "With privilege escalation allowed, a process can gain "
-                "more privileges than its parent (setuid binaries, "
-                "file capabilities), weakening the container boundary.",
-                "Set allowPrivilegeEscalation: false in the "
-                "container's securityContext."))
+    for i in _kub_true_lines(ctx, ("allowPrivilegeEscalation",)):
+        out.append(ctx.hit(
+            "KUB002", "medium",
+            "allowPrivilegeEscalation: true", i,
+            "With privilege escalation allowed, a process can gain "
+            "more privileges than its parent (setuid binaries, "
+            "file capabilities), weakening the container boundary.",
+            "Set allowPrivilegeEscalation: false in the "
+            "container's securityContext."))
     return out
 
 
 def rule_KUB003(ctx):
     """Pod sharing a host namespace."""
     out = []
-    for i, line in _iac_lines(ctx):
-        if re.search(r"\bhost(?:Network|PID|IPC):\s*true\b", line):
-            out.append(ctx.hit(
-                "KUB003", "medium", "Pod shares a host namespace", i,
-                "hostNetwork / hostPID / hostIPC put the pod in the "
-                "node's own namespace — it can see and reach host "
-                "traffic and processes that isolation exists to hide.",
-                "Remove the host* flag; expose the workload through a "
-                "Service instead of the host network."))
+    for i in _kub_true_lines(ctx, ("hostNetwork", "hostPID", "hostIPC")):
+        out.append(ctx.hit(
+            "KUB003", "medium", "Pod shares a host namespace", i,
+            "hostNetwork / hostPID / hostIPC put the pod in the "
+            "node's own namespace — it can see and reach host "
+            "traffic and processes that isolation exists to hide.",
+            "Remove the host* flag; expose the workload through a "
+            "Service instead of the host network."))
     return out
 
 

@@ -22708,6 +22708,76 @@ class TestKubernetesRootGroup(unittest.TestCase):
                     self.assertEqual(hit["severity"], "high")
 
 
+class TestKubernetesBooleanSettings(unittest.TestCase):
+    """KUB001-KUB003 judge the parsed YAML value, not the raw line:
+    the unsafe pair in a trailing comment, quoted as a string, or
+    inside a text block stays silent (as KUB006/KUB007/KUB016
+    already behaved), while block, flow and wrapped-flow settings
+    still fire."""
+
+    def _kub_hits(self, source):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "pod.yaml")
+            with open(path, "w", encoding="utf-8") as stream:
+                stream.write(source)
+            _, findings = scan(path)
+        return sorted((f["rule_id"], f["line"]) for f in findings
+                      if f["rule_id"] in ("KUB001", "KUB002", "KUB003"))
+
+    def test_real_settings_fire(self):
+        cases = [
+            ("securityContext:\n  privileged: true\n",
+             [("KUB001", 2)]),
+            ("securityContext:\n  allowPrivilegeEscalation: true\n",
+             [("KUB002", 2)]),
+            ("hostNetwork: true\nhostPID: true\nhostIPC: true\n",
+             [("KUB003", 1), ("KUB003", 2), ("KUB003", 3)]),
+            # Flow form, including nested and wrapped across lines.
+            ("securityContext: {privileged: true, "
+             "allowPrivilegeEscalation: true}\n",
+             [("KUB001", 1), ("KUB002", 1)]),
+            ("spec: {template: {spec: {hostNetwork: true}}}\n",
+             [("KUB003", 1)]),
+            ("securityContext: {\n  privileged: true,\n"
+             "  allowPrivilegeEscalation: true\n}\n",
+             [("KUB001", 2), ("KUB002", 3)]),
+            # YAML boolean spellings and anchor/tag prefixes.
+            ("securityContext:\n  privileged: True\n"
+             "  allowPrivilegeEscalation: TRUE\n",
+             [("KUB001", 2), ("KUB002", 3)]),
+            ("securityContext:\n  privileged: &p true\n",
+             [("KUB001", 2)]),
+            ("securityContext:\n  privileged: !!bool true\n",
+             [("KUB001", 2)]),
+            # A real setting with a trailing comment still fires.
+            ("securityContext:\n  privileged: true # needed\n",
+             [("KUB001", 2)]),
+        ]
+        for source, expected in cases:
+            with self.subTest(source=source):
+                self.assertEqual(self._kub_hits(source), expected)
+
+    def test_mentions_stay_silent(self):
+        cases = [
+            "securityContext:\n  privileged: false # privileged: true\n",
+            "securityContext:\n"
+            "  allowPrivilegeEscalation: false"
+            " # allowPrivilegeEscalation: true\n",
+            "hostNetwork: false # hostNetwork: true was removed\n",
+            "# privileged: true\n# hostPID: true\n",
+            'note: "privileged: true"\n',
+            "other: 'hostPID: true'\n",
+            'note: {text: "privileged: true"}\n',
+            "data:\n  script: |\n    privileged: true\n"
+            "    hostNetwork: true\n",
+            "securityContext:\n  privileged: false\n"
+            "  allowPrivilegeEscalation: false\nhostNetwork: false\n",
+        ]
+        for source in cases:
+            with self.subTest(source=source):
+                self.assertEqual(self._kub_hits(source), [])
+
+
 class TestIssue912Redos001CSharp(unittest.TestCase):
     """Issue #912: REDOS001 nested-quantifier regex literals in C#."""
 
