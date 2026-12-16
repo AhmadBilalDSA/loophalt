@@ -31,6 +31,11 @@ resource "aws_instance" "web" {
   associate_public_ip_address = true
 }
 
+resource "aws_kms_key" "data" {
+  description         = "data key"
+  enable_key_rotation = false
+}
+
 resource "aws_iam_policy" "admin" {
   policy = <<JSON
 {

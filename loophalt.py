@@ -27329,6 +27329,46 @@ def rule_TF004(ctx):
                 "exact ARNs."))
     return out
 
+def rule_TF010(ctx):
+    """KMS key with automatic rotation disabled."""
+    out = []
+    for i, line in _iac_lines(ctx):
+        m = re.search(r"(?:^|[{\s])(enable_key_rotation\s*=\s*false)\b", line)
+        if m:
+            before = line[:m.start(1)]
+            # skip if inside quotes or after an inline comment
+            in_q = None
+            commented = False
+            j = 0
+            while j < len(before):
+                ch = before[j]
+                if in_q:
+                    if in_q == '"' and ch == '\\':
+                        j += 2
+                        continue
+                    if ch == in_q:
+                        in_q = None
+                elif ch in ('"', "'"):
+                    in_q = ch
+                elif ch == '#':
+                    commented = True
+                    break
+                j += 1
+            if commented or in_q:
+                continue
+            out.append(ctx.hit(
+                "TF010", "medium",
+                "KMS key rotation disabled (symmetric keys)", i,
+                "A customer-managed KMS key with automatic rotation "
+                "explicitly disabled keeps the same key material "
+                "encrypting data indefinitely, so a single key "
+                "compromise exposes everything ever encrypted under it. "
+                "For symmetric keys, rotation should be enabled.",
+                "Set enable_key_rotation = true for symmetric CMKs. "
+                "Note: asymmetric and HMAC keys do not support "
+                "automatic rotation."))
+    return out
+
 
 def rule_TF012(ctx):
     """EC2 instance explicitly requesting a public IP address."""
@@ -28579,6 +28619,7 @@ RULES = [
     ("TF024", ("tf",), rule_TF024),
     ("TF005", ("tf",), rule_TF005),
     ("TF006", ("tf",), rule_TF006),
+    ("TF010", ("tf",), rule_TF010),
     ("KUB001", ("yaml",), rule_KUB001),
     ("KUB002", ("yaml",), rule_KUB002),
     ("KUB003", ("yaml",), rule_KUB003),
@@ -28643,7 +28684,7 @@ RULE_CWE = {
     # wildcard IAM (CWE-284), privileged containers (CWE-250),
     # unpinned images (CWE-829).
     "TF001": "CWE-732", "TF002": "CWE-200", "TF003": "CWE-311",
-    "TF004": "CWE-284", "TF007": "CWE-306", "TF012": "CWE-200", "TF011": "CWE-284", "TF016": "CWE-311", "KUB001": "CWE-250", "KUB002": "CWE-250", "TF020": "CWE-200", "TF021": "CWE-319", "TF022": "CWE-200", "TF024": "CWE-200",
+    "TF004": "CWE-284", "TF007": "CWE-306", "TF012": "CWE-200", "TF011": "CWE-284", "TF016": "CWE-311", "KUB001": "CWE-250", "KUB002": "CWE-250", "TF020": "CWE-200", "TF021": "CWE-319", "TF022": "CWE-200", "TF024": "CWE-200", "TF010": "CWE-320",
     "KUB003": "CWE-200", "KUB004": "CWE-829", "KUB007": "CWE-693", "KUB006": "CWE-250",
     "KUB016": "CWE-250", "KUB018": "CWE-250", "KUB019": "CWE-250", "KUB020": "CWE-250", "TF005": "CWE-200", "KUB005": "CWE-250",
     "TF006": "CWE-200",

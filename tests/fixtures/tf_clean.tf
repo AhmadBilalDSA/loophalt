@@ -154,3 +154,14 @@ resource "google_sql_database_instance" "db" {
 resource "google_compute_firewall" "internal" {
   source_ranges = ["10.0.0.0/8"]
 }
+
+# enable_key_rotation = false
+resource "aws_kms_key" "good" {
+  description         = "good key"
+  enable_key_rotation = true
+}
+
+resource "aws_kms_key" "default_rotation" {
+  description = "uses default"
+}
+
