@@ -25975,5 +25975,49 @@ class TestTf002MultilineAndIpv6(unittest.TestCase):
         self.assertEqual(self._tf002_lines(src), [])
 
 
+class TestDock003MultiAssignmentEnv(unittest.TestCase):
+    """DOCK003 only checked the first assignment on an ENV line, so
+    ENV APP_ENV=prod API_KEY=... baked the secret into the image
+    silently. Every assignment is now checked; an empty value, a
+    valueless ARG and non-secret assignments stay silent."""
+
+    def _dock003_lines(self, src):
+        sys.path.insert(0, ROOT)
+        import loophalt
+        with tempfile.TemporaryDirectory() as d:
+            target = os.path.join(d, "Dockerfile")
+            with open(target, "w") as fh:
+                fh.write(src)
+            return sorted(f.line for f in loophalt.scan_file(target)
+                          if f.rule_id == "DOCK003")
+
+    def test_secret_in_any_assignment_fires(self):
+        src = (
+            'FROM python:3.12.1\n'                                   # 1
+            'ENV APP_ENV=prod API_KEY=abc123secretvalue\n'           # 2
+            'ENV API_KEY=abc123secretvalue APP_ENV=prod\n'           # 3
+            'ENV APP_ENV=prod DB_PASSWORD=hunter2secret\n'           # 4
+            'ENV GREETING="hello world" API_TOKEN=abc123secret\n'    # 5
+            "ENV SESSION_SECRET='correct horse battery'\n"           # 6
+            'ARG API_KEY=abc123secretvalue\n'                        # 7
+            'ENV DB_PASSWORD hunter2secret\n'                        # 8
+            'USER app\n'                                             # 9
+        )
+        self.assertEqual(self._dock003_lines(src),
+                         [2, 3, 4, 5, 6, 7, 8])
+
+    def test_empty_and_non_secret_assignments_stay_silent(self):
+        src = (
+            'FROM python:3.12.1\n'
+            'ENV APP_ENV=prod LOG_LEVEL=debug\n'
+            'ENV API_KEY="" APP_ENV=prod\n'
+            'ENV API_KEY= APP_ENV=prod\n'
+            'ENV APP_ENV=prod API_KEY=\n'
+            'ARG BUILD_TOKEN\n'
+            'USER app\n'
+        )
+        self.assertEqual(self._dock003_lines(src), [])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

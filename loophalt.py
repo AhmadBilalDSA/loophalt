@@ -28393,9 +28393,21 @@ def rule_DOCK002(ctx):
 
 def rule_DOCK003(ctx):
     """Secret-looking value baked into ENV/ARG."""
+    secret_name = (r"[\w.-]*(?:password|passwd|secret|token|"
+                   r"api[_-]?key|private[_-]?key)[\w.-]*")
     pats = {"docker": [
-        r"(?i)^\s*(?:ENV|ARG)\s+[\w.-]*(?:password|passwd|secret|token|"
-        r"api[_-]?key|private[_-]?key)[\w.-]*\s*[= ]\s*\S+",
+        # Assignment form: ENV takes several KEY=value pairs on one
+        # line, so skip any leading assignments (quoted values may
+        # contain spaces) and check every name, not just the first.
+        # The value must be non-empty and sit right after '=', so
+        # ENV API_KEY= APP_ENV=prod (empty) stays silent.
+        r"(?i)^\s*(?:ENV|ARG)\s+"
+        r"(?:[\w.-]+=(?:\"[^\"]*\"|'[^']*'|\S+)\s+)*"
+        + secret_name +
+        r"=(?:\"[^\"]+\"|'[^']+'|(?!\"\"|'')\S+)",
+        # Legacy ENV form: one pair, value separated by a space
+        # (ENV DB_PASSWORD hunter2).
+        r"(?i)^\s*ENV\s+" + secret_name + r"\s+\S+",
     ]}
     return regex_rule(
         ctx, "DOCK003", "high",

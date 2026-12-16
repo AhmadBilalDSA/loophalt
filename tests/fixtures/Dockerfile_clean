@@ -10,3 +10,6 @@ COPY app.py .
 COPY src/ ./src/
 COPY --from=build . .
 # COPY . .
+ENV APP_ENV=prod LOG_LEVEL=debug
+ENV API_KEY=
+ARG BUILD_TOKEN
