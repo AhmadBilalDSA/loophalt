@@ -252,3 +252,7 @@ window.postMessage(['auth', '*', 'extra'], 'https://app.example.com'); // MSG001
 window.postMessage({ type: 'auth', token: token }, { targetOrigin: 'https://app.example.com' }); // MSG001-safe: exact targetOrigin
 worker.postMessage({ type: 'auth', token: token }, [port]); // MSG001-safe: Worker transfer list, no target origin
 worker.postMessage({ type: 'auth', token: token }, { transfer: [port] }); // MSG001-safe: Worker transfer options
+
+// Issue #1138: allowlisted pick / validated DTO stay silent.
+const pickedUser = new User({ name: req.body.name });
+const dtoUser = new User(schema.parse(req.body));

@@ -325,7 +325,7 @@ EXPECTED = {
                    "REDOS001", "REDOS002", "LOG001", "LOG002", "ZIP001", "TLS002", "CRY001", "CRY005",
                    "LDAP001", "CSRF001", "HDR001", "DESER001", "DBG001",
                    "CRY002", "CRY003", "SEC003", "SEC004", "XPATH001", "CRY006", "EVAL005",
-                   "EXTRACT001", "LS001", "MSG001", "CLEAR001", "CRY007", "SEC007", "EVAL008", "TIMEOUT001", "DOS001", "TMO001", "LIB001", "CRY008", "CRY009", "CRY010", "CRY011", "TLS006"},
+                   "EXTRACT001", "LS001", "MSG001", "CLEAR001", "CRY007", "SEC007", "EVAL008", "TIMEOUT001", "DOS001", "TMO001", "LIB001", "CRY008", "CRY009", "CRY010", "CRY011", "TLS006", "MASS001"},
     "ts_vuln.ts": {"SQLI001", "SSRF001", "PATH001", "PATH002", "HDR001"},
     "ts_vuln.mts": {"SQLI001", "SSRF001", "PATH001", "PATH002", "HDR001"},
     "ts_vuln.cts": {"SQLI001", "SSRF001", "PATH001", "PATH002", "HDR001"},
@@ -490,7 +490,7 @@ PINNED_MATRIX = {
     ("KUB004", "yaml"), ("KUB007", "yaml"), ("KUB006", "yaml"), ("KUB016", "yaml"), ("LDAP001", "js"), ("LDAP001", "php"), ("LDAP001", "py"),
     ("LDAP001", "rb"), ("LDAP001", "cs"), ("LDAP001", "rs"), ("LOG001", "go"), ("LOG001", "js"), ("LOG001", "php"),
     ("LOG001", "py"), ("LOG001", "rb"), ("LOG001", "cs"), ("LOG001", "rs"), ("LOG002", "go"), ("LOG002", "js"), ("LOG002", "php"),
-    ("LOG002", "py"), ("LOG002", "rb"), ("LOG002", "cs"), ("LOG002", "rs"), ("LS001", "js"), ("MASS001", "go"), ("MASS001", "php"), ("MASS001", "py"), ("MASS001", "rb"), ("MASS001", "rs"), ("MSG001", "js"),
+    ("LOG002", "py"), ("LOG002", "rb"), ("LOG002", "cs"), ("LOG002", "rs"), ("LS001", "js"), ("MASS001", "go"), ("MASS001", "php"), ("MASS001", "py"), ("MASS001", "rb"), ("MASS001", "rs"), ("MASS001", "js"), ("MSG001", "js"),
     ("NOSQL001", "cs"), ("NOSQL001", "go"), ("NOSQL001", "js"), ("NOSQL001", "php"), ("NOSQL001", "py"),
     ("PATH001", "go"), ("PATH001", "js"), ("PATH001", "php"), ("PATH001", "py"), ("PATH001", "rb"),
     ("PATH001", "rs"), ("PATH002", "go"), ("PATH002", "js"), ("PATH002", "php"),
@@ -22621,6 +22621,57 @@ class TestDock005PackageManagers(unittest.TestCase):
         self.assertEqual(
             {f["severity"] for f in findings
              if f["rule_id"] == "DOCK005"}, {"medium"})
+
+
+class TestMass001Js(unittest.TestCase):
+    """Issue #1138: MASS001 in JS — new Model(req.body),
+    Model.create(req.body) and the Mongoose update family fire,
+    while allowlisted picks, validated DTOs, comments and strings
+    stay silent."""
+
+    def test_issue1138_mass001_js(self):
+        sys.path.insert(0, ROOT)
+        import loophalt
+
+        def mass(src):
+            with tempfile.NamedTemporaryFile(
+                    suffix=".js", mode="w", delete=False) as tmp:
+                tmp.write(src)
+                path = tmp.name
+            try:
+                return [f for f in loophalt.scan_file(path)
+                        if f.rule_id == "MASS001"]
+            finally:
+                os.unlink(path)
+
+        # The issue's snippet: construction + update.
+        self.assertEqual(len(mass(
+            "app.post('/users', async (req, res) => {\n"
+            "  const user = new User(req.body);\n"
+            "  await user.save();\n"
+            "  await User.findByIdAndUpdate(req.params.id, req.body);\n"
+            "  res.json(user);\n"
+            "});\n")), 2)
+        self.assertEqual(len(mass(
+            "await User.create(req.body);\n")), 1)
+        self.assertEqual(len(mass(
+            "await User.updateOne({ _id: id }, req.body);\n")), 1)
+        self.assertEqual(len(mass(
+            "const data = req.body;\n"
+            "const user = new User(data);\n")), 1)
+        # Allowlisted pick and validated DTO stay silent.
+        self.assertEqual(len(mass(
+            "const user = new User({ name: req.body.name });\n")), 0)
+        self.assertEqual(len(mass(
+            "const user = new User(_.pick(req.body, ['name']));\n")), 0)
+        self.assertEqual(len(mass(
+            "const dto = schema.parse(req.body);\n"
+            "const user = new User(dto);\n")), 0)
+        # Commented-out and in-string sinks stay silent.
+        self.assertEqual(len(mass(
+            "// const user = new User(req.body);\n")), 0)
+        self.assertEqual(len(mass(
+            "const note = 'new User(req.body)';\n")), 0)
 
 
 class TestTf007(unittest.TestCase):
