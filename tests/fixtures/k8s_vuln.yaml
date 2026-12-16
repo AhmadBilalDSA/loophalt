@@ -66,3 +66,9 @@ ports:
     hostProcess: true
   seLinuxOptions:
     type: spc_t
+
+# KUB008 (issue #1017): hostPath volume mounts the node root
+volumes:
+  - name: host
+    hostPath:
+      path: /

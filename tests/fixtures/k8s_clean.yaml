@@ -98,3 +98,18 @@ data:
     securityContext:
       seLinuxOptions:
         type: unconfined_t
+
+# KUB008-safe (issue #1017): hostPath only as ConfigMap text / comment,
+# and a real volume that is not hostPath, must stay silent.
+# hostPath:
+#   path: /
+kind: ConfigMap
+data:
+  example.yaml: |
+    volumes:
+      - name: host
+        hostPath:
+          path: /
+volumes:
+  - name: data
+    emptyDir: {}

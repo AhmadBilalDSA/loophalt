@@ -244,6 +244,7 @@ above it, `2` usage/environment errors (missing path, bad git ref).
 | GHA001 | CWE-829 | yaml |
 | GHA002 | CWE-78 | yaml |
 | KUB017 | CWE-693 | yaml |
+| KUB008 | CWE-200 | yaml |
 | XPATH001 | CWE-643 | js,py,php,rb,cs,rs |
 | SES001 | CWE-384 | php,py,js |
 | SES001 | CWE-384 | php,py,rb,rs |

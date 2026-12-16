@@ -30342,6 +30342,8 @@ def _yaml_block_values(ctx):
 
     This is a narrow line scanner, not a YAML loader. Flow lists remain
     scalar text for the calling rule to inspect; aliases are not resolved.
+    Keys may contain dots (ConfigMap data keys such as example.yaml),
+    so a text block under such a key is still excluded.
     """
     parents = []
     text_indent = None
@@ -30699,6 +30701,35 @@ def rule_KUB017(ctx):
                 "Remove the seLinuxOptions type (or set a restricted "
                 "type such as container_t) so the container stays "
                 "under SELinux confinement."))
+    return out
+
+
+def rule_KUB008(ctx):
+    """Kubernetes hostPath volume mounts a node directory."""
+    out = []
+    for number, path, value in _yaml_block_values(ctx):
+        # Block form: hostPath: / path: <dir>. Flow form:
+        # hostPath: {path: <dir>}. Going through _yaml_block_values
+        # keeps hostPath text inside a ConfigMap data: block, a
+        # comment or a quoted string silent.
+        block = path[-2:] == ("hostPath", "path")
+        flow = (path[-1:] == ("hostPath",)
+                and value.lstrip().startswith("{")
+                and "path" in value)
+        if not (block or flow):
+            continue
+        out.append(ctx.hit(
+            "KUB008", "high",
+            "Kubernetes hostPath volume mounts the node filesystem",
+            number,
+            "A hostPath volume gives the container access to a "
+            "directory on the node itself -- a compromised "
+            "container can read kubelet credentials or write to "
+            "the node filesystem, a short path to node takeover.",
+            "Use a PersistentVolumeClaim, emptyDir or projected "
+            "volume instead of hostPath; if node access is "
+            "unavoidable, mount the narrowest directory possible "
+            "and set readOnly: true."))
     return out
 
 
@@ -31812,6 +31843,7 @@ RULES = [
     ("GHA002", ("yaml",), rule_GHA002),
     ("KUB017", ("yaml",), rule_KUB017),
     ("GQL002", ("py",), rule_GQL002),
+    ("KUB008", ("yaml",), rule_KUB008),
 
 ]
 
@@ -31878,6 +31910,7 @@ RULE_CWE = {
     # token (CWE-829), script injection into run: (CWE-78).
     "GHA001": "CWE-829", "GHA002": "CWE-78",
     "KUB017": "CWE-693",
+    "KUB008": "CWE-200",
     # SQL injection (CWE-89).
     "SQLI001": "CWE-89", "SQLI002": "CWE-89", "SQLI003": "CWE-89",
     "SQLI004": "CWE-89", "SQLI005": "CWE-89", "SQLI006": "CWE-89", "SQLI007": "CWE-89",
