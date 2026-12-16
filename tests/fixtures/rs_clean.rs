@@ -488,3 +488,13 @@ fn disp001_safe(req: Request, handlers: &Handlers, action: &str) {
     let example = "handlers.get(action).unwrap()(req)";
     let _ = example;
 }
+
+// SES001-safe (issue #1076): cycle_id() rotates the session ID
+// before the identity insert; the commented-out and string-literal
+// inserts below must also stay silent.
+async fn login_rotated(session: Session, user: User) {
+    session.cycle_id().await.unwrap();
+    session.insert("user_id", user.id).await.unwrap();
+    // session.insert("user_id", user.id)
+    let _note = "session.insert(\"user_id\", user.id)";
+}

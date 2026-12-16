@@ -20192,12 +20192,90 @@ def _ses001_rb(ctx):
     return out
 
 
+_SES001_RS_WHY = ("Inserting the authenticated identity into the "
+                  "existing session without rotating it lets an "
+                  "attacker fixate the session ID before login (e.g. "
+                  "by planting it in the victim's browser) and then "
+                  "reuse that same ID as the victim's authenticated "
+                  "session (CWE-384). (Heuristic.)")
+_SES001_RS_FIX = ("Rotate the session ID at login before inserting "
+                  "the identity: session.cycle_id().await "
+                  "(tower-sessions) or session.renew() "
+                  "(actix-session), then "
+                  "session.insert(\"user_id\", user.id), so the "
+                  "pre-login session ID cannot be reused as the "
+                  "authenticated session.")
+_SES001_RS_INSERT = re.compile(
+    r"\b\w*session\w*\s*\.\s*insert\s*\(\s*\""
+    r"(?:" + _SES001_RB_KEYS + r")\"")
+_SES001_RS_ROTATE = re.compile(r"\.\s*(?:cycle_id|renew)\s*\(")
+_SES001_RS_FN = re.compile(
+    r"\bfn\s+([A-Za-z_]\w*)\s*(?:<[^>{]*>)?\s*\(")
+_SES001_RS_LOGIN_FN = re.compile(
+    r"(?:^|_)(?:login|log_in|sign_in|signin|authenticate|"
+    r"create_session|new_session)(?:_|$)")
+_SES001_RS_AUTH = re.compile(
+    r"\bauthenticate\w*\b|\bverify_password\b|"
+    r"\bcheck_password\b|\bpassword\b")
+
+
+def _ses001_rs(ctx):
+    """Rust branch of SES001 (issue #1076).
+
+    Flags a login-shaped handler (tower-sessions / actix-session)
+    that inserts an identity key (session.insert("user_id", ...))
+    with no cycle_id()/renew() earlier in the same function, so the
+    pre-login session ID survives into the authenticated session.
+    Rotating before the insert stays silent; a rotation only after
+    it, or only in a different function, does not. Non-identity
+    keys, inserts with no login evidence in the function, and sinks
+    named only in a comment or a string stay silent (ctx.lines are
+    already comment-stripped for Rust).
+    """
+    lines = list(ctx.lines)
+    fns = []
+    for i, line in enumerate(lines, 1):
+        m = _SES001_RS_FN.search(line)
+        if m:
+            fns.append((i, m.group(1)))
+    out = []
+    for i, line in enumerate(lines, 1):
+        m = _SES001_RS_INSERT.search(line)
+        if not m or _in_string(line, m.start(), "rs"):
+            continue
+        scope_start, method = 1, ""
+        for start, name in fns:
+            if start > i:
+                break
+            scope_start, method = start, name
+        scope = lines[scope_start - 1:i - 1]
+        if any(_SES001_RS_ROTATE.search(text)
+               and not _in_string(
+                   text, _SES001_RS_ROTATE.search(text).start(), "rs")
+               for text in scope):
+            continue  # session rotated before the identity insert
+        if _SES001_RS_ROTATE.search(line[:m.start()]):
+            continue  # rotated earlier on the same line
+        login = bool(_SES001_RS_LOGIN_FN.search(method)
+                     or any(_SES001_RS_AUTH.search(text)
+                            for text in scope))
+        if not login:
+            continue
+        out.append(ctx.hit(
+            "SES001", "medium",
+            "Login inserts session identity without "
+            "cycle_id()/renew()",
+            i, _SES001_RS_WHY, _SES001_RS_FIX))
+    return out
+
+
 
 def rule_SES001(ctx):
     """Session fixation (CWE-384): PHP session_id() with user-controlled
     input; Python manual Django login that never rotates the session
     key; Ruby/Rails login assigning session[:user_id] without
-    reset_session first."""
+    reset_session first; Rust login inserting session "user_id"
+    without cycle_id()/renew() first."""
     if ctx.lang == "py":
         return [ctx.hit(
             "SES001", "medium",
@@ -20206,6 +20284,8 @@ def rule_SES001(ctx):
             for lineno in _ses001_py(ctx)]
     if ctx.lang == "rb":
         return _ses001_rb(ctx)
+    if ctx.lang == "rs":
+        return _ses001_rs(ctx)
     if ctx.lang != "php":
         return []
     # PHP half: session_id(<tainted>) — a superglobal, or a variable assigned
@@ -26114,7 +26194,7 @@ RULES = [
     ("KUB006", ("yaml",), rule_KUB006),
     ("KUB016", ("yaml",), rule_KUB016),
     ("XPATH001", ("js", "py", "php", "rb", "cs", "rs"), rule_XPATH001),
-    ("SES001", ("php", "py", "rb"), rule_SES001),
+    ("SES001", ("php", "py", "rb", "rs"), rule_SES001),
 
 ]
 

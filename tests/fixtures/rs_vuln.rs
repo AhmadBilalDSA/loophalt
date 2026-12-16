@@ -572,3 +572,9 @@ fn disp001_dispatch(req: Request, handlers: &Handlers) {
     let handler = handlers.get(action).unwrap(); // DISP001
     handler(req);
 }
+
+// SES001 (issue #1076): tower-sessions login inserts the identity
+// without cycle_id() first, so the pre-login session ID survives.
+async fn login(session: Session, user: User) {
+    session.insert("user_id", user.id).await.unwrap(); // SES001
+}
