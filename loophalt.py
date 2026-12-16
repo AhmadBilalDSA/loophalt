@@ -22517,7 +22517,7 @@ def rule_COOKIE001(ctx):
 
 
 # ---------------------------------------------------------------------------
-# SES — session fixation (PHP #720, Ruby #926, Python #927)
+# SES — session fixation (PHP #720, Ruby #926, Python #927, C# #1136)
 # ---------------------------------------------------------------------------
 
 _SES001_WHY = ("Calling session_id() with an attacker-controlled value "
@@ -23058,18 +23058,157 @@ def _ses001_js(ctx):
     return lines
 
 
+_SES001_CS_WHY = ("Writing the authenticated identity into the "
+                  "existing ASP.NET Core session without clearing it "
+                  "first keeps the pre-login session ID valid. An "
+                  "attacker who plants a session ID and then gets the "
+                  "victim to log in owns the authenticated session "
+                  "(CWE-384). (Heuristic.)")
+_SES001_CS_FIX = ("Call HttpContext.Session.Clear() before setting "
+                  "the identity (Session.Clear(); "
+                  "Session.SetString(\"user_id\", ...)) so the "
+                  "pre-login session does not carry into the "
+                  "authenticated session; preserve any pre-login "
+                  "data you still need explicitly across the clear.")
+
+# Identity keys whose assignment marks the session authenticated, in
+# the casings ASP.NET code uses (user_id / UserId / userId).
+_SES001_CS_KEYS = (r"user_?id|current_?user(?:_?id)?|"
+                   r"authenticated_?user_?id|account_?id|admin_?id|"
+                   r"member_?id|person_?id|uid|user")
+_SES001_CS_SINK = re.compile(
+    r"\b[Ss]ession\s*(?:"
+    r"\.\s*Set(?:String|Int32)\s*\(\s*@?\"(?i:" + _SES001_CS_KEYS + r")\""
+    r"\s*,"
+    r"|\[\s*@?\"(?i:" + _SES001_CS_KEYS + r")\"\s*\]\s*=(?!=))")
+_SES001_CS_CLEAR = re.compile(r"\b[Ss]ession\s*\.\s*Clear\s*\(")
+_SES001_CS_CLASS = re.compile(r"\bclass\s+(\w+)")
+# Login evidence in the enclosing action: an authentication call, or
+# a password comparison. A bare identity write with none of these
+# (and no login-shaped action name) is not flagged without evidence.
+_SES001_CS_AUTH = re.compile(
+    r"\b(?:CheckPassword\w*|VerifyPassword\w*|PasswordSignInAsync|"
+    r"CheckPasswordSignInAsync|SignInAsync|Authenticate\w*|"
+    r"ValidateUser\w*|ValidateCredentials\w*|VerifyCredentials\w*)"
+    r"\s*\("
+    r"|(?i:\bpassword\b)[^;\n]{0,80}?(?:==|\.Equals\s*\()")
+# Action headers: a modifier-led method declaration (attributes on
+# the lines above belong to it), or a bare local function. The
+# enclosing action is the last header before the sink, as in the
+# Ruby branch.
+_SES001_CS_METHOD = re.compile(
+    r"(?m)^[ \t]*(?:\[[^\]\n]*\][ \t]*\n[ \t]*)*"
+    r"(?:(?:public|private|protected|internal|static|async|virtual|"
+    r"override|sealed|partial|extern|new|unsafe)[ \t]+)+"
+    r"[\w\.\?]+(?:[ \t]*<[^>\n]*>)?(?:\[\])?[ \t]+(\w+)[ \t]*"
+    r"(?:<[^>\n]*>)?[ \t]*\(")
+_SES001_CS_LOCAL = re.compile(
+    r"(?m)^[ \t]*[\w\.\?]+(?:[ \t]*<[^>\n]*>)?(?:\[\])?[ \t]+(\w+)"
+    r"[ \t]*\([^()\n]*\)[ \t]*\{")
+
+
+def _ses001_cs(ctx):
+    """C# branch of SES001 (issue #1136): line numbers (1-based) of
+    ASP.NET Core logins that never clear the session.
+
+    Flags a login-shaped action that writes an identity key
+    (Session.SetString("user_id", ...), Session.SetInt32("UserId",
+    ...), Session["userId"] = ...) with no Session.Clear() earlier
+    in the same action, so the pre-login session ID survives into
+    the authenticated session. Clear() before the write stays
+    silent; a Clear() only after it, or only in a different action,
+    does not. Clearing the key itself (Session["user_id"] = null,
+    logout), non-identity keys (Session.SetString("cart", ...)),
+    writes with no login evidence in the action, and sinks named
+    only in a comment or a string stay silent.
+
+    The ctx.hit() call lives in rule_SES001 so the rule metadata
+    reader sees this variant; this helper only finds the lines.
+    """
+    text = "\n".join(ctx.lines)
+    lines = text.split("\n")
+
+    def real(pattern, start, end):
+        # A match named only inside a quoted string is inert text;
+        # comments are already blanked in ctx.lines.
+        for m in pattern.finditer(text, start, end):
+            lineno = text.count("\n", 0, m.start())
+            col = m.start() - (text.rfind("\n", 0, m.start()) + 1)
+            if not _in_string(lines[lineno], col, "cs"):
+                return True
+        return False
+
+    headers = sorted(
+        [(m.start(), m.group(1))
+         for m in _SES001_CS_METHOD.finditer(text)]
+        + [(m.start(), m.group(1))
+           for m in _SES001_CS_LOCAL.finditer(text)
+           if m.group(1) not in ("if", "for", "foreach", "while",
+                                 "switch", "catch", "using", "lock",
+                                 "return")])
+    classes = [(m.start(), m.group(1))
+               for m in _SES001_CS_CLASS.finditer(text)]
+    out = []
+    for m in _SES001_CS_SINK.finditer(text):
+        if re.match(r'\s*(?:null|""|string\.Empty)\s*[;)]',
+                    text[m.end():]):
+            continue  # clearing the identity, not a login
+        lineno = text.count("\n", 0, m.start()) + 1
+        col = m.start() - (text.rfind("\n", 0, m.start()) + 1)
+        if _in_string(lines[lineno - 1], col, "cs"):
+            continue  # named only inside a string literal
+        scope_start, method = 0, ""
+        for start, name in headers:
+            if start >= m.start():
+                break
+            scope_start, method = start, name
+        if real(_SES001_CS_CLEAR, scope_start, m.start()):
+            continue  # session cleared before the identity write
+        cls = ""
+        for start, name in classes:
+            if start >= m.start():
+                break
+            cls = name
+        # The header (attributes, name, parameters) up to the body:
+        # a /login route or a LoginModel parameter is login-shaped
+        # even when the action itself is named Create.
+        header = text[scope_start:m.start()].split("{", 1)[0]
+        login_action = bool(
+            re.search(r"(?i)login|sign_?in|authenticate", method)
+            or re.fullmatch(
+                r"(?i)(?:create_?session|new_?session)(?:async)?",
+                method)
+            or (re.search(r"(?i)login|session|auth", cls)
+                and re.fullmatch(
+                    r"(?i)on(?:post|get)\w*|create(?:async)?"
+                    r"|post(?:async)?", method))
+            or re.search(r"(?i)\blogin\b|sign_?in", header)
+            or real(_SES001_CS_AUTH, scope_start, m.start()))
+        if not login_action:
+            continue
+        out.append(lineno)
+    return out
+
+
+
 def rule_SES001(ctx):
-    """PHP session fixation: session_id() with user-controlled input;
-    Python: a manual Django login (authenticate() then request.session[...])
-    that never rotates the session key; Go: a gorilla/sessions login
-    that writes the identity into session.Values and Saves without
-    issuing a fresh session."""
+    """Session fixation (CWE-384): PHP session_id() with user-controlled
+    input; Python manual Django login that never rotates the session
+    key; Ruby/Rails login assigning session[:user_id] without
+    reset_session first; ASP.NET Core login writing a session
+    identity key without Session.Clear() first."""
     if ctx.lang == "go":
         return [ctx.hit(
             "SES001", "medium",
             "Session login without session-ID rotation (Go)",
             lineno, _SES001_GO_WHY, _SES001_GO_FIX)
             for lineno in _ses001_go(ctx)]
+    if ctx.lang == "cs":
+        return [ctx.hit(
+            "SES001", "medium",
+            "Login writes session identity without Session.Clear()",
+            lineno, _SES001_CS_WHY, _SES001_CS_FIX)
+            for lineno in _ses001_cs(ctx)]
     if ctx.lang == "py":
         return [ctx.hit(
             "SES001", "medium",
@@ -31955,7 +32094,7 @@ RULES = [
     ("KUB019", ("yaml",), rule_KUB019),
     ("KUB020", ("yaml",), rule_KUB020),
     ("XPATH001", ("js", "py", "php", "rb", "cs", "rs", "go"), rule_XPATH001),
-    ("SES001", ("php", "py", "rb", "rs", "js", "go"), rule_SES001),
+    ("SES001", ("php", "py", "rb", "rs", "js", "go", "cs"), rule_SES001),
     ("GQL001", ("js", "py"), rule_GQL001),
     ("KUB009", ("yaml",), rule_KUB009),
     ("KUB011", ("yaml",), rule_KUB011),

@@ -253,4 +253,5 @@ above it, `2` usage/environment errors (missing path, bad git ref).
 | WS001 | CWE-346 | go |
 | GQL002 | CWE-200 | py |
 | SES001 | CWE-384 | php,py,go |
+| SES001 | CWE-384 | php,py,rb,cs |
 

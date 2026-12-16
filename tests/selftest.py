@@ -395,7 +395,7 @@ EXPECTED = {
                      "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "CRY004", "CRY006", "CRY007", "REDOS001", "ZIP001", "LOG001", "LOG002", "SSRF001", "XPATH001", "XSS007", "REDOS002", "TIMEOUT001", "UPL001", "BIND001", "SSTI001", "CORS001", "CORS002", "CSRF002", "DBG001", "AUTH001", "CMP001", "SEC007", "COOKIE001", "XSS005", "HDR002", "CRY008", "CRY009", "CRY010", "CRY011", "SES001", "XXE001", "JWT001", "CRY005", "SSH001", "LIB001", "DOS001", "TMO001"},
     "ruby_vuln.erb": {"CMD005", "SQLI005", "EVAL004", "DESER003", "RAND005", "XSS007", "SSTI001", "MASS001", "XSS005"},    "cs_vuln.cs": {"CRY004", "CRY005", "SEC006", "CMD006", "SQLI006", "XSS008", "DESER004", "TLS005", "LOG001",
                    "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "CRY001", "CRY002", "CRY003",
-                   "CRY006", "CRY007", "AUTH001", "NOSQL001", "EXC001", "LDAP001", "UPL001", "PATH002", "REDIR001", "JWT001", "SSRF001", "BIND001", "JWT002", "TIMEOUT001", "XPATH001", "XXE001", "TLS002", "CLEAR001", "LOG002", "CMP001", "DBG001", "CRLF001", "ZIP001", "PERM001", "DESER001", "ASSERT001", "DISP001", "XSS005", "DOS001", "SSH001", "CORS002", "SSTI001", "SEC007", "ERR001", "CRY008", "CRY009", "CRY010", "CRY011", "REDOS001", "CSRF001", "REDOS002", "HDR002", "REDOS003", "EVAL001", "COOKIE001", "CORS001", "MASS001", "CSRF002", "PATH001"},
+                   "CRY006", "CRY007", "AUTH001", "NOSQL001", "EXC001", "LDAP001", "UPL001", "PATH002", "REDIR001", "JWT001", "SSRF001", "BIND001", "JWT002", "TIMEOUT001", "XPATH001", "XXE001", "TLS002", "CLEAR001", "LOG002", "CMP001", "DBG001", "CRLF001", "ZIP001", "PERM001", "DESER001", "ASSERT001", "DISP001", "XSS005", "DOS001", "SSH001", "CORS002", "SSTI001", "SEC007", "ERR001", "CRY008", "CRY009", "CRY010", "CRY011", "REDOS001", "CSRF001", "REDOS002", "HDR002", "REDOS003", "EVAL001", "COOKIE001", "CORS001", "MASS001", "CSRF002", "PATH001", "SES001"},
     "cs_razor_vuln.cshtml": {"XSS005"},
     "cs_bare_vuln.cs": {"HDR001", "SEC002"},
     "rs_vuln.rs": {"SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006",
@@ -523,7 +523,7 @@ PINNED_MATRIX = {
     ("SEC006", "cs"), ("SEC006", "go"), ("SEC006", "js"), ("SEC006", "php"),
     ("SEC006", "py"), ("SEC006", "rb"), ("SEC006", "rs"),
     ("SEC007", "cs"), ("SEC007", "go"), ("SEC007", "js"), ("SEC007", "py"), ("SEC007", "rb"), ("SEC007", "php"),
-    ("SES001", "php"), ("SES001", "py"), ("SES001", "rb"), ("SES001", "rs"), ("GQL002", "py"), ("SES001", "js"), ("SES001", "go"),
+    ("SES001", "php"), ("SES001", "py"), ("SES001", "rb"), ("SES001", "rs"), ("GQL002", "py"), ("SES001", "js"), ("SES001", "go"), ("SES001", "cs"),
     ("SQLI001", "js"), ("SQLI002", "py"), ("SQLI003", "go"), ("SQLI004", "php"),
     ("SQLI005", "rb"), ("SQLI006", "cs"), ("SQLI007", "rs"), ("SSH001", "py"),
     ("SSH001", "rs"), ("SSH001", "cs"), ("SSH001", "go"), ("SSH001", "js"), ("SSH001", "php"), ("SSH001", "rb"),
@@ -24353,6 +24353,168 @@ class TestIssue1010Ses001Go(unittest.TestCase):
         hits = self._scan_go(code)
         self.assertEqual({f["line"] for f in hits}, {9},
                          "the login write should still fire")
+
+
+class TestSes001CSharp(unittest.TestCase):
+    """SES001 ported to C# (issue #1136): an ASP.NET Core login that
+    writes a session identity key without Session.Clear() first."""
+
+    @staticmethod
+    def _scan_cs(code):
+        sys.path.insert(0, ROOT)
+        import loophalt
+        with tempfile.NamedTemporaryFile(suffix=".cs", mode="w",
+                                         delete=False) as tmp:
+            tmp.write(code)
+            path = tmp.name
+        try:
+            return [f for f in loophalt.scan_file(path)
+                    if f.rule_id == "SES001"]
+        finally:
+            os.unlink(path)
+
+    def test_login_without_clear_fires(self):
+        cases = [
+            # The issue example: password check, then SetString.
+            ("public class AccountController : Controller\n"
+             "{\n"
+             "    [HttpPost]\n"
+             "    [ValidateAntiForgeryToken]\n"
+             "    public IActionResult Login(LoginModel model)\n"
+             "    {\n"
+             "        if (CheckPassword(model)) {\n"
+             "            HttpContext.Session.SetString("
+             "\"user_id\", model.Id.ToString());\n"
+             "            return RedirectToAction(\"Home\");\n"
+             "        }\n"
+             "        return View();\n"
+             "    }\n"
+             "}\n"),
+            # Indexer form and the UserId casing, login-named action.
+            ("public class AccountController : Controller\n"
+             "{\n"
+             "    public IActionResult SignIn(LoginModel model)\n"
+             "    {\n"
+             "        HttpContext.Session[\"UserId\"] = model.Id;\n"
+             "        return RedirectToAction(\"Home\");\n"
+             "    }\n"
+             "}\n"),
+            # SetInt32 form; the PasswordSignInAsync call is the
+            # login evidence in an action not named for login.
+            ("public class AccountController : Controller\n"
+             "{\n"
+             "    public async Task<IActionResult> Create("
+             "LoginModel model)\n"
+             "    {\n"
+             "        var result = await _signInManager."
+             "PasswordSignInAsync(model.Email, model.Password,"
+             " false, false);\n"
+             "        HttpContext.Session.SetInt32("
+             "\"userId\", model.Id);\n"
+             "        return View();\n"
+             "    }\n"
+             "}\n"),
+            # Razor Pages shape: OnPostAsync in a LoginModel.
+            ("public class LoginModel : PageModel\n"
+             "{\n"
+             "    public async Task<IActionResult> OnPostAsync()\n"
+             "    {\n"
+             "        HttpContext.Session.SetString("
+             "\"user_id\", Input.Id.ToString());\n"
+             "        return RedirectToPage(\"/Index\");\n"
+             "    }\n"
+             "}\n"),
+            # A Clear() only after the write is too late, a Clear()
+            # in a different action does not cover this one, and a
+            # Clear() named only in a string is inert.
+            ("public class AccountController : Controller\n"
+             "{\n"
+             "    public IActionResult Login(LoginModel model)\n"
+             "    {\n"
+             "        var note = \"Session.Clear()\";\n"
+             "        HttpContext.Session.SetString("
+             "\"user_id\", model.Id.ToString());\n"
+             "        HttpContext.Session.Clear();\n"
+             "        return RedirectToAction(\"Home\");\n"
+             "    }\n"
+             "    public IActionResult Logout()\n"
+             "    {\n"
+             "        HttpContext.Session.Clear();\n"
+             "        return RedirectToAction(\"Home\");\n"
+             "    }\n"
+             "}\n"),
+        ]
+        for src in cases:
+            hits = self._scan_cs(src)
+            self.assertEqual(len(hits), 1, src)
+            self.assertEqual(hits[0].severity, "medium")
+            self.assertEqual(hits[0].cwe, "CWE-384")
+
+    def test_safe_forms_stay_silent(self):
+        clean = (
+            "public class AccountController : Controller\n"
+            "{\n"
+            "    [HttpPost]\n"
+            "    public IActionResult Login(LoginModel model)\n"
+            "    {\n"
+            "        if (CheckPassword(model)) {\n"
+            "            HttpContext.Session.Clear();\n"
+            "            HttpContext.Session.SetString("
+            "\"user_id\", model.Id.ToString());\n"
+            "            return RedirectToAction(\"Home\");\n"
+            "        }\n"
+            "        return View();\n"
+            "    }\n"
+            "    public IActionResult AddToCart(string item)\n"
+            "    {\n"
+            "        HttpContext.Session.SetString(\"cart\", item);\n"
+            "        HttpContext.Session[\"theme\"] = \"dark\";\n"
+            "        return Ok();\n"
+            "    }\n"
+            "    public IActionResult Logout()\n"
+            "    {\n"
+            "        HttpContext.Session[\"user_id\"] = null;\n"
+            "        HttpContext.Session.Clear();\n"
+            "        return RedirectToAction(\"Home\");\n"
+            "    }\n"
+            "}\n"
+            "// HttpContext.Session.SetString(\"user_id\", \"1\");\n"
+        )
+        self.assertEqual(self._scan_cs(clean), [])
+        # No login evidence in the action: not flagged without it,
+        # and an auth call named only in a string is not evidence.
+        self.assertEqual(
+            self._scan_cs(
+                "public class ProfileController : Controller\n"
+                "{\n"
+                "    public IActionResult Show()\n"
+                "    {\n"
+                "        var note = \"CheckPassword(model)\";\n"
+                "        HttpContext.Session.SetString("
+                "\"user_id\", User.Id.ToString());\n"
+                "        return View();\n"
+                "    }\n"
+                "}\n"),
+            [])
+
+    def test_cs_fixture_lines(self):
+        """Every SES001-marked line in cs_vuln.cs fires SES001, and
+        no other line in the fixture does."""
+        _code, findings = scan(os.path.join(FIX, "cs_vuln.cs"))
+        hit_lines = {f["line"] for f in findings
+                     if f["rule_id"] == "SES001"}
+        with open(os.path.join(FIX, "cs_vuln.cs"),
+                  encoding="utf-8") as fh:
+            lines = fh.readlines()
+        expected_lines = {
+            i for i, line in enumerate(lines, 1)
+            if "// SES001" in line and "SES001-safe" not in line
+        }
+        self.assertEqual(
+            hit_lines, expected_lines,
+            "cs_vuln.cs: SES001 fixture lines mismatch: "
+            f"missing {sorted(expected_lines - hit_lines)}, "
+            f"extra {sorted(hit_lines - expected_lines)}")
 
 
 class TestXss005Ruby(unittest.TestCase):
