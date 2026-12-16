@@ -513,6 +513,9 @@ That writes one object per rule with `id`, `languages`, `severity`,
 | <a name="rule-redos001"></a>REDOS001 | medium | ReDoS — regex with nested quantifiers (C#: literal `new Regex(...)` / static `Regex.IsMatch` / `Match` / `Matches` / `Replace` / `Split` patterns, including verbatim `@"..."`) |
 | <a name="rule-redos002"></a>REDOS002 | high | ReDoS / pattern injection — `RegExp` built from user input (JS, Python, Go, PHP, Ruby, C# `new Regex()`) |
 | <a name="rule-redos003"></a>REDOS003 | medium | ReDoS — C# `Regex.IsMatch` / `Match` / `Matches` / `Replace` / `Split` and `new Regex()` with no `TimeSpan` matchTimeout and no `RegexOptions.NonBacktracking` |
+| <a name="rule-upl001"></a>UPL001 | high | File upload accepted without type validation |
+| <a name="rule-redos001"></a>REDOS001 | medium | ReDoS — regex with nested quantifiers |
+| <a name="rule-redos002"></a>REDOS002 | high | ReDoS / pattern injection — `RegExp` built from user input (JS, Python, Go, PHP, Ruby, Rust) |
 | <a name="rule-jwt002"></a>JWT002 | high | JWT `none` algorithm / weak secret / verification disabled — Go: `WithValidMethods(["none"])`, `WithoutClaimsValidation()` |
 | <a name="rule-tls002"></a>TLS002 | medium | Weak/outdated TLS versions (SSLv3, TLS 1.0/1.1; Ruby `ssl_version = :TLSv1`) |
 | <a name="rule-cry005"></a>CRY005 | medium | ECB mode or zero/static IV |
