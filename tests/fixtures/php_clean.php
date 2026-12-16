@@ -69,7 +69,12 @@ if (in_array($ext, ['pdf', 'png'], true)) { // UPL001-safe: allowlist
 header('Location: /dashboard'); // REDIR001-safe: fixed target
 
 $safeName = basename($_FILES['up']['name']); // safe: basename strips directories
-$body = file_get_contents('php://input');
+// DOS001-safe: oversized bodies are rejected before the read.
+if ((int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 1048576) {
+    http_response_code(413);
+    exit;
+}
+$body = file_get_contents('php://input'); // DOS001-safe: CONTENT_LENGTH checked above
 $payload = json_decode($body, true); // safe: decoded, never executed
 
 $token = bin2hex(random_int(0, PHP_INT_MAX)); // RAND004-safe: CSPRNG
@@ -219,3 +224,6 @@ $member = Member::create($validated);
 
 <?php // SSH001-safe: strict host-key checking stays silent
 // StrictHostKeyChecking=yes
+// --- Issue #918: DOS001-safe bounded / commented php://input reads ---
+$chunk = fread(fopen('php://input', 'r'), 8192); // DOS001-safe: bounded length
+// $whole = file_get_contents('php://input'); // DOS001-safe: commented out

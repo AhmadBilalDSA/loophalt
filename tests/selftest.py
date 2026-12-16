@@ -479,7 +479,7 @@ PINNED_MATRIX = {
     ("CSRF001", "php"), ("CSRF001", "py"), ("CSRF001", "rs"), ("CSRF001", "cs"), ("CSRF001", "rb"), ("CSRF002", "rb"), ("CSRF002", "py"), ("CSRF002", "go"), ("DBG001", "go"), ("DBG001", "js"),    ("DBG001", "php"), ("DBG001", "py"), ("DBG001", "rb"), ("DBG001", "cs"), ("DBG001", "rs"), ("DESER001", "js"), ("DESER001", "php"), ("DESER001", "py"), ("DESER001", "cs"),
     ("DESER002", "js"), ("DESER002", "py"), ("DESER003", "rb"), ("DESER004", "cs"),
     ("DISP001", "cs"), ("DISP001", "go"), ("DISP001", "php"), ("DISP001", "py"), ("DISP001", "rb"), ("DISP001", "rs"), ("DOCK001", "docker"), ("DOCK002", "docker"),
-    ("DOCK003", "docker"), ("DOCK004", "docker"), ("DOCK005", "docker"), ("DOCK013", "docker"), ("DOS001", "go"), ("DOS001", "py"), ("DOS001", "cs"), ("DOS001", "js"), ("PLG001", "go"), ("LIB002", "rs"), ("DESER005", "rs"),
+    ("DOCK003", "docker"), ("DOCK004", "docker"), ("DOCK005", "docker"), ("DOCK013", "docker"), ("DOS001", "go"), ("DOS001", "py"), ("DOS001", "cs"), ("DOS001", "js"), ("PLG001", "go"), ("LIB002", "rs"), ("DESER005", "rs"), ("DOS001", "php"),
     ("ERR001", "go"), ("ERR001", "js"), ("ERR001", "php"), ("ERR001", "py"), ("ERR001", "rb"),
     ("ERR001", "cs"), ("ERR001", "rs"),
     ("EVAL001", "cs"), ("EVAL001", "go"), ("EVAL001", "js"), ("EVAL001", "php"), ("EVAL001", "py"), ("EVAL001", "rs"),
@@ -4408,6 +4408,68 @@ class TestFixtures(unittest.TestCase):
         self.assertTrue(expected_lines.issubset(hits),
                         f"DOS001 missing from fixture lines "
                         f"{sorted(expected_lines - hits)}")
+    def test_issue918_dos001_php_unbounded_body_read(self):
+        """Issue #918: DOS001 ported to PHP — file_get_contents /
+        fread / stream_get_contents on php://input with no preceding
+        $_SERVER['CONTENT_LENGTH'] bound check fires, while a direct
+        or variable-mediated length check before the read, a bounded
+        length argument, and commented-out / in-string sink text stay
+        silent."""
+        sys.path.insert(0, ROOT)
+        import loophalt
+
+        def dos_findings(src):
+            with tempfile.NamedTemporaryFile(
+                    suffix=".php", mode="w", delete=False) as tmp:
+                tmp.write(src)
+                path = tmp.name
+            try:
+                return [f for f in loophalt.scan_file(path)
+                        if f.rule_id == "DOS001"]
+            finally:
+                os.unlink(path)
+
+        # (source, expected DOS001 hit count)
+        cases = [
+            ("<?php $data = file_get_contents('php://input');\n"
+             "echo strlen($data);\n", 1),
+            ('<?php $data = file_get_contents("php://input");\n', 1),
+            ("<?php $data = fread(fopen('php://input', 'r'), "
+             "PHP_INT_MAX);\n", 1),
+            ("<?php $fp = fopen('php://input', 'r');\n"
+             "$data = stream_get_contents($fp);\n", 1),
+            # a bound check after the read does not guard it
+            ("<?php $data = file_get_contents('php://input');\n"
+             "if ($_SERVER['CONTENT_LENGTH'] > 1048576) { exit; }\n", 1),
+            # direct CONTENT_LENGTH bound check before the read
+            ("<?php if ((int)($_SERVER['CONTENT_LENGTH'] ?? 0) > "
+             "1048576) { http_response_code(413); exit; }\n"
+             "$data = file_get_contents('php://input');\n", 0),
+            # variable-mediated bound check before the read
+            ("<?php $len = (int)($_SERVER['CONTENT_LENGTH'] ?? 0);\n"
+             "if ($len > 1048576) { http_response_code(413); exit; }\n"
+             "$data = file_get_contents('php://input');\n", 0),
+            # bounded length arguments stay silent
+            ("<?php $chunk = fread(fopen('php://input', 'r'), 8192);\n",
+             0),
+            ("<?php $data = file_get_contents('php://input', false, "
+             "null, 0, 1048576);\n", 0),
+            # not the request body, commented out, or only in a string
+            ("<?php $data = file_get_contents('/data/static.json');\n",
+             0),
+            ("<?php // $data = file_get_contents('php://input');\n", 0),
+            ("<?php $note = \"file_get_contents('php://input')\";\n",
+             0),
+        ]
+        for src, want in cases:
+            found = dos_findings(src)
+            self.assertEqual(
+                len(found), want,
+                f"DOS001 (PHP) expected {want} hit(s), got "
+                f"{len(found)} for:\n{src}")
+            if want:
+                self.assertEqual(found[0].severity, "medium",
+                                 "DOS001 must be medium")
 
     def test_issue288_cry003_ruby(self):
         """Issue #288: CRY003 ported to Ruby — OpenSSL::Cipher.new
