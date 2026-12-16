@@ -60,6 +60,11 @@ resource "aws_s3_bucket_public_access_block" "b" {
   block_public_policy     = false
   ignore_public_acls      = false
   restrict_public_buckets = false
+resource "aws_eks_cluster" "main" {
+  vpc_config {
+    endpoint_public_access = true
+    public_access_cidrs    = ["0.0.0.0/0"]
+  }
 }
 
 resource "aws_lambda_function_url" "u" {

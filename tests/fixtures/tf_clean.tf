@@ -77,6 +77,15 @@ resource "aws_s3_bucket_public_access_block" "safe" {
 resource "aws_s3_bucket_public_access_block" "commented" {
   bucket = "x"
   # block_public_policy = false
+# TF006 clean counterpart: private endpoint; the public setting below
+# is commented out, and the string mention is not configuration.
+# endpoint_public_access = true
+resource "aws_eks_cluster" "main" {
+  vpc_config {
+    endpoint_public_access  = false
+    endpoint_private_access = true
+  }
+  tags = { note = "endpoint_public_access = true" }
 }
 
 resource "aws_lambda_function_url" "safe" {
