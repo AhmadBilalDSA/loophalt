@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
-"""Check (or rewrite) the rule counts quoted in shared docs.
+"""Check (or rewrite) the rule and fixture counts quoted in shared docs.
 
-The registry in loophalt.py is the single source of truth. Counts
-quoted in README.md, pyproject.toml, action.yml and the skill file
-are generated from it -- contributor PRs must NOT edit those numbers
-by hand (every PR touching the same line is what made merges
-conflict). The maintainer runs --write after merging rule PRs, or
-at release time; CI runs --check on pushes to main.
+The registry in loophalt.py is the single source of truth for rule
+counts. Counts quoted in README.md, pyproject.toml, action.yml and
+the skill file are generated from it -- contributor PRs must NOT
+edit those numbers by hand (every PR touching the same line is what
+made merges conflict). The maintainer runs --write after merging
+rule PRs, or at release time; CI runs --check on pushes to main.
+
+The fixture count in the README project layout is generated the
+same way from the files under tests/fixtures/, so it cannot go
+stale when a fixture PR merges.
 
 Usage:
     python3 scripts/check_counts.py           # check, exit 1 on drift
@@ -21,6 +25,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 COUNT_FILES = ["README.md", "pyproject.toml", "action.yml",
                os.path.join("skills", "loophalt-security-scan", "SKILL.md")]
 COUNT_RE = re.compile(r"\b\d+ rules\b")
+FIXTURE_RE = re.compile(
+    r"# \d+ fixtures \(\d+ vulnerable \+ \d+ clean \+ \d+ other\)")
 
 
 def registry_counts():
@@ -38,6 +44,16 @@ def registry_counts():
     return counts
 
 
+def fixture_counts():
+    fixtures_dir = os.path.join(ROOT, "tests", "fixtures")
+    names = [name for name in os.listdir(fixtures_dir)
+             if name != "README.md"
+             and os.path.isfile(os.path.join(fixtures_dir, name))]
+    vulnerable = sum(1 for name in names if "vuln" in name)
+    clean = sum(1 for name in names if "clean" in name)
+    return len(names), vulnerable, clean, len(names) - vulnerable - clean
+
+
 def main(argv):
     write = "--write" in argv
     counts = registry_counts()
@@ -46,6 +62,8 @@ def main(argv):
               (counts.get("rules"), counts.get("cwe")))
         return 1
     total = counts["rules"]
+    fixtures = fixture_counts()
+    fixture_line = "# %d fixtures (%d vulnerable + %d clean + %d other)" % fixtures
     drift = []
     for rel in COUNT_FILES:
         path = os.path.join(ROOT, rel)
@@ -54,18 +72,21 @@ def main(argv):
         with open(path, encoding="utf-8") as fh:
             text = fh.read()
         fixed = COUNT_RE.sub("%d rules" % total, text)
+        if rel == "README.md":
+            fixed = FIXTURE_RE.sub(fixture_line, fixed)
         if fixed != text:
             drift.append(rel)
             if write:
                 with open(path, "w", encoding="utf-8") as fh:
                     fh.write(fixed)
     if drift and not write:
-        print("rule count drift (registry has %d): %s" %
-              (total, ", ".join(drift)))
+        print("count drift (registry has %d rules, %d fixtures): %s" %
+              (total, fixtures[0], ", ".join(drift)))
         print("run: python3 scripts/check_counts.py --write")
         return 1
-    print("rule counts OK: %d rules%s" %
-          (total, " (rewrote %s)" % ", ".join(drift) if drift else ""))
+    print("counts OK: %d rules, %d fixtures%s" %
+          (total, fixtures[0],
+           " (rewrote %s)" % ", ".join(drift) if drift else ""))
     return 0
 
 
