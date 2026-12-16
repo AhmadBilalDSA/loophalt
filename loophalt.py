@@ -27505,6 +27505,23 @@ def _kub_true_lines(ctx, keys):
     return lines
 
 
+def rule_TF005(ctx):
+    """RDS instance reachable from the internet."""
+    out = []
+    for i, line in _iac_lines(ctx):
+        # Terraform line comments are # (handled by _iac_lines) or //.
+        if line.strip().startswith("//"):
+            continue
+        if re.search(r"\bpublicly_accessible\s*=\s*true\b", line):
+            out.append(ctx.hit(
+                "TF005", "medium", "RDS publicly accessible", i,
+                "publicly_accessible = true gives the database a public "
+                "IP/DNS name reachable from the internet — subject only "
+                "to its security group, anyone can reach the login port.",
+                "Set publicly_accessible = false and reach the database "
+                "through a bastion host or VPN instead."))
+    return out
+
 def rule_KUB001(ctx):
     """Privileged container."""
     out = []
@@ -28049,6 +28066,7 @@ RULES = [
     ("TF021", ("tf",), rule_TF021),
     ("TF022", ("tf",), rule_TF022),
     ("TF024", ("tf",), rule_TF024),
+    ("TF005", ("tf",), rule_TF005),
     ("KUB001", ("yaml",), rule_KUB001),
     ("KUB002", ("yaml",), rule_KUB002),
     ("KUB003", ("yaml",), rule_KUB003),
@@ -28114,7 +28132,7 @@ RULE_CWE = {
     "TF001": "CWE-732", "TF002": "CWE-200", "TF003": "CWE-311",
     "TF004": "CWE-284", "TF007": "CWE-306", "TF012": "CWE-200", "TF011": "CWE-284", "TF016": "CWE-311", "KUB001": "CWE-250", "KUB002": "CWE-250", "TF020": "CWE-200", "TF021": "CWE-319", "TF022": "CWE-200", "TF024": "CWE-200",
     "KUB003": "CWE-200", "KUB004": "CWE-829", "KUB007": "CWE-693", "KUB006": "CWE-250",
-    "KUB016": "CWE-250", "KUB018": "CWE-250", "KUB019": "CWE-250", "KUB020": "CWE-250",
+    "KUB016": "CWE-250", "KUB018": "CWE-250", "KUB019": "CWE-250", "KUB020": "CWE-250", "TF005": "CWE-200",
     # SQL injection (CWE-89).
     "SQLI001": "CWE-89", "SQLI002": "CWE-89", "SQLI003": "CWE-89",
     "SQLI004": "CWE-89", "SQLI005": "CWE-89", "SQLI006": "CWE-89", "SQLI007": "CWE-89",
@@ -31116,6 +31134,11 @@ def suggest_fix(finding, lines, lang=None):
         if new != raw:
             return raw, new, ("enables DynamoDB encryption at rest "
                               "with the AWS-owned key")
+    if rid == "TF005" and "publicly_accessible" in raw:
+        new = re.sub(r"(publicly_accessible\s*=\s*)true\b", r"\1false", raw)
+        if new != raw:
+            return raw, new, ("applies in place — the public endpoint "
+                              "is removed on the next apply")
     if rid == "KUB001" and "privileged:" in raw:
         return raw, raw.replace("privileged: true", "privileged: false"), \
             "the workload must not need host devices or extra capabilities"

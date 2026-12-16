@@ -358,7 +358,7 @@ EXPECTED = {
     # path argument to a file sink counts as user-influenced there.
     "mktemp_vuln.js": {"PATH003", "PATH001"},
     "mktemp_vuln.php": {"PATH003", "PATH001"},
-    "tf_vuln.tf": {"SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", "TF001", "TF002", "TF003", "TF004", "TF007", "TF012", "TF011", "TF016", "TF020", "TF021", "TF022", "TF024"},
+    "tf_vuln.tf": {"SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", "TF001", "TF002", "TF003", "TF004", "TF007", "TF012", "TF011", "TF016", "TF020", "TF021", "TF022", "TF024", "TF005"},
     "k8s_vuln.yaml": {"KUB016", "KUB006", "KUB007", "KUB001", "KUB002", "KUB003", "KUB004", "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", "KUB018", "KUB019", "KUB020"},
     "go_vuln.go": {"SEC006", "SEC001", "SEC002", "SEC005", "SQLI003", "CMD003", "CRY003", "CRY004", "RAND003",
                    "TLS004", "TLS002", "REDOS001", "LOG001", "LOG002", "XSS005", "AUTH001",
@@ -524,7 +524,7 @@ PINNED_MATRIX = {
     ("SSRF001", "go"), ("SSRF001", "js"), ("SSRF001", "php"), ("SSRF001", "py"),
     ("SSRF001", "rb"), ("SSRF001", "cs"), ("SSRF001", "rs"), ("SSTI001", "cs"), ("SSTI001", "go"), ("SSTI001", "js"), ("SSTI001", "php"),
     ("SSTI001", "py"), ("SSTI001", "rb"), ("SSTI001", "rs"), ("TF001", "tf"), ("TF002", "tf"), ("TF003", "tf"), ("TF004", "tf"), ("TF007", "tf"), ("TF012", "tf"), ("TF011", "tf"), ("TF016", "tf"), ("TF020", "tf"), ("TF021", "tf"), ("TF022", "tf"), ("TF024", "tf"),
-    ("TIMEOUT001", "go"), ("TIMEOUT001", "js"), ("TIMEOUT001", "php"), ("TIMEOUT001", "py"), ("TIMEOUT001", "rb"), ("TIMEOUT001", "rs"), ("TLS001", "js"), ("TLS001", "php"), ("TLS001", "py"),
+    ("TIMEOUT001", "go"), ("TIMEOUT001", "js"), ("TIMEOUT001", "php"), ("TIMEOUT001", "py"), ("TIMEOUT001", "rb"), ("TIMEOUT001", "rs"), ("TLS001", "js"), ("TLS001", "php"), ("TLS001", "py"), ("TF005", "tf"),
     ("TLS001", "rb"), ("TLS001", "rs"), ("TLS002", "cs"), ("TLS002", "go"), ("TLS002", "js"),
     ("TLS002", "php"), ("TLS002", "py"), ("TLS002", "rb"), ("TLS002", "rs"), ("TLS003", "js"),
     ("TLS003", "php"), ("TLS003", "py"), ("TLS003", "rb"), ("TLS003", "rs"),
@@ -2590,6 +2590,8 @@ class TestFixtures(unittest.TestCase):
                      "storage_encrypted = true"),
             "b.tf": ('  acl    = "public-read"\n',
                      'acl    = "private"'),
+            "c.tf": ('  publicly_accessible = true\n',
+                     "publicly_accessible = false"),
             "a.yaml": ("            privileged: true\n",
                        "privileged: false"),
             "b.yaml": ("            allowPrivilegeEscalation: true\n",
@@ -2618,6 +2620,54 @@ class TestFixtures(unittest.TestCase):
             self.assertIn(expected, proc.stdout,
                           f"--fix-dry missing suggestion for {name}:\n"
                           + proc.stdout)
+
+    def test_tf005_publicly_accessible_rds(self):
+        """TF005 (issue #928): aws_db_instance / aws_rds_cluster_instance
+        with publicly_accessible = true fires — the database gets a
+        public IP/DNS name reachable from the internet. = false and
+        commented-out lines (# and //) stay silent, as does extra
+        spacing around the equals sign."""
+        sys.path.insert(0, ROOT)
+        import loophalt
+        src = (
+            "resource \"aws_db_instance\" \"db\" {\n"                # 1
+            "  publicly_accessible = true\n"                        # 2 TF005
+            "}\n"                                                    # 3
+            "\n"                                                     # 4
+            "resource \"aws_rds_cluster_instance\" \"reader\" {\n"    # 5
+            "  cluster_identifier = \"main\"\n"                      # 6
+            "  publicly_accessible = true\n"                        # 7 TF005
+            "}\n"                                                    # 8
+            "\n"                                                     # 9
+            "resource \"aws_db_instance\" \"safe\" {\n"               # 10
+            "  publicly_accessible = false\n"                       # 11 silent
+            "}\n"                                                    # 12
+            "\n"                                                     # 13
+            "# publicly_accessible = true\n"                        # 14 silent
+            "// publicly_accessible = true\n"                       # 15 silent
+            "resource \"aws_db_instance\" \"aligned\" {\n"            # 16
+            "  publicly_accessible    =    true\n"                  # 17 TF005
+            "}\n"                                                    # 18
+        )
+        with tempfile.NamedTemporaryFile(
+                suffix=".tf", mode="w", delete=False) as tmp:
+            tmp.write(src)
+            path = tmp.name
+        try:
+            findings = loophalt.scan_file(path)
+            by_key = {(f.rule_id, f.line): f for f in findings}
+            for ln in (2, 7, 17):
+                self.assertIn(("TF005", ln), by_key,
+                              f"TF005 line {ln} missing")
+                self.assertEqual(by_key[("TF005", ln)].severity, "medium")
+            for ln in (11, 14, 15):
+                self.assertNotIn(ln, {f.line for f in findings},
+                                 f"line {ln}: safe counterpart flagged")
+            self.assertEqual(
+                {f.rule_id for f in findings}, {"TF005"},
+                "only TF005 should fire on this snippet")
+        finally:
+            os.unlink(path)
 
     def test_fix_dry_issue_145(self):
         """#145: --fix-dry suggestions for RAND004, TLS003, COOKIE001
