@@ -574,3 +574,8 @@ post '/up' do
   data = request.body.read
   data.length.to_s
 end
+
+# --- Issue #1137: Unicorn timeout 0 disables the worker timeout ---
+worker_processes 4
+timeout 0 # TMO001 (worker timeout disabled)
+preload_app true

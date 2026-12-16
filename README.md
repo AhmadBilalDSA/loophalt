@@ -634,6 +634,8 @@ That writes one object per rule with `id`, `languages`, `severity`,
 | <a name="rule-gha002"></a>GHA002 | high | GitHub Actions: untrusted `${{ github.event.* }}` / `github.head_ref` interpolated directly into a `run:` script (script injection; pass via `env:` instead) |
 | <a name="rule-kub017"></a>KUB017 | high | Kubernetes `seLinuxOptions` type `spc_t` / `unconfined_t` disables SELinux confinement |
 | <a name="rule-gql002"></a>GQL002 | medium | Python `GraphQLView` / `GraphQLView.as_view(...)` registered with `graphiql=True` ships the GraphiQL IDE and introspection; `graphiql=False`, an omitted flag and debug-gated values (`app.debug` / `settings.DEBUG`) stay silent |
+| <a name="rule-tmo001"></a>TMO001 | medium | Go `http.ListenAndServe` / `http.Server`, Node `http.Server`, Python gunicorn `--timeout 0`, Rust `axum::serve` with no timeout layer, and Ruby Unicorn `timeout 0` (Slowloris, app-level heuristic) |
+| <a name="rule-ses001"></a>SES001 | medium | Session fixation — PHP `session_id()` called with user-controlled input; Python Django login that writes `request.session[...]` after `authenticate()` with no `cycle_key()`/`flush()`; Rails login assigning `session[:user_id]` without `reset_session` first (CWE-384) |
 
 Each finding carries: rule id, severity, `file:line`, code snippet, taint
 path (when tracked), *why it matters*, and a *fix suggestion*.

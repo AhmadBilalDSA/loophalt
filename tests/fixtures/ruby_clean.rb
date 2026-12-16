@@ -462,3 +462,9 @@ post '/up-guarded' do
   halt 413 if request.content_length.to_i > 1024 * 1024
   request.body.read
 end
+
+# --- Issue #1137: a finite Unicorn timeout stays silent (TMO001-safe) ---
+worker_processes 4
+timeout 30 # TMO001-safe: finite worker timeout
+preload_app true
+# timeout 0 in a comment must stay silent (TMO001-safe)
