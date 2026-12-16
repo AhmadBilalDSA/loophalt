@@ -18,7 +18,7 @@ This project is tested with BrowserStack.
 **Loophalt** is a zero-dependency static security scanner that finds the holes
 in your code — hardcoded secrets, SQL injection, XSS, command injection, weak
 crypto and more — across **JavaScript/TypeScript, Python, Go, PHP, Ruby, Rust, C#
-and Dockerfiles, plus Terraform and Kubernetes manifests**. 146 rules, taint tracking, SARIF output — one Python file, no dependencies, no network calls.
+and Dockerfiles, plus Terraform and Kubernetes manifests**. 147 rules, taint tracking, SARIF output — one Python file, no dependencies, no network calls.
 It also explains *why* each finding matters, suggests a fix, and can print
 mechanical fix suggestions as diffs without ever touching your files.
 
@@ -573,6 +573,7 @@ That writes one object per rule with `id`, `languages`, `severity`,
 | <a name="rule-kub016"></a>KUB016 | high | Kubernetes: `runAsGroup: 0` / `fsGroup: 0` runs with the root group |
 | <a name="rule-kub018"></a>KUB018 | high | Kubernetes: `windowsOptions.runAsUserName: ContainerAdministrator` runs the container as the local administrator |
 | <a name="rule-kub019"></a>KUB019 | high | Kubernetes: `hostUsers: true` disables user-namespace isolation |
+| <a name="rule-kub020"></a>KUB020 | high | Kubernetes: volumeMount `mountPropagation: Bidirectional` |
 | <a name="rule-tmo001"></a>TMO001 | medium | Go `http.ListenAndServe` / `http.Server`, Node `http.Server`, Python gunicorn `--timeout 0`, and Rust `axum::serve` with no timeout layer (Slowloris, app-level heuristic) |
 | <a name="rule-ses001"></a>SES001 | medium | Session fixation — PHP `session_id()` called with user-controlled input; Python Django login that writes `request.session[...]` after `authenticate()` with no `cycle_key()`/`flush()`; Rails login assigning `session[:user_id]` without `reset_session` first; Rust login inserting `session.insert("user_id", ...)` without `cycle_id()`/`renew()` first (CWE-384) |
 

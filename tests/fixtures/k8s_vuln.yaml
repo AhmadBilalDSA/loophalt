@@ -42,3 +42,10 @@ spec: {hostIPC: true}
 # KUB019: hostUsers opts out of user-namespace isolation (block + flow).
 hostUsers: true
 spec: {hostUsers: true}
+
+# KUB020: Bidirectional mount propagation, block and flow form.
+volumeMounts:
+  - name: host
+    mountPath: /host
+    mountPropagation: Bidirectional
+volumeMounts: [{name: host, mountPath: /host, mountPropagation: Bidirectional}]
