@@ -199,6 +199,7 @@ above it, `2` usage/environment errors (missing path, bad git ref).
 | EXTRACT001 | CWE-22 | py,js |
 | TF001 | CWE-732 | tf |
 | TF002 | CWE-200 | tf |
+| TF014 | CWE-200 | tf |
 | TF003 | CWE-311 | tf |
 | TF004 | CWE-284 | tf |
 | TF007 | CWE-306 | tf |

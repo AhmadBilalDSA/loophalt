@@ -28939,6 +28939,68 @@ def rule_TF002(ctx):
     return out
 
 
+def rule_TF014(ctx):
+    """Security-group egress open to the whole internet on all
+    protocols/ports — the egress mirror of TF002."""
+    out = []
+    lines = list(_iac_lines(ctx))
+    pos = 0
+    while pos < len(lines):
+        i, line = lines[pos]
+        is_egress_block = re.match(r"\s*egress\s*\{", line)
+        is_sg_rule = re.match(
+            r'\s*resource\s+"aws_(?:vpc_)?security_group'
+            r'(?:_egress)?_rule"\s+"[^"]+"\s*\{', line)
+        if not (is_egress_block or is_sg_rule):
+            pos += 1
+            continue
+        # Collect the block body by brace depth.
+        depth = line.count("{") - line.count("}")
+        body = [(i, line)]
+        pos += 1
+        while pos < len(lines) and depth > 0:
+            j, text = lines[pos]
+            body.append((j, text))
+            depth += text.count("{") - text.count("}")
+            pos += 1
+        text_all = "\n".join(text for _, text in body)
+        if is_sg_rule and "egress" not in line:
+            # aws_security_group_rule needs type = "egress" in the body;
+            # ingress is TF002's territory and must not double-fire.
+            if not re.search(r'\btype\s*=\s*"egress"', text_all):
+                continue
+        cidr_line = None
+        for j, text in body:
+            if (re.search(r"\b(?:cidr_blocks|ipv6_cidr_blocks|"
+                          r"cidr_ipv4|cidr_ipv6)\b", text)
+                    and ("0.0.0.0/0" in text or "::/0" in text)):
+                cidr_line = j
+                break
+        if cidr_line is None:
+            continue
+        proto = re.search(r'\b(?:protocol|ip_protocol)\s*=\s*'
+                          r'"(-1|all)"', text_all)
+        from_port = re.search(r"\bfrom_port\s*=\s*(\d+)", text_all)
+        to_port = re.search(r"\bto_port\s*=\s*(\d+)", text_all)
+        all_ports = bool(
+            from_port and to_port
+            and int(from_port.group(1)) == 0
+            and int(to_port.group(1)) in (0, 65535))
+        if proto or all_ports:
+            out.append(ctx.hit(
+                "TF014", "high",
+                "Security group egress open to 0.0.0.0/0 on all "
+                "protocols", cidr_line,
+                "An all-protocol egress rule open to the whole "
+                "internet lets a compromised instance exfiltrate "
+                "data to, and scan, anywhere — the control that "
+                "would contain a breach is absent.",
+                "Scope egress to the ports and destinations the "
+                "workload actually needs (e.g. 443 to specific "
+                "CIDRs), one rule per destination."))
+    return out
+
+
 def rule_TF003(ctx):
     """RDS instance with storage encryption explicitly off."""
     out = []
@@ -30470,6 +30532,7 @@ RULES = [
     ("EXTRACT001", ("py", "js"), rule_EXTRACT001),
     ("TF001", ("tf",), rule_TF001),
     ("TF002", ("tf",), rule_TF002),
+    ("TF014", ("tf",), rule_TF014),
     ("TF003", ("tf",), rule_TF003),
     ("TF004", ("tf",), rule_TF004),
     ("TF007", ("tf",), rule_TF007),
@@ -30557,7 +30620,7 @@ RULE_CWE = {
     # wildcard IAM (CWE-284), privileged containers (CWE-250),
     # unpinned images (CWE-829).
     "TF001": "CWE-732", "TF002": "CWE-200", "TF003": "CWE-311",
-    "TF004": "CWE-284", "TF007": "CWE-306", "TF012": "CWE-200", "TF011": "CWE-284", "TF016": "CWE-311", "KUB001": "CWE-250", "KUB002": "CWE-250", "TF020": "CWE-200", "TF021": "CWE-319", "TF022": "CWE-200", "TF024": "CWE-200", "TF010": "CWE-320", "TF009": "CWE-918", "TF013": "CWE-778",
+    "TF004": "CWE-284", "TF007": "CWE-306", "TF012": "CWE-200", "TF011": "CWE-284", "TF016": "CWE-311", "KUB001": "CWE-250", "KUB002": "CWE-250", "TF020": "CWE-200", "TF021": "CWE-319", "TF022": "CWE-200", "TF024": "CWE-200", "TF010": "CWE-320", "TF009": "CWE-918", "TF013": "CWE-778", "TF014": "CWE-200",
     "KUB003": "CWE-200", "KUB004": "CWE-829", "KUB007": "CWE-693", "KUB006": "CWE-250",
     "KUB016": "CWE-250", "KUB018": "CWE-250", "KUB019": "CWE-250", "KUB020": "CWE-250", "TF005": "CWE-200", "KUB005": "CWE-250",
     "TF006": "CWE-200",
