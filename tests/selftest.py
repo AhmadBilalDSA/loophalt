@@ -395,7 +395,7 @@ EXPECTED = {
                      "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "CRY004", "CRY006", "CRY007", "REDOS001", "ZIP001", "LOG001", "LOG002", "SSRF001", "XPATH001", "XSS007", "REDOS002", "TIMEOUT001", "UPL001", "BIND001", "SSTI001", "CORS001", "CORS002", "CSRF002", "DBG001", "AUTH001", "CMP001", "SEC007", "COOKIE001", "XSS005", "HDR002", "CRY008", "CRY009", "CRY010", "CRY011", "SES001", "XXE001", "JWT001", "CRY005", "SSH001", "LIB001", "DOS001", "TMO001"},
     "ruby_vuln.erb": {"CMD005", "SQLI005", "EVAL004", "DESER003", "RAND005", "XSS007", "SSTI001", "MASS001", "XSS005"},    "cs_vuln.cs": {"CRY004", "CRY005", "SEC006", "CMD006", "SQLI006", "XSS008", "DESER004", "TLS005", "LOG001",
                    "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "CRY001", "CRY002", "CRY003",
-                   "CRY006", "CRY007", "AUTH001", "NOSQL001", "EXC001", "LDAP001", "UPL001", "PATH002", "REDIR001", "JWT001", "SSRF001", "BIND001", "JWT002", "TIMEOUT001", "XPATH001", "XXE001", "TLS002", "CLEAR001", "LOG002", "CMP001", "DBG001", "CRLF001", "ZIP001", "PERM001", "DESER001", "ASSERT001", "DISP001", "XSS005", "DOS001", "SSH001", "CORS002", "SSTI001", "SEC007", "ERR001", "CRY008", "CRY009", "CRY010", "CRY011", "REDOS001", "CSRF001", "REDOS002", "HDR002", "REDOS003", "EVAL001", "COOKIE001", "CORS001", "MASS001", "CSRF002"},
+                   "CRY006", "CRY007", "AUTH001", "NOSQL001", "EXC001", "LDAP001", "UPL001", "PATH002", "REDIR001", "JWT001", "SSRF001", "BIND001", "JWT002", "TIMEOUT001", "XPATH001", "XXE001", "TLS002", "CLEAR001", "LOG002", "CMP001", "DBG001", "CRLF001", "ZIP001", "PERM001", "DESER001", "ASSERT001", "DISP001", "XSS005", "DOS001", "SSH001", "CORS002", "SSTI001", "SEC007", "ERR001", "CRY008", "CRY009", "CRY010", "CRY011", "REDOS001", "CSRF001", "REDOS002", "HDR002", "REDOS003", "EVAL001", "COOKIE001", "CORS001", "MASS001", "CSRF002", "PATH001"},
     "cs_razor_vuln.cshtml": {"XSS005"},
     "cs_bare_vuln.cs": {"HDR001", "SEC002"},
     "rs_vuln.rs": {"SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006",
@@ -503,7 +503,7 @@ PINNED_MATRIX = {
     ("LOG001", "py"), ("LOG001", "rb"), ("LOG001", "cs"), ("LOG001", "rs"), ("LOG002", "go"), ("LOG002", "js"), ("LOG002", "php"),
     ("LOG002", "py"), ("LOG002", "rb"), ("LOG002", "cs"), ("LOG002", "rs"), ("LS001", "js"), ("MASS001", "go"), ("MASS001", "php"), ("MASS001", "py"), ("MASS001", "rb"), ("MASS001", "rs"), ("MASS001", "js"), ("MSG001", "js"), ("MASS001", "cs"), ("WS002", "js"),
     ("NOSQL001", "cs"), ("NOSQL001", "go"), ("NOSQL001", "js"), ("NOSQL001", "php"), ("NOSQL001", "py"),
-    ("PATH001", "go"), ("PATH001", "js"), ("PATH001", "php"), ("PATH001", "py"), ("PATH001", "rb"),
+    ("PATH001", "cs"), ("PATH001", "go"), ("PATH001", "js"), ("PATH001", "php"), ("PATH001", "py"), ("PATH001", "rb"),
     ("PATH001", "rs"), ("PATH002", "go"), ("PATH002", "js"), ("PATH002", "php"),
     ("PATH002", "py"), ("PATH002", "rs"), ("PATH003", "py"), ("PATH003", "js"), ("PATH003", "php"), ("PATH003", "rs"), ("PATH003", "cs"), ("PERM001", "rs"), ("PERM001", "cs"),
     ("PPROF001", "go"), ("PROTO001", "js"), ("RAND001", "js"), ("RAND002", "py"),
@@ -1622,6 +1622,43 @@ class TestFixtures(unittest.TestCase):
         self.assertEqual({f["severity"] for f in findings
                           if f["rule_id"] == "PATH001"}, {"high"})
         self.assertEqual({f["line"] for f in findings}, path_lines,
+                         "the snippet must produce no other findings")
+
+    def test_csharp_path001(self):
+        """PATH001 (issue #563): C# File.* sinks fire on a tainted
+        path argument (concat, direct variable, FileStream,
+        interpolation, Copy destination, Delete and async forms) and
+        stay silent on fixed literals, tainted file *contents* with
+        a fixed path, comments, sinks named inside a string and
+        verbatim static paths; '..' remains PATH002."""
+        code = (
+            "var name = Request.Query[\"file\"];\n"                  # 1
+            "var text = File.ReadAllText(\"/var/data/\" + name);\n"  # 2 PATH001 high
+            "File.WriteAllText(name, \"hello\");\n"                   # 3 PATH001 high
+            "var fs = new FileStream(name, FileMode.Open);\n"         # 4 PATH001 high
+            "var interp = File.ReadAllText($\"/var/data/{name}\");\n"  # 5 PATH001 high
+            "File.Copy(\"fixed.txt\", name);\n"                       # 6 PATH001 high
+            "File.Delete(name);\n"                                    # 7 PATH001 high
+            "var fixedText = File.ReadAllText(\"C:\\\\data\\\\fixed.txt\");\n"  # 8 silent (literal)
+            "File.WriteAllText(\"fixed.txt\", name);\n"               # 9 silent (fixed path)
+            "// File.ReadAllText(name);\n"                            # 10 silent (comment)
+            "var example = \"File.ReadAllText(name)\";\n"              # 11 silent (in string)
+            "var verbatim = File.ReadAllText(@\"C:\\data\\fixed.txt\");\n"  # 12 silent (verbatim)
+            "var traversal = File.ReadAllText(\"../\" + name);\n"     # 13 PATH002 only
+            "var asyncText = await File.ReadAllTextAsync(name);\n"    # 14 PATH001 high
+        )
+        findings = self._scan_source(code, ".cs")
+        path_lines = {f["line"] for f in findings
+                      if f["rule_id"] == "PATH001"}
+        self.assertEqual(path_lines, {2, 3, 4, 5, 6, 7, 14},
+                         "only tainted-path file sinks fire PATH001")
+        self.assertEqual({f["severity"] for f in findings
+                          if f["rule_id"] == "PATH001"}, {"high"})
+        self.assertEqual({f["line"] for f in findings
+                          if f["rule_id"] == "PATH002"}, {13},
+                         "traversal stays PATH002, not PATH001")
+        self.assertEqual({f["line"] for f in findings},
+                         path_lines | {13},
                          "the snippet must produce no other findings")
 
     def test_upl001_ruby(self):
