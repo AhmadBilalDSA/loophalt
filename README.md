@@ -568,6 +568,7 @@ That writes one object per rule with `id`, `languages`, `severity`,
 | <a name="rule-kub016"></a>KUB016 | high | Kubernetes: `runAsGroup: 0` / `fsGroup: 0` runs with the root group |
 | <a name="rule-tmo001"></a>TMO001 | medium | Go `http.ListenAndServe` / `http.Server`, Node `http.Server`, Python gunicorn `--timeout 0`, and Rust `axum::serve` with no timeout layer (Slowloris, app-level heuristic) |
 | <a name="rule-ses001"></a>SES001 | medium | Session fixation — PHP `session_id()` called with user-controlled input; Python Django login that writes `request.session[...]` after `authenticate()` with no `cycle_key()`/`flush()`; Rails login assigning `session[:user_id]` without `reset_session` first (CWE-384) |
+| <a name="rule-gql002"></a>GQL002 | medium | Python `GraphQLView` / `GraphQLView.as_view(...)` registered with `graphiql=True` ships the GraphiQL IDE and introspection; `graphiql=False`, an omitted flag and debug-gated values (`app.debug` / `settings.DEBUG`) stay silent |
 
 Each finding carries: rule id, severity, `file:line`, code snippet, taint
 path (when tracked), *why it matters*, and a *fix suggestion*.
