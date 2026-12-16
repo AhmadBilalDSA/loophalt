@@ -26069,7 +26069,7 @@ _PROXY002_HOST_RE = re.compile(
     r"\s*\(?\s*True\b")
 _PROXY002_SSL_RE = re.compile(
     r"(?:^|;)\s*SECURE_PROXY_SSL_HEADER\s*(?::[^=;]+)?=(?!=)"
-    r"\s*[\(\[]\s*(?:,|[^\s\)\]])")
+    r"\s*[\(\[]\s*(?:,|[^\s\)\]]|$)")
 
 
 def rule_PROXY002(ctx):
