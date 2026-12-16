@@ -32,6 +32,7 @@ import (
 	"regexp"
 	texttemplate "text/template"
 	"go.mongodb.org/mongo-driver/bson"
+	"github.com/go-ldap/ldap/v3"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/reiver/go-telnet" // CLEAR001: cleartext Telnet client (issue #497)
 )
@@ -540,4 +541,13 @@ func fetchWithoutTimeout() {
 	req, _ := http.NewRequest("GET", "https://api.example.com/data", nil) // TIMEOUT001
 	client := &http.Client{} // TIMEOUT001 (no Timeout field)
 	_, _ = client.Do(req) // TIMEOUT001
+}
+
+// --- Issue #84: LDAP001 Go port ---
+func searchUser(w http.ResponseWriter, r *http.Request, conn *ldap.Conn) {
+	username := r.URL.Query().Get("u") // tainted
+	filter := fmt.Sprintf("(uid=%s)", username)
+	req, _ := ldap.NewSearchRequest("dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, filter, []string{"dn"}, nil) // LDAP001
+	_, _ = conn.Search(req)
+	_ = req
 }

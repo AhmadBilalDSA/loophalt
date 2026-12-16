@@ -31,6 +31,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/go-ldap/ldap/v3"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/gorilla/csrf"
 )
@@ -556,5 +557,21 @@ func fetchWithContextTimeout(ctx context.Context) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	req, _ := http.NewRequestWithContext(ctx, "GET", "https://api.example.com/data", nil)
+	_ = req
+}
+
+// --- Issue #84: LDAP001-safe Go counterparts ---
+func searchUserSafe(w http.ResponseWriter, r *http.Request, conn *ldap.Conn) {
+	username := r.URL.Query().Get("u") // tainted
+	safe := ldap.EscapeFilter(username)
+	filter := fmt.Sprintf("(uid=%s)", safe)
+	req, _ := ldap.NewSearchRequest("dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, filter, []string{"dn"}, nil) // LDAP001-safe: escaped
+	_, _ = conn.Search(req)
+	_ = req
+}
+
+func searchUserStatic(conn *ldap.Conn) {
+	req, _ := ldap.NewSearchRequest("dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid=admin)", []string{"dn"}, nil) // LDAP001-safe: static filter
+	_, _ = conn.Search(req)
 	_ = req
 }
