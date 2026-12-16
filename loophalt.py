@@ -13234,6 +13234,24 @@ def rule_DESER001(ctx):
                     if not re.search(r"allow_pickle\s*=\s*True\b", args):
                         continue  # allow_pickle=False (the default) is safe
                     _deser_py_pickle_sink(ctx, out, i, args, "numpy.load")
+            elif re.search(r"\b(torch|joblib)\.load\s*\(", line) \
+                    or re.search(r"\b(numpy|np)\.load\s*\(", line):
+                # Pickle-backed loaders the pickle branch misses
+                # (issue #479): torch.load and joblib.load unpickle by
+                # design, and numpy.load with allow_pickle=True does too.
+                # torch.jit.load is TorchScript, not pickle — out of
+                # scope. Every call starting on this line, with its full
+                # argument list even when the call spans lines.
+                for sink, pat in (
+                        ("torch.load", r"\btorch\.load"),
+                        ("joblib.load", r"\bjoblib\.load")):
+                    for args in _iter_call_args(ctx.lines, i, pat):
+                        _deser_py_pickle_sink(ctx, out, i, args, sink)
+                for args in _iter_call_args(ctx.lines, i,
+                                            r"\b(?:numpy|np)\.load"):
+                    if not re.search(r"allow_pickle\s*=\s*True\b", args):
+                        continue  # allow_pickle=False (the default) is safe
+                    _deser_py_pickle_sink(ctx, out, i, args, "numpy.load")
     elif ctx.lang == "php":
         for i, line in enumerate(ctx.lines, 1):
             # Every unserialize() call starting on this line, with its
