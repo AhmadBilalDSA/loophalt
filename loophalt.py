@@ -19003,14 +19003,80 @@ def _tmo001_py(ctx):
         for line in sorted(set(targets))]
 
 
+# axum server shapes (issue #922). axum::serve hands the app to hyper
+# with no header-read/request timeout: a client that dribbles request
+# headers holds the connection indefinitely unless a timeout layer is
+# applied to the router (tower_http::timeout::TimeoutLayer, or tower's
+# timeout layer) or hyper's header_read_timeout is configured. The
+# signals are the ones the issue names; a layer constructed with a
+# zero duration is no timeout at all, mirroring the Go/JS branches.
+_TMO_RS_SERVE = re.compile(r"\baxum\s*::\s*serve\s*\(")
+_TMO_RS_SERVE_IMPORT = re.compile(
+    r"\buse\s+axum\s*::\s*(?:serve\b|\{[^}]*\bserve\b[^}]*\})")
+_TMO_RS_BARE_SERVE = re.compile(r"(?<![\w:.])serve\s*\(")
+_TMO_RS_TIMEOUT = re.compile(
+    r"\bTimeoutLayer\b|\btower(?:_http)?\s*::\s*timeout\b"
+    r"|\bheader_read_timeout\s*\(")
+_TMO_RS_ZERO = re.compile(
+    r"\s*(?:::TimeoutLayer\s*)?(?:::new\s*)?\(?\s*"
+    r"(?:std\s*::\s*time\s*::\s*)?"
+    r"(?:Duration\s*::\s*(?:ZERO\b|from_(?:secs|millis|micros|nanos)"
+    r"\s*\(\s*0+\s*\)))")
+
+
+def _tmo001_rs(ctx):
+    """axum::serve with no timeout layer (Slowloris).
+
+    One finding per file, at the first axum::serve(...) call — the
+    file-level absence check the issue prescribes, mirroring the Go
+    and JS branches: a TimeoutLayer / tower::timeout /
+    header_read_timeout signal anywhere in the file silences it.
+    Comments, strings and #[cfg(test)] code are masked first, so a
+    serve call (or a timeout layer) named only there is inert text.
+    A bare serve(...) counts only when the file imports it from axum
+    (use axum::serve); any other crate's serve stays silent.
+    """
+    code = _rs_mask_strings_and_comments("\n".join(ctx.lines))
+    code = _rs_blank_test_modules(code)
+    code = _rs_blank_test_fns(code)
+    for m in _TMO_RS_TIMEOUT.finditer(code):
+        if _TMO_RS_ZERO.match(code[m.end():m.end() + 120]):
+            continue  # a zero-duration layer is no timeout
+        return []
+    hit = _TMO_RS_SERVE.search(code)
+    if hit is None and _TMO_RS_SERVE_IMPORT.search(code):
+        for m in _TMO_RS_BARE_SERVE.finditer(code):
+            # A local fn serve(...) definition is not axum's serve.
+            if re.search(r"\bfn\s*$", code[:m.start()]):
+                continue
+            hit = m
+            break
+    if hit is None:
+        return []
+    return [ctx.hit(
+        "TMO001", "medium",
+        "axum server with no timeout (Slowloris)",
+        code.count("\n", 0, hit.start()) + 1,
+        "axum::serve runs with no header-read/request timeout, so a "
+        "client that dribbles request headers holds a connection "
+        "indefinitely (Slowloris): a handful of slow clients exhausts "
+        "the server. (Heuristic.)",
+        "Apply a timeout layer to the router, e.g. "
+        ".layer(tower_http::timeout::TimeoutLayer::new("
+        "Duration::from_secs(30))), sized to the slowest legitimate "
+        "request.")]
+
+
 def rule_TMO001(ctx):
     """HTTP server started with no timeouts (Slowloris) — Go
-    http.ListenAndServe / http.Server, Node http.Server, and
-    gunicorn --timeout 0."""
+    http.ListenAndServe / http.Server, Node http.Server, gunicorn
+    --timeout 0, and Rust axum::serve."""
     if ctx.lang == "js":
         return _tmo001_js(ctx)
     if ctx.lang == "py":
         return _tmo001_py(ctx)
+    if ctx.lang == "rs":
+        return _tmo001_rs(ctx)
     raw = "\n".join(ctx.lines)
     # Blank multi-line /* */ comments and backtick raw strings first:
     # the per-line // strip and string blanking below cannot see
@@ -25977,7 +26043,7 @@ RULES = [
     ("DOCK003", ("docker",), rule_DOCK003),
     ("DOCK004", ("docker",), rule_DOCK004),
     ("DOCK005", ("docker",), rule_DOCK005),
-    ("TMO001", ("go", "js", "py"), rule_TMO001),
+    ("TMO001", ("go", "js", "py", "rs"), rule_TMO001),
     ("XSS007", ("rb",), rule_XSS007),
     ("XSS008", ("cs",), rule_XSS008),
     ("LS001", ("js",), rule_LS001),
