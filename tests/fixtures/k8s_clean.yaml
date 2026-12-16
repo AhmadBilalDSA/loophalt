@@ -26,3 +26,14 @@ securityContext:
   fsGroup: 2000
 # runAsGroup: 0
 note: "runAsGroup: 0"
+# KUB001-KUB003: the unsafe pair in a trailing comment, quoted as a
+# string value, or inside a text block is not a setting — silent.
+securityContext:
+  privileged: false # privileged: true
+  allowPrivilegeEscalation: false # allowPrivilegeEscalation: true
+hostNetwork: false # hostNetwork: true
+note: "privileged: true"
+other: 'hostPID: true'
+script: |
+  privileged: true
+  hostNetwork: true
