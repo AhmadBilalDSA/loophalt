@@ -165,6 +165,7 @@ above it, `2` usage/environment errors (missing path, bad git ref).
 | EXC001 | CWE-703 | py,js,php,go,cs |
 | ASSERT001 | CWE-617 | py,php,cs |
 | CLEAR001 | CWE-319 | js,py,go,php,rb,cs,rs |
+| CLEAR001 | CWE-319 | js,py,go,php,rb,cs |
 | DOCK001 | CWE-250 | docker |
 | DOCK002 | CWE-829 | docker |
 | DOCK003 | CWE-798 | docker |

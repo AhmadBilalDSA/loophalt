@@ -26230,6 +26230,37 @@ _ASSERT001_RE = re.compile(
 def rule_ASSERT001(ctx):
     """Assert used as runtime input validation (Python, PHP and C#)."""
     out = []
+    if ctx.lang == "cs":
+        # C# (issue #851): Debug.Assert is conditional on DEBUG and
+        # Trace.Assert on TRACE, so a check guarding user input, auth
+        # or permissions can silently disappear from a Release build
+        # -- the same hole as Python's assert under -O. Only a
+        # condition mentioning request / user / auth / token /
+        # permission / role / session values fires; a pure internal
+        # invariant stays silent. Strings are stripped first so an
+        # assert message mentioning "user" cannot fire on its own,
+        # and comments are cut so commented-out code stays silent.
+        pat = re.compile(
+            r"\b(?:Debug|Trace)\s*\.\s*Assert\s*\(.*"
+            r"(request|user|auth|token|permission|role|session|"
+            r"password|claims|principal|isAdmin|IsAuthenticated)",
+            re.I)
+        for i, line in enumerate(ctx.lines, 1):
+            code = _strip_strings(
+                _strip_line_comment(line, ("//",), "cs"))
+            if not pat.search(code):
+                continue
+            out.append(ctx.hit(
+                "ASSERT001", "medium",
+                "assert used as runtime validation", i,
+                "Debug.Assert is stripped from Release builds (and "
+                "Trace.Assert when TRACE is undefined), so a check "
+                "guarding user input, auth or permissions silently "
+                "disappears in production.",
+                "Validate with a real if/throw: if (!...) throw ... . "
+                "Keep assert for internal invariants that must never "
+                "fail."))
+        return out
     if ctx.lang == "php":
         pat = re.compile(
             r"^\s*assert\s*\(.*\b(\$_GET|\$_POST|\$_REQUEST|\$_COOKIE|"

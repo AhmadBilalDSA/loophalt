@@ -11355,6 +11355,42 @@ class TestFixtures(unittest.TestCase):
         finally:
             os.unlink(path)
 
+    def test_assert001_cs(self):
+        """ASSERT001 (issue #851): C# Debug.Assert / Trace.Assert
+        guarding auth / request data fires; internal invariants, a
+        keyword only in the message, and assert-shaped text in
+        strings or comments stay silent."""
+        sys.path.insert(0, ROOT)
+        import loophalt
+        src = (
+            "Debug.Assert(account.Owner == currentUser);\n"      # 1 ASSERT001
+            "Trace.Assert(User.IsInRole(\"Admin\"));\n"          # 2 ASSERT001
+            "Debug.Assert(Request.Headers[\"X-Token\"] == t);\n"  # 3 ASSERT001
+            "Debug.Assert(items.Count > 0);\n"                   # 4 silent
+            "Trace.Assert(name != null);\n"                      # 5 silent
+            "Debug.Assert(items.Count > 0, \"user list empty\");\n"  # 6 silent
+            "// Debug.Assert(currentUser.IsAdmin);\n"            # 7 silent
+            "var s = \"Debug.Assert(currentUser.IsAdmin)\";\n"  # 8 silent
+            "if (!currentUser.IsAdmin) { throw new Exception(); }\n"  # 9 silent
+        )
+        with tempfile.NamedTemporaryFile(
+                suffix=".cs", mode="w", delete=False) as tmp:
+            tmp.write(src)
+            path = tmp.name
+        try:
+            findings = loophalt.scan_file(path)
+            by_key = {(f.rule_id, f.line): f for f in findings}
+            for ln in (1, 2, 3):
+                self.assertIn(("ASSERT001", ln), by_key,
+                              f"ASSERT001 line {ln} missing")
+                self.assertEqual(by_key[("ASSERT001", ln)].severity,
+                                 "medium")
+            for ln in (4, 5, 6, 7, 8, 9):
+                self.assertNotIn(ln, {f.line for f in findings},
+                                 f"line {ln}: safe counterpart flagged")
+        finally:
+            os.unlink(path)
+
     def test_ruby_pctq_strings(self):
         """Ruby %Q{} interpolated strings (issue #202): %Q with any
         delimiter is tracked as a formatted variable exactly like the
