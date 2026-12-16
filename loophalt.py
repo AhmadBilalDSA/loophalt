@@ -19410,7 +19410,10 @@ _COOKIE_FIX = ("Set HttpOnly, Secure and SameSite on session cookies: "
                "{ value:, httponly: true, secure: true, "
                "same_site: :lax } / http.SetCookie(w, &http.Cookie{"
                "..., HttpOnly: true, Secure: true, "
-               "SameSite: http.SameSiteLaxMode}).")
+               "SameSite: http.SameSiteLaxMode}) / ASP.NET "
+               "Response.Cookies.Append(name, value, new CookieOptions "
+               "{ HttpOnly = true, Secure = true, "
+               "SameSite = SameSiteMode.Lax }).")
 _COOKIE_SAMESITE_WHY = ("Without a SameSite flag the cookie is sent on "
                         "cross-site requests, so a CSRF attack can ride "
                         "the victim's session; SameSite=None additionally "
@@ -19615,6 +19618,154 @@ def rule_COOKIE001(ctx):
                     _COOKIE_WHY + " (Heuristic: flags configured elsewhere "
                     "are not seen by this check.)", _COOKIE_FIX,
                     cwe="CWE-1004"))
+        return out
+    if ctx.lang == "cs":
+        # C# (issue #465): ASP.NET Core Response.Cookies.Append with
+        # no CookieOptions, or options missing HttpOnly/Secure (or
+        # either explicitly false), a new Cookie/HttpCookie without
+        # both flags true, and a hand-built Set-Cookie header via
+        # Response.Headers.Append without HttpOnly/Secure all leave
+        # the cookie readable from JavaScript and/or sent over plain
+        # HTTP. The statement is collected across lines until its
+        # semicolon (capped at 15 lines), so a multi-line
+        # CookieOptions/object initializer is judged whole. A
+        # Cookie/HttpCookie bound to a variable also honours later
+        # .HttpOnly/.Secure assignments on that variable, and an
+        # Append whose options variable was built just above is
+        # judged by that initializer/assignments; flags configured
+        # anywhere else are not seen (heuristic, as in the other
+        # branches). One finding per cookie: explicit false is
+        # reported over a merely missing flag, and a missing
+        # HttpOnly over a missing Secure.
+        append_pat = re.compile(r"\.Cookies\s*\.\s*Append\s*\(")
+        header_pat = re.compile(
+            r"\.Headers\s*\.\s*Append\s*\(\s*"
+            r"(?:\$@|@\$|\$|@)?\"Set-Cookie\"", re.IGNORECASE)
+        new_cookie_pat = re.compile(
+            r"\bnew\s+(?:[\w]+\s*\.\s*)*(?:HttpCookie|Cookie)"
+            r"\s*(?:\(|\{)")
+        assign_pat = re.compile(
+            r"\b(\w+)\s*\.\s*(HttpOnly|Secure)\s*=(?!=)\s*"
+            r"(true|false)\b")
+        assignments = []  # (line, var, flag, value)
+        for j, code in enumerate(ctx.lines, 1):
+            for m in assign_pat.finditer(_strip_strings(code)):
+                assignments.append((j, m.group(1), m.group(2), m.group(3)))
+        consumed = set()  # assignment indexes judged via their cookie
+
+        def stmt_from(start):
+            parts = []
+            for j in range(start - 1, min(len(ctx.lines), start + 14)):
+                parts.append(ctx.lines[j])
+                if ";" in _strip_strings(ctx.lines[j]):
+                    break
+            return "\n".join(parts), start + len(parts) - 1
+
+        def flag_state(text):
+            state = {}
+            for flag in ("HttpOnly", "Secure"):
+                vals = re.findall(
+                    r"\b" + flag + r"\s*=\s*(true|false)\b", text)
+                state[flag] = vals[-1] if vals else None
+            return state
+
+        def apply_assignments(state, var, lo, hi):
+            for n, (line_no, avar, flag, value) in enumerate(assignments):
+                if avar == var and lo <= line_no <= hi:
+                    state[flag] = value
+                    consumed.add(n)
+
+        for i, line in enumerate(ctx.lines, 1):
+            code = _strip_strings(line)
+            is_header = bool(header_pat.search(line))
+            is_append = bool(append_pat.search(code))
+            new_m = new_cookie_pat.search(code)
+            if not (is_header or is_append or new_m):
+                continue
+            stmt, stmt_end = stmt_from(i)
+            if is_header:
+                state = {
+                    "HttpOnly": "true" if re.search(
+                        r"(?i)\bhttponly\b", stmt) else None,
+                    "Secure": "true" if re.search(
+                        r"(?i)\bsecure\b", stmt) else None,
+                }
+                # An explicit HttpOnly=false / Secure=false in the
+                # hand-built value is stronger than the token check.
+                for flag, value in flag_state(stmt).items():
+                    if value == "false":
+                        state[flag] = "false"
+            else:
+                state = flag_state(_strip_strings(stmt))
+                if new_m:
+                    vm = re.search(r"(\w+)\s*=\s*$", code[:new_m.start()])
+                    if vm:
+                        apply_assignments(state, vm.group(1),
+                                          stmt_end, stmt_end + 15)
+                elif state == {"HttpOnly": None, "Secure": None}:
+                    # Options built in a variable just above:
+                    # `var opts = new CookieOptions { ... };` then
+                    # Append(name, value, opts) — judge the options
+                    # initializer and any assignments to it.
+                    for var in re.findall(r"\b(\w+)\b",
+                                          _strip_strings(stmt)):
+                        if var in ("Response", "Cookies", "Append",
+                                   "CookieOptions", "HttpOnly", "Secure",
+                                   "SameSite", "SameSiteMode", "true",
+                                   "false", "new", "var"):
+                            continue
+                        found = False
+                        for j in range(i - 1, max(0, i - 31), -1):
+                            if re.search(
+                                    r"\b" + re.escape(var) +
+                                    r"\s*=\s*new\s+(?:[\w]+\s*\.\s*)*"
+                                    r"CookieOptions\b",
+                                    _strip_strings(ctx.lines[j - 1])):
+                                opts_stmt, opts_end = stmt_from(j)
+                                state = flag_state(
+                                    _strip_strings(opts_stmt))
+                                apply_assignments(state, var, opts_end, i)
+                                found = True
+                                break
+                        if found:
+                            break
+                        before = [n for n, a in enumerate(assignments)
+                                  if a[1] == var and i - 30 <= a[0] < i]
+                        if before:
+                            apply_assignments(state, var, i - 30, i - 1)
+                            break
+            if state["HttpOnly"] == "false":
+                out.append(ctx.hit(
+                    "COOKIE001", "medium", "Cookie HttpOnly explicitly off",
+                    i, _COOKIE_WHY, _COOKIE_FIX, cwe="CWE-1004"))
+            elif state["Secure"] == "false":
+                out.append(ctx.hit(
+                    "COOKIE001", "medium", "Cookie Secure explicitly off",
+                    i, _COOKIE_WHY, _COOKIE_FIX, cwe="CWE-614"))
+            elif state["HttpOnly"] != "true":
+                out.append(ctx.hit(
+                    "COOKIE001", "medium",
+                    "Cookie set without HttpOnly flag", i,
+                    _COOKIE_WHY + " (Heuristic: flags configured "
+                    "elsewhere are not seen by this check.)",
+                    _COOKIE_FIX, cwe="CWE-1004"))
+            elif state["Secure"] != "true":
+                out.append(ctx.hit(
+                    "COOKIE001", "medium",
+                    "Cookie set without Secure flag", i,
+                    _COOKIE_WHY + " (Heuristic: flags configured "
+                    "elsewhere are not seen by this check.)",
+                    _COOKIE_FIX, cwe="CWE-614"))
+        # A .HttpOnly = false / .Secure = false assignment not already
+        # judged via its cookie/options above fires on its own line.
+        for n, (line_no, _var, flag, value) in enumerate(assignments):
+            if value == "false" and n not in consumed:
+                out.append(ctx.hit(
+                    "COOKIE001", "medium",
+                    "Cookie %s explicitly off" % flag, line_no,
+                    _COOKIE_WHY, _COOKIE_FIX,
+                    cwe="CWE-1004" if flag == "HttpOnly" else "CWE-614"))
+        out.sort(key=lambda f: f.line)
         return out
     for i, line in enumerate(ctx.lines, 1):
         low = line.lower()
@@ -25758,7 +25909,7 @@ RULES = [
     ("HDR001", ("js", "py", "go", "php", "cs", "rs"), rule_HDR001),
     ("HDR002", ("js", "py", "go", "php", "rb", "cs", "rs"), rule_HDR002),
     ("SSTI001", ("js", "py", "go", "php", "rb", "rs", "cs"), rule_SSTI001),
-    ("COOKIE001", ("js", "py", "php", "rb", "rs", "go"), rule_COOKIE001),
+    ("COOKIE001", ("js", "py", "php", "rb", "rs", "go", "cs"), rule_COOKIE001),
     ("RAND004", ("php",), rule_RAND004),
     ("RAND005", ("rb",), rule_RAND005),
     ("TLS003", ("js", "py", "php", "rb", "rs"), rule_TLS003),

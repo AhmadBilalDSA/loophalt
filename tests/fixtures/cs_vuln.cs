@@ -582,3 +582,15 @@ public void ConfigureWeakHeaders(WebApplication app)
         await next();
     });
 }
+
+// --- Issue #465: COOKIE001 ASP.NET cookies without HttpOnly/Secure ---
+public void SetSessionCookie(HttpResponse Response, string token)
+{
+    Response.Cookies.Append("session", token); // COOKIE001 (bare Append, no options)
+    Response.Cookies.Append("remember", token, new CookieOptions { Secure = true }); // COOKIE001 (no HttpOnly)
+    Response.Cookies.Append("prefs", token, new CookieOptions { HttpOnly = false, Secure = true }); // COOKIE001 (HttpOnly off)
+    Response.Cookies.Append("theme", token, new CookieOptions { HttpOnly = true, Secure = false }); // COOKIE001 (Secure off)
+    var legacy = new HttpCookie("legacy", token); // COOKIE001 (no flags)
+    var plain = new Cookie("plain", token) { HttpOnly = true }; // COOKIE001 (no Secure)
+    Response.Headers.Append("Set-Cookie", "handbuilt=" + token); // COOKIE001 (hand-built header)
+}
