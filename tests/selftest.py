@@ -404,7 +404,7 @@ EXPECTED = {
                    "SSTI001", "SSH001", "LDAP001", "AUTH001", "CSRF001", "CRY005", "TLS002", "CLEAR001", "XPATH001", "MASS001", "LIB002", "DBG001", "CRY003", "LOG001", "CRY008", "CRY009", "CRY010", "CRY011", "PATH003", "LOG002", "ERR001", "REDIR001", "XSS005", "DISP001", "TMO001", "SES001", "UPL001", "CRLF001", "EVAL001", "ASSERT001", "REDOS002"},
     "rs_hdr002_vuln.rs": {"HDR002", "SEC002"},
     "Dockerfile_vuln": {"DOCK001", "DOCK002", "DOCK003", "DOCK004", "DOCK005", "DOCK013",
-                        "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", "DOCK006", "DOCK007"},
+                        "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", "DOCK006", "DOCK007", "DOCK011"},
     "vue_vuln.vue": {"EVAL001"},
     "svelte_vuln.svelte": {"EVAL001"},
     "php_csrf_vuln.php": {"CSRF002", "SQLI004", "HDR001"},
@@ -485,7 +485,7 @@ PINNED_MATRIX = {
     ("CSRF001", "php"), ("CSRF001", "py"), ("CSRF001", "rs"), ("CSRF001", "cs"), ("CSRF001", "rb"), ("CSRF002", "rb"), ("CSRF002", "py"), ("CSRF002", "go"), ("DBG001", "go"), ("DBG001", "js"),    ("DBG001", "php"), ("DBG001", "py"), ("DBG001", "rb"), ("DBG001", "cs"), ("DBG001", "rs"), ("DESER001", "js"), ("DESER001", "php"), ("DESER001", "py"), ("DESER001", "cs"), ("CSRF002", "cs"), ("CSRF002", "php"), ("CSRF002", "js"),
     ("DESER002", "js"), ("DESER002", "py"), ("DESER003", "rb"), ("DESER004", "cs"),
     ("DISP001", "cs"), ("DISP001", "go"), ("DISP001", "php"), ("DISP001", "py"), ("DISP001", "rb"), ("DISP001", "rs"), ("DOCK001", "docker"), ("DOCK002", "docker"),
-    ("DOCK003", "docker"), ("DOCK004", "docker"), ("DOCK005", "docker"), ("DOCK013", "docker"), ("DOS001", "go"), ("DOS001", "py"), ("DOS001", "cs"), ("DOS001", "js"), ("PLG001", "go"), ("LIB002", "rs"), ("DESER005", "rs"), ("DOS001", "php"), ("DOCK006", "docker"), ("DOCK007", "docker"), ("DOS001", "rb"), ("DISP001", "js"), ("DOCK008", "docker"),
+    ("DOCK003", "docker"), ("DOCK004", "docker"), ("DOCK005", "docker"), ("DOCK013", "docker"), ("DOS001", "go"), ("DOS001", "py"), ("DOS001", "cs"), ("DOS001", "js"), ("PLG001", "go"), ("LIB002", "rs"), ("DESER005", "rs"), ("DOS001", "php"), ("DOCK006", "docker"), ("DOCK007", "docker"), ("DOS001", "rb"), ("DISP001", "js"), ("DOCK008", "docker"), ("DOCK011", "docker"),
     ("ERR001", "go"), ("ERR001", "js"), ("ERR001", "php"), ("ERR001", "py"), ("ERR001", "rb"),
     ("ERR001", "cs"), ("ERR001", "rs"),
     ("EVAL001", "cs"), ("EVAL001", "go"), ("EVAL001", "js"), ("EVAL001", "php"), ("EVAL001", "py"), ("EVAL001", "rs"),
@@ -24350,6 +24350,83 @@ class TestMass001Js(unittest.TestCase):
             "// const user = new User(req.body);\n")), 0)
         self.assertEqual(len(mass(
             "const note = 'new User(req.body)';\n")), 0)
+
+
+class TestDock011CleartextFetch(unittest.TestCase):
+    """Issue #1072: DOCK011 — Dockerfile fetches code/packages over
+    cleartext http:// (git clone, pip index URL, npm/yarn registry,
+    apt deb source). The https forms, comments, LABELs and the
+    pattern named only in a string stay silent."""
+
+    def _dock011_lines(self, src):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "Dockerfile")
+            with open(path, "w", encoding="utf-8") as stream:
+                stream.write(src)
+            _, findings = scan(path)
+        return sorted(f["line"] for f in findings
+                      if f["rule_id"] == "DOCK011")
+
+    def test_cleartext_fetch_forms_fire(self):
+        src = (
+            "FROM python:3.12.1\n"                       # 1
+            "USER app\n"                                 # 2
+            "RUN git clone http://example.com/repo.git /app\n"  # 3
+            "RUN pip install --index-url http://pypi.example.com/simple flask\n"  # 4
+            "RUN pip3 install --extra-index-url=http://pypi.example.com/simple flask\n"  # 5
+            "RUN python3 -m pip install -i http://pypi.example.com/simple flask\n"  # 6
+            "RUN npm config set registry http://registry.example.com/\n"  # 7
+            "RUN npm install --registry http://registry.example.com/ left-pad\n"  # 8
+            "RUN yarn config set registry http://registry.example.com/\n"  # 9
+            "RUN cd /app && git clone --depth 1 http://example.com/repo.git .\n"  # 10
+            "RUN pip install \\\n"                     # 11
+            "    --index-url http://pypi.example.com/simple flask\n"  # 12
+            'RUN echo "deb http://deb.example.com/debian bookworm main" > /etc/apt/sources.list.d/example.list\n'  # 13
+        )
+        self.assertEqual(self._dock011_lines(src),
+                         list(range(3, 12)) + [13])
+
+    def test_https_comments_and_strings_stay_silent(self):
+        src = (
+            "FROM python:3.12.1\n"
+            "USER app\n"
+            "RUN git clone https://example.com/repo.git /app\n"
+            "RUN pip install --index-url https://pypi.example.com/simple flask\n"
+            "RUN pip install --extra-index-url=https://pypi.example.com/simple flask\n"
+            "RUN npm config set registry https://registry.example.com/\n"
+            "# RUN git clone http://example.com/repo.git /app\n"
+            'LABEL note="git clone http://example.com/repo.git"\n'
+            "ENV MIRROR=http://example.com/\n"
+            'RUN echo "git clone http://example.com/repo.git"\n'
+            "RUN echo git clone http://example.com/repo.git\n"
+            "RUN echo ready # git clone http://example.com/repo.git\n"
+            "RUN git clone https://example.com/repo.git /app # http:// mirror\n"
+            "RUN pip install flask\n"
+            "# see http://example.com/docs for details\n"
+        )
+        self.assertEqual(self._dock011_lines(src), [])
+
+    def test_dockerfile_fixture_lines(self):
+        """Every DOCK011-marked line in Dockerfile_vuln fires
+        DOCK011, and no other line in the fixture does."""
+        _code, findings = scan(os.path.join(FIX, "Dockerfile_vuln"))
+        hit_lines = {f["line"] for f in findings
+                     if f["rule_id"] == "DOCK011"}
+        with open(os.path.join(FIX, "Dockerfile_vuln"),
+                  encoding="utf-8") as fh:
+            lines = fh.readlines()
+        expected_lines = {
+            i for i, line in enumerate(lines, 1)
+            if "# DOCK011" in line
+        }
+        self.assertEqual(
+            hit_lines, expected_lines,
+            "Dockerfile_vuln: DOCK011 fixture lines mismatch: "
+            f"missing {sorted(expected_lines - hit_lines)}, "
+            f"extra {sorted(hit_lines - expected_lines)}")
+        self.assertEqual(
+            {f["severity"] for f in findings
+             if f["rule_id"] == "DOCK011"}, {"high"})
 
 
 class TestTf007(unittest.TestCase):

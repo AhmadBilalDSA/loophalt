@@ -28810,6 +28810,77 @@ def rule_DOCK008(ctx):
     return out
 
 
+def rule_DOCK011(ctx):
+    """Code or packages fetched over cleartext http:// in a RUN step:
+    git clone, a pip index URL, an npm/yarn registry, or an apt
+    `deb http://` source. The https forms stay silent, as do a bare
+    http:// in a comment or LABEL and the pattern named only in a
+    string (the fetch command must sit in command position in a RUN
+    instruction, and quoted strings containing spaces are blanked)."""
+    # Command position: start of the RUN instruction or right after a
+    # shell separator, past any sudo / VAR=value prefixes — so
+    # `RUN echo "git clone http://…"` and a trailing comment naming
+    # the pattern never fire, while `RUN cd /app && git clone http://…`
+    # does.
+    cmd = (r"(?:^\s*RUN\s+|&&|\|\||;|\|)\s*(?:sudo\s+)?"
+           r"(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*")
+    pats = [re.compile(p, re.IGNORECASE) for p in (
+        cmd + r"git\s+(?:-\S+\s+)*clone\b[^#&;|]*?\s['\"]?http://",
+        cmd + r"(?:pip3?|python[0-9.]*\s+-m\s+pip3?)\b[^#&;|]*?"
+              r"--(?:extra-)?index-url(?:=|\s+)['\"]?http://",
+        cmd + r"(?:pip3?|python[0-9.]*\s+-m\s+pip3?)\b[^#&;|]*?"
+              r"\s-i(?:=|\s+)['\"]?http://",
+        cmd + r"(?:npm|yarn|pnpm)\b[^#&;|]*?"
+              r"(?:config\s+set\s+(?:npm-)?(?:registry|npmRegistryServer)"
+              r"(?:=|\s+)|--registry(?:=|\s+))['\"]?http://",
+    )]
+    # An apt source line is usually written through a quoted echo, so
+    # it is matched on the unblanked RUN line.
+    deb = re.compile(r"\bdeb(?:-src)?\s+(?:\[[^\]]*\]\s+)?http://",
+                     re.IGNORECASE)
+    out = []
+    lines = ctx.lines
+    i = 0
+    while i < len(lines):
+        start = i
+        logical = lines[i]
+        # Join backslash continuations (comment/blank lines inside a
+        # continuation are dropped by Docker, so drop them here too).
+        while logical.rstrip().endswith("\\") and i + 1 < len(lines):
+            i += 1
+            nxt = lines[i].strip()
+            if not nxt or nxt.startswith("#"):
+                continue
+            logical = logical.rstrip()[:-1] + " " + nxt
+        i += 1
+        if not re.match(r"(?i)\s*RUN\s", logical):
+            continue
+        code = re.split(r"\s#", logical, 1)[0]
+        # Blank quoted strings that contain spaces (a named pattern,
+        # not a fetch); a quoted URL has no spaces and stays visible.
+        blanked = code
+        for quote in ("'", '"'):
+            blanked = re.sub(
+                quote + "[^" + quote + "]*" + quote,
+                lambda m: m.group(0) if not any(
+                    c.isspace() for c in m.group(0)[1:-1])
+                else " " * len(m.group(0)),
+                blanked)
+        if deb.search(code) or any(p.search(blanked) for p in pats):
+            out.append(ctx.hit(
+                "DOCK011", "high",
+                "Dockerfile fetches code/packages over cleartext http://",
+                start + 1,
+                "Fetching code or packages over plain http:// lets any "
+                "network-path attacker substitute what gets baked into "
+                "the image — there is no TLS to verify in the first "
+                "place (the sibling hole to disabled TLS verification).",
+                "Use the https:// form of the repository, package index "
+                "or registry URL so the fetch is encrypted and the "
+                "server is authenticated."))
+    return out
+
+
 # ---------------------------------------------------------------------------
 # IaC wave (giants study 2026-12-01): the Snyk IaC / Checkmarx KICS /
 # Sonar IaC lesson — misconfiguration scanning is pattern work a
@@ -31131,6 +31202,7 @@ RULES = [
     ("DOCK006", ("docker",), rule_DOCK006),
     ("DOCK007", ("docker",), rule_DOCK007),
     ("DOCK008", ("docker",), rule_DOCK008),
+    ("DOCK011", ("docker",), rule_DOCK011),
     ("XSS007", ("rb",), rule_XSS007),
     ("XSS008", ("cs",), rule_XSS008),
     ("LS001", ("js",), rule_LS001),
@@ -31220,10 +31292,10 @@ RULE_CWE = {
     "TMO001": "CWE-400",
     # assert as validation (CWE-617); cleartext protocols (CWE-319);
     # Dockerfile: root user (CWE-250), unpinned/remote content (CWE-829),
-    # baked-in secrets (CWE-798).
+    # baked-in secrets (CWE-798), cleartext fetch (CWE-319).
     "ASSERT001": "CWE-617", "CLEAR001": "CWE-319",
     "DOCK001": "CWE-250", "DOCK002": "CWE-829", "DOCK003": "CWE-798",
-    "DOCK004": "CWE-829", "DOCK005": "CWE-250", "DOCK013": "CWE-200", "DOCK006": "CWE-295", "DOCK007": "CWE-732", "DOCK008": "CWE-295",
+    "DOCK004": "CWE-829", "DOCK005": "CWE-250", "DOCK013": "CWE-200", "DOCK006": "CWE-295", "DOCK007": "CWE-732", "DOCK008": "CWE-295", "DOCK011": "CWE-319",
     # wave 3: Rails XSS (CWE-79), web-storage tokens (CWE-922),
     # postMessage origin (CWE-707), pprof exposure (CWE-489 family —
     # debug code in production), zip-slip extraction (CWE-22).
@@ -34025,6 +34097,9 @@ def suggest_fix(finding, lines, lang=None):
         # must not open the finding's path.
         lang = LANG_BY_EXT.get(
             os.path.splitext(finding.path)[1].lower())
+    if rid == "DOCK011" and "http://" in raw:
+        return raw, raw.replace("http://", "https://", 1), \
+            "the endpoint must serve the same content over TLS"
     if rid == "RAND001" and "Math.random()" in raw:
         new = raw.replace("Math.random()",
                           "crypto.randomInt(0, Number.MAX_SAFE_INTEGER)")

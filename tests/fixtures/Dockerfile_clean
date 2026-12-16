@@ -4,6 +4,12 @@ RUN groupadd -r app && useradd -r -g app app
 RUN microdnf remove -y sudo
 RUN curl -fsSL https://example.com/install.sh -o /tmp/i.sh
 RUN chmod 755 /app
+RUN git clone https://example.com/repo.git /app
+RUN pip install --extra-index-url https://pypi.example.com/simple flask
+RUN npm config set registry https://registry.example.com/
+# RUN git clone http://example.com/repo.git /app
+LABEL note="git clone http://example.com/repo.git"
+RUN echo "git clone http://example.com/repo.git"
 USER app
 CMD ["python", "app.py"]
 COPY app.py .

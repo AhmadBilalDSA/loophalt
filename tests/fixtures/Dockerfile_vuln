@@ -17,6 +17,9 @@ ENV API_KEY=sk9Qm2Lp8Zr4Tv6Wb1Yc3Nd7
 ENV DB_PASSWORD=Sk9qm2Lp8Zr4Tv
 RUN echo "-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA" > /tmp/k.pem
 ENV AWS_KEY=AKIAIOSFODNN7REALKEY
+RUN git clone http://example.com/repo.git /app # DOCK011
+RUN pip install --index-url http://pypi.example.com/simple flask # DOCK011
+RUN npm config set registry http://registry.example.com/ # DOCK011
 ENV PROVIDER_TOKEN=ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789
 COPY . . # DOCK013
 # DOCK003: the secret is a later assignment on a multi-assignment ENV line
