@@ -492,6 +492,8 @@ That writes one object per rule with `id`, `languages`, `severity`,
 | <a name="rule-proto001"></a>PROTO001 | high | Prototype pollution via deep-merge of user input (JS/TS) |
 | <a name="rule-deser001"></a>DESER001 | high | Unsafe deserialization (`pickle`, `shelve`, `unserialize`, `yaml.load`, `torch.load`, `joblib.load`, `numpy.load` with `allow_pickle=True`) — PHP `unserialize()` on dynamic data of unknown origin is medium; C# `JsonConvert.DeserializeObject` / `PopulateObject` under `TypeNameHandling.All` / `Auto` / `Arrays` / `Objects` |
 | <a name="rule-nosql001"></a>NOSQL001 | high | NoSQL injection — input flowing into MongoDB-style queries (JS/TS, Python, PHP, Go mongo-driver, C# MongoDB.Driver) |
+| <a name="rule-deser001"></a>DESER001 | high | Unsafe deserialization (`pickle`, `shelve`, `unserialize`, `yaml.load`; Go `gob.Decode` / `yaml.Unmarshal` on user-controlled input) — PHP `unserialize()` on dynamic data of unknown origin is medium |
+| <a name="rule-nosql001"></a>NOSQL001 | high | NoSQL injection — input flowing into MongoDB-style queries |
 | <a name="rule-xxe001"></a>XXE001 | high | XML external entity — XML parsers without hardening |
 | <a name="rule-redir001"></a>REDIR001 | medium | Open redirect — target taken from user input (JS/TS, Python, Go, PHP, Ruby `redirect_to`, Rust axum `Redirect::to` / actix `HttpResponse::Found`) |
 | <a name="rule-zip001"></a>ZIP001 | high | Zip Slip — archive extraction without path validation (Go: `archive/zip` / `archive/tar` member names; Ruby: rubyzip `entry.extract` / `zip.extract` with entry-name paths; C#: `ZipFile.ExtractToDirectory` / `ZipArchiveEntry.ExtractToFile` with entry-name paths; Rust: zip crate `ZipArchive::extract` / `File::create` with entry-name paths) |
