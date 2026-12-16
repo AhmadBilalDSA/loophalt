@@ -18,7 +18,7 @@ This project is tested with BrowserStack.
 **Loophalt** is a zero-dependency static security scanner that finds the holes
 in your code — hardcoded secrets, SQL injection, XSS, command injection, weak
 crypto and more — across **JavaScript/TypeScript, Python, Go, PHP, Ruby, Rust, C#
-and Dockerfiles, plus Terraform and Kubernetes manifests**. 158 rules, taint tracking, SARIF output — one Python file, no dependencies, no network calls.
+and Dockerfiles, plus Terraform and Kubernetes manifests**. 159 rules, taint tracking, SARIF output — one Python file, no dependencies, no network calls.
 It also explains *why* each finding matters, suggests a fix, and can print
 mechanical fix suggestions as diffs without ever touching your files.
 
@@ -609,6 +609,7 @@ That writes one object per rule with `id`, `languages`, `severity`,
 | <a name="rule-ses001"></a>SES001 | medium | Session fixation — PHP `session_id()` called with user-controlled input; Python Django login that writes `request.session[...]` after `authenticate()` with no `cycle_key()`/`flush()`; Rails login assigning `session[:user_id]` without `reset_session` first; Rust login inserting `session.insert("user_id", ...)` without `cycle_id()`/`renew()` first (CWE-384) |
 | <a name="rule-kub009"></a>KUB009 | medium | Kubernetes: `automountServiceAccountToken: true` mounts an API token in every pod |
 | <a name="rule-kub011"></a>KUB011 | medium | Kubernetes: container exposes a `hostPort` on the node network |
+| <a name="rule-kub010"></a>KUB010 | medium | Kubernetes: readOnlyRootFilesystem is false (writable container root filesystem) |
 
 Each finding carries: rule id, severity, `file:line`, code snippet, taint
 path (when tracked), *why it matters*, and a *fix suggestion*.

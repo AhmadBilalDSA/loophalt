@@ -57,3 +57,4 @@ volumeMounts: [{name: host, mountPath: /host, mountPropagation: Bidirectional}]
 ports:
   - containerPort: 8080
     hostPort: 8080
+  readOnlyRootFilesystem: false

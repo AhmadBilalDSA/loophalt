@@ -29595,6 +29595,25 @@ def rule_KUB011(ctx):
     return out
 
 
+def rule_KUB010(ctx):
+    """Kubernetes readOnlyRootFilesystem is false (writable container root filesystem)."""
+    out = []
+    for number, path, value in _yaml_block_values(ctx):
+        if path[-2:] != ("securityContext", "readOnlyRootFilesystem"):
+            continue
+        if value == "false":
+            out.append(ctx.hit(
+                "KUB010", "medium",
+                "Kubernetes readOnlyRootFilesystem is false", number,
+                "An explicitly writable root filesystem allows a compromised "
+                "process to drop binaries, modify app code and persist inside "
+                "the container. The hardened posture is true plus explicit "
+                "writable emptyDir mounts where needed.",
+                "Set readOnlyRootFilesystem: true and add explicit "
+                "emptyDir mounts for any writable content."))
+    return out
+
+
 # ---------------------------------------------------------------------------
 # Wave 3 (competitor study §3 remainder): Brakeman's Rails XSS idiom,
 # Bearer-style browser-storage / postMessage checks, Gosec's pprof
@@ -30024,6 +30043,7 @@ RULES = [
     ("KUB003", ("yaml",), rule_KUB003),
     ("KUB004", ("yaml",), rule_KUB004),
     ("KUB005", ("yaml",), rule_KUB005),
+    ("KUB010", ("yaml",), rule_KUB010),
     ("KUB007", ("yaml",), rule_KUB007),
     ("KUB006", ("yaml",), rule_KUB006),
     ("KUB016", ("yaml",), rule_KUB016),
@@ -30090,7 +30110,7 @@ RULE_CWE = {
     "KUB016": "CWE-250", "KUB018": "CWE-250", "KUB019": "CWE-250", "KUB020": "CWE-250", "TF005": "CWE-200", "KUB005": "CWE-250",
     "TF006": "CWE-200",
     "KUB009": "CWE-522",
-    "KUB011": "CWE-200",
+    "KUB011": "CWE-200", "KUB010": "CWE-250",
     # SQL injection (CWE-89).
     "SQLI001": "CWE-89", "SQLI002": "CWE-89", "SQLI003": "CWE-89",
     "SQLI004": "CWE-89", "SQLI005": "CWE-89", "SQLI006": "CWE-89", "SQLI007": "CWE-89",
