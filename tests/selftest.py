@@ -344,6 +344,9 @@ EXPECTED = {
     # app-level heuristic there (issue #971). The view also formats
     # SQL, which keeps the file above the critical/high gate.
     "py_django_csrf_vuln.py": {"CSRF002", "SQLI002"},
+    # Same reason: naming gorilla/csrf inside go_vuln.go would
+    # silence CSRF001's file-level heuristic there (issue #1135).
+    "go_gorilla_csrf_vuln.go": {"CSRF002", "SQLI003"},
     # Same reason as the Django fixture above: ruby_vuln.rb names a
     # token check for CSRF002, which would silence CSRF001 there
     # (issue #1074). The route also interpolates SQL, keeping the
@@ -416,7 +419,7 @@ CLEAN = ["py_concat_clean.py", "php_concat_clean.php",
          "ruby_redirect_clean.rb", "tf_clean.tf", "k8s_clean.yaml",
          "cs_clean.cs", "cs_razor_clean.cshtml",
          "rs_clean.rs", "Dockerfile_clean", "Dockerfile_root_switch_clean", "vue_clean.vue",
-         "svelte_clean.svelte", "py_django_csrf_clean.py",
+         "svelte_clean.svelte", "py_django_csrf_clean.py", "go_gorilla_csrf_clean.go",
          "ruby_sinatra_csrf_clean.rb",
          "deser_torch_clean.py"]
 
@@ -472,7 +475,7 @@ PINNED_MATRIX = {
     ("CRY006", "go"), ("CRY006", "js"), ("CRY006", "php"), ("CRY006", "py"),
     ("CRY006", "rb"), ("CRY006", "rs"), ("CRY007", "cs"), ("CRY007", "go"), ("CRY007", "js"),
     ("CRY007", "php"), ("CRY007", "py"), ("CRY007", "rb"), ("CRY007", "rs"), ("CRY008", "js"), ("CRY008", "py"), ("CRY008", "go"), ("CRY008", "php"), ("CRY008", "cs"), ("CRY008", "rb"), ("CRY008", "rs"), ("CRY009", "js"), ("CRY009", "py"), ("CRY009", "go"), ("CRY009", "php"), ("CRY009", "cs"), ("CRY009", "rb"), ("CRY009", "rs"), ("CRY010", "js"), ("CRY010", "py"), ("CRY010", "go"), ("CRY010", "php"), ("CRY010", "cs"), ("CRY010", "rb"), ("CRY010", "rs"), ("CRY011", "js"), ("CRY011", "py"), ("CRY011", "go"), ("CRY011", "php"), ("CRY011", "cs"), ("CRY011", "rb"), ("CRY011", "rs"), ("CSRF001", "go"), ("CSRF001", "js"),
-    ("CSRF001", "php"), ("CSRF001", "py"), ("CSRF001", "rs"), ("CSRF001", "cs"), ("CSRF001", "rb"), ("CSRF002", "rb"), ("CSRF002", "py"), ("DBG001", "go"), ("DBG001", "js"),    ("DBG001", "php"), ("DBG001", "py"), ("DBG001", "rb"), ("DBG001", "cs"), ("DBG001", "rs"), ("DESER001", "js"), ("DESER001", "php"), ("DESER001", "py"), ("DESER001", "cs"),
+    ("CSRF001", "php"), ("CSRF001", "py"), ("CSRF001", "rs"), ("CSRF001", "cs"), ("CSRF001", "rb"), ("CSRF002", "rb"), ("CSRF002", "py"), ("CSRF002", "go"), ("DBG001", "go"), ("DBG001", "js"),    ("DBG001", "php"), ("DBG001", "py"), ("DBG001", "rb"), ("DBG001", "cs"), ("DBG001", "rs"), ("DESER001", "js"), ("DESER001", "php"), ("DESER001", "py"), ("DESER001", "cs"),
     ("DESER002", "js"), ("DESER002", "py"), ("DESER003", "rb"), ("DESER004", "cs"),
     ("DISP001", "cs"), ("DISP001", "go"), ("DISP001", "php"), ("DISP001", "py"), ("DISP001", "rb"), ("DISP001", "rs"), ("DOCK001", "docker"), ("DOCK002", "docker"),
     ("DOCK003", "docker"), ("DOCK004", "docker"), ("DOCK005", "docker"), ("DOS001", "go"), ("DOS001", "py"), ("DOS001", "cs"), ("DOS001", "js"), ("PLG001", "go"), ("LIB002", "rs"), ("DESER005", "rs"),
@@ -22017,6 +22020,75 @@ class TestIssue971Csrf002Python(unittest.TestCase):
         )
         self.assertEqual(self._scan_py(code), [],
                          "safe Django CSRF shapes should stay silent")
+
+
+class TestIssue1135Csrf002Go(unittest.TestCase):
+    """CSRF002: gorilla/csrf UnsafeSkipCheck switches the check off."""
+
+    @staticmethod
+    def _scan_go(code):
+        with tempfile.NamedTemporaryFile(suffix=".go", mode="w",
+                                         delete=False) as tmp:
+            tmp.write(code)
+            path = tmp.name
+        try:
+            _code, findings = scan(path)
+        finally:
+            os.unlink(path)
+        return [f for f in findings if f["rule_id"] == "CSRF002"]
+
+    def test_unsafe_skip_check_fires(self):
+        # Issue #1135: UnsafeSkipCheck in a state-changing handler.
+        code = (
+            "package main\n"
+            "\n"
+            "import (\n"
+            "\t\"net/http\"\n"
+            "\n"
+            "\t\"github.com/gorilla/csrf\"\n"
+            ")\n"
+            "\n"
+            "func transfer(w http.ResponseWriter, r *http.Request) {\n"
+            "\tcsrf.UnsafeSkipCheck(r)\n"
+            "\tmoveMoney(r)\n"
+            "}\n"
+        )
+        hits = self._scan_go(code)
+        self.assertEqual({f["line"] for f in hits}, {10},
+                         "csrf.UnsafeSkipCheck(r) should fire")
+        self.assertEqual({f["severity"] for f in hits}, {"medium"})
+
+    def test_safe_gorilla_shapes_stay_silent(self):
+        # Issue #1135: Protect/Token, a commented-out call and the
+        # name inside a string are all safe.
+        code = (
+            "package main\n"
+            "\n"
+            "import (\n"
+            "\t\"net/http\"\n"
+            "\t\"os\"\n"
+            "\n"
+            "\t\"github.com/gorilla/csrf\"\n"
+            ")\n"
+            "\n"
+            "func routes() http.Handler {\n"
+            "\treturn csrf.Protect([]byte(os.Getenv(\"CSRF_KEY\")))"
+            "(http.HandlerFunc(transfer))\n"
+            "}\n"
+            "\n"
+            "func transfer(w http.ResponseWriter, r *http.Request) {\n"
+            "\ttoken := csrf.Token(r)\n"
+            "\t_ = token\n"
+            "\t// csrf.UnsafeSkipCheck(r) would be unsafe here: "
+            "inert in a comment.\n"
+            "\tnote := \"csrf.UnsafeSkipCheck(r) in a string "
+            "is not a call\"\n"
+            "\t_ = note\n"
+            "\tmoveMoney(r)\n"
+            "}\n"
+        )
+        self.assertEqual(self._scan_go(code), [],
+                         "safe gorilla/csrf shapes should stay silent")
 
 
 class TestIssue926Ses001Ruby(unittest.TestCase):

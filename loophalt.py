@@ -15129,6 +15129,26 @@ _CSRF002_PY_FIX = ("Remove @csrf_exempt and let CsrfViewMiddleware validate "
                    "some other way — a signature-verified webhook, a token "
                    "header — never on cookie-authenticated forms.")
 
+# gorilla/csrf's UnsafeSkipCheck is the same opt-out shape in Go
+# (issue #1135): it marks the request so the csrf.Protect middleware
+# skips token validation entirely for that handler. Only the call
+# counts — the name in a comment or a string is inert, and normal
+# csrf.Protect / csrf.Token use stays silent.
+_CSRF002_GO_SKIP = re.compile(r"\bcsrf\s*\.\s*UnsafeSkipCheck\s*\(")
+_CSRF002_GO_WHY = ("gorilla/csrf's Protect middleware checks an anti-CSRF "
+                   "token on state-changing requests; UnsafeSkipCheck "
+                   "marks the request so that check is skipped entirely "
+                   "for the handler, so a malicious page can make a "
+                   "logged-in victim's browser POST to it — a transfer, "
+                   "a settings change, an account-takeover step.")
+_CSRF002_GO_FIX = ("Remove the csrf.UnsafeSkipCheck call and let the "
+                   "csrf.Protect middleware validate the token (render "
+                   "it with csrf.Token / csrf.TemplateField). Skipping "
+                   "is only safe on endpoints that authenticate the "
+                   "request some other way — a signature-verified "
+                   "webhook, a token header — never on "
+                   "cookie-authenticated forms.")
+
 
 def _csrf002_py(ctx):
     """1-based line numbers of Django views decorated with @csrf_exempt.
@@ -15184,9 +15204,22 @@ def _rb_class_body(lines, lineno):
 
 
 def rule_CSRF002(ctx):
-    """Rails controller / Django view with CSRF protection explicitly
-    disabled (Ruby: skip_before_action / skip_forgery_protection;
-    Python: @csrf_exempt on a view)."""
+    """CSRF protection explicitly disabled (Ruby: skip_before_action /
+    skip_forgery_protection; Python: @csrf_exempt on a view; Go:
+    gorilla/csrf UnsafeSkipCheck)."""
+    if ctx.lang == "go":
+        out = []
+        for i, line in enumerate(ctx.lines, 1):
+            for m in _CSRF002_GO_SKIP.finditer(line):
+                if _in_string(line, m.start(), "go"):
+                    continue
+                out.append(ctx.hit(
+                    "CSRF002", "medium",
+                    "Go CSRF protection disabled "
+                    "(gorilla/csrf UnsafeSkipCheck)", i,
+                    _CSRF002_GO_WHY, _CSRF002_GO_FIX))
+                break
+        return out
     if ctx.lang == "py":
         return [ctx.hit(
             "CSRF002", "medium",
@@ -26578,7 +26611,7 @@ RULES = [
     ("REDIR001", ("js", "py", "go", "php", "rb", "cs", "rs"), rule_REDIR001),
     ("ZIP001", ("js", "py", "php", "go", "rb", "cs", "rs"), rule_ZIP001),
     ("CSRF001", ("js", "py", "go", "php", "rs", "cs", "rb"), rule_CSRF001),
-    ("CSRF002", ("rb", "py"), rule_CSRF002),
+    ("CSRF002", ("rb", "py", "go"), rule_CSRF002),
     ("UPL001", ("js", "py", "php", "go", "rb", "cs"), rule_UPL001),
     ("REDOS001", ("js", "py", "go", "php", "rb", "rs", "cs"), rule_REDOS001),
     ("REDOS002", ("js", "py", "go", "php", "rb", "cs"), rule_REDOS002),

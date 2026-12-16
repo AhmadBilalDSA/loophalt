@@ -6,6 +6,19 @@ All notable changes to Loophalt (formerly Loophole) are documented here.
 
 ### Added
 
+- **CSRF002 ported to Go (fixes #1135)** — a handler calling
+  gorilla/csrf's `csrf.UnsafeSkipCheck(r)` now fires CSRF002 (medium,
+  CWE-352): the call marks the request so the `csrf.Protect`
+  middleware skips anti-CSRF token validation entirely for that
+  handler, so a malicious page can make a logged-in victim's browser
+  POST to it. Normal `csrf.Protect` / `csrf.Token` use, a
+  commented-out call and the name inside a string stay silent. The
+  vulnerable case lives in its own `go_gorilla_csrf_vuln.go` fixture
+  because naming gorilla/csrf inside `go_vuln.go` silences CSRF001's
+  file-level heuristic there; the clean half is
+  `go_gorilla_csrf_clean.go`. Fixtures, `REFERENCE.md` and the README
+  rule table updated.
+
 - **PATH003 ported to Rust (fixes #968)** — a temp-dir path (`env::temp_dir()` or a `/tmp/` literal) built from `process::id()`, rand, time or a fixed name and written via `fs::write`, `File::create` or `OpenOptions` without `create_new(true)` now fires PATH003 (high, CWE-377): the name is guessable, so a local attacker can pre-create a symlink at that path and redirect the write. The build may sit in a variable (tracked forward in file order, so a reassignment to a safe value clears it), arrive across `+=` statements, or sit inline in the sink call. `tempfile::NamedTempFile`/`tempdir()`, `OpenOptions` with `create_new(true)`, a name built from an unknown (e.g. crypto-random) suffix, a build with no write, and commented-out or quoted sink text stay silent. Rust fixtures extended and covered by selftest; `scan --rules` lists PATH003 with `py,js,php,rs`; `CACHE_VERSION` 209.
 
 - **CSRF002 ported to Python (fixes #971)** — a Django view decorated
