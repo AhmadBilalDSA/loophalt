@@ -29009,6 +29009,28 @@ def rule_TF005(ctx):
                 "through a bastion host or VPN instead."))
     return out
 
+def rule_KUB009(ctx):
+    """Service account token is automounted into the pod."""
+    out = []
+    for number, path, value in _yaml_block_values(ctx):
+        if path[-1:] != ("automountServiceAccountToken",):
+            continue
+        if value.strip("\"'") != "true":
+            continue
+        out.append(ctx.hit(
+            "KUB009", "medium",
+            "automountServiceAccountToken: true exposes the pod API token",
+            number,
+            "Automounting the service account token writes a Kubernetes "
+            "API credential into the pod filesystem; any SSRF, RCE or "
+            "file read in the app can steal it and call the API with the "
+            "service account's permissions.",
+            "Set automountServiceAccountToken: false on pods that never "
+            "call the Kubernetes API, and grant the service account only "
+            "the RBAC it needs."))
+    return out
+
+
 def rule_KUB001(ctx):
     """Privileged container."""
     out = []
@@ -29598,6 +29620,7 @@ RULES = [
     ("XPATH001", ("js", "py", "php", "rb", "cs", "rs", "go"), rule_XPATH001),
     ("SES001", ("php", "py", "rb", "rs"), rule_SES001),
     ("GQL001", ("js", "py"), rule_GQL001),
+    ("KUB009", ("yaml",), rule_KUB009),
 
 ]
 
@@ -29652,6 +29675,7 @@ RULE_CWE = {
     "KUB003": "CWE-200", "KUB004": "CWE-829", "KUB007": "CWE-693", "KUB006": "CWE-250",
     "KUB016": "CWE-250", "KUB018": "CWE-250", "KUB019": "CWE-250", "KUB020": "CWE-250", "TF005": "CWE-200", "KUB005": "CWE-250",
     "TF006": "CWE-200",
+    "KUB009": "CWE-522",
     # SQL injection (CWE-89).
     "SQLI001": "CWE-89", "SQLI002": "CWE-89", "SQLI003": "CWE-89",
     "SQLI004": "CWE-89", "SQLI005": "CWE-89", "SQLI006": "CWE-89", "SQLI007": "CWE-89",
@@ -29824,6 +29848,7 @@ _CWE_NAMES = {
     "CWE-473": "PHP External Variable Modification",
     "CWE-489": "Active Debug Code",
     "CWE-502": "Deserialization of Untrusted Data",
+    "CWE-522": "Insufficiently Protected Credentials",
     "CWE-532": "Insertion of Sensitive Information into Log File",
     "CWE-598": "Use of GET Request Method With Sensitive Query Strings",
     "CWE-601": "URL Redirection to Untrusted Site ('Open Redirect')",
