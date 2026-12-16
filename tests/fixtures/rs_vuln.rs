@@ -677,3 +677,25 @@ fn redos002_rust() {
     let _re7 = Regex::new(&std::env::args().nth(16).unwrap()).unwrap(); // REDOS002
     let _re8 = Regex::new(&("prefix".to_string() + &pat)).unwrap(); // REDOS002
 }
+
+// Issue #921: axum::body::to_bytes with usize::MAX removes axum's
+// 2 MB default body limit and buffers the whole body in memory.
+async fn unbounded_body_read(body: axum::body::Body) {
+    let bytes = axum::body::to_bytes(body, usize::MAX).await.unwrap(); // DOS001
+    let _ = bytes;
+}
+
+async fn unbounded_body_read_bare(body: axum::body::Body) {
+    let bytes = to_bytes(body, std::usize::MAX).await.unwrap(); // DOS001
+    let _ = bytes;
+}
+
+async fn unbounded_body_read_multiline(body: axum::body::Body) {
+    let bytes = axum::body::to_bytes( // DOS001
+        body,
+        usize::MAX,
+    )
+    .await
+    .unwrap();
+    let _ = bytes;
+}

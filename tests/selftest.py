@@ -401,7 +401,7 @@ EXPECTED = {
     "rs_vuln.rs": {"SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006",
                    "SQLI007", "CMD007", "TLS001", "TLS003", "CRY001", "CRY002", "CRY006",
                    "PATH001", "PATH002", "REDOS001", "PERM001", "BIND001", "HDR001", "CORS001", "CORS002", "JWT002", "COOKIE001", "JWT001", "NOSQL001", "SSRF001", "TIMEOUT001", "CRY007", "CRY004",
-                   "SSTI001", "SSH001", "LDAP001", "AUTH001", "CSRF001", "CRY005", "TLS002", "CLEAR001", "XPATH001", "MASS001", "LIB002", "DBG001", "CRY003", "LOG001", "CRY008", "CRY009", "CRY010", "CRY011", "PATH003", "LOG002", "ERR001", "REDIR001", "XSS005", "DISP001", "TMO001", "SES001", "UPL001", "CRLF001", "EVAL001", "ASSERT001", "REDOS002"},
+                   "SSTI001", "SSH001", "LDAP001", "AUTH001", "CSRF001", "CRY005", "TLS002", "CLEAR001", "XPATH001", "MASS001", "LIB002", "DBG001", "CRY003", "LOG001", "CRY008", "CRY009", "CRY010", "CRY011", "PATH003", "LOG002", "ERR001", "REDIR001", "XSS005", "DISP001", "TMO001", "SES001", "UPL001", "CRLF001", "EVAL001", "ASSERT001", "REDOS002", "DOS001"},
     "rs_hdr002_vuln.rs": {"HDR002", "SEC002"},
     "Dockerfile_vuln": {"DOCK001", "DOCK002", "DOCK003", "DOCK004", "DOCK005", "DOCK013",
                         "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", "DOCK006", "DOCK007", "DOCK011"},
@@ -485,7 +485,7 @@ PINNED_MATRIX = {
     ("CSRF001", "php"), ("CSRF001", "py"), ("CSRF001", "rs"), ("CSRF001", "cs"), ("CSRF001", "rb"), ("CSRF002", "rb"), ("CSRF002", "py"), ("CSRF002", "go"), ("DBG001", "go"), ("DBG001", "js"),    ("DBG001", "php"), ("DBG001", "py"), ("DBG001", "rb"), ("DBG001", "cs"), ("DBG001", "rs"), ("DESER001", "js"), ("DESER001", "php"), ("DESER001", "py"), ("DESER001", "cs"), ("CSRF002", "cs"), ("CSRF002", "php"), ("CSRF002", "js"),
     ("DESER002", "js"), ("DESER002", "py"), ("DESER003", "rb"), ("DESER004", "cs"),
     ("DISP001", "cs"), ("DISP001", "go"), ("DISP001", "php"), ("DISP001", "py"), ("DISP001", "rb"), ("DISP001", "rs"), ("DOCK001", "docker"), ("DOCK002", "docker"),
-    ("DOCK003", "docker"), ("DOCK004", "docker"), ("DOCK005", "docker"), ("DOCK013", "docker"), ("DOS001", "go"), ("DOS001", "py"), ("DOS001", "cs"), ("DOS001", "js"), ("PLG001", "go"), ("LIB002", "rs"), ("DESER005", "rs"), ("DOS001", "php"), ("DOCK006", "docker"), ("DOCK007", "docker"), ("DOS001", "rb"), ("DISP001", "js"), ("DOCK008", "docker"), ("DOCK011", "docker"),
+    ("DOCK003", "docker"), ("DOCK004", "docker"), ("DOCK005", "docker"), ("DOCK013", "docker"), ("DOS001", "go"), ("DOS001", "py"), ("DOS001", "cs"), ("DOS001", "js"), ("PLG001", "go"), ("LIB002", "rs"), ("DESER005", "rs"), ("DOS001", "php"), ("DOCK006", "docker"), ("DOCK007", "docker"), ("DOS001", "rb"), ("DISP001", "js"), ("DOCK008", "docker"), ("DOCK011", "docker"), ("DOS001", "rs"),
     ("ERR001", "go"), ("ERR001", "js"), ("ERR001", "php"), ("ERR001", "py"), ("ERR001", "rb"),
     ("ERR001", "cs"), ("ERR001", "rs"),
     ("EVAL001", "cs"), ("EVAL001", "go"), ("EVAL001", "js"), ("EVAL001", "php"), ("EVAL001", "py"), ("EVAL001", "rs"),
@@ -4961,6 +4961,67 @@ class TestFixtures(unittest.TestCase):
                                  "TLS006 must be medium")
                 self.assertEqual(found[0].line, line,
                                  "TLS006 must land on the client line")
+
+    def test_dos001_rust_to_bytes(self):
+        """Issue #921: DOS001 Rust port — axum::body::to_bytes with
+        usize::MAX (qualified, bare-import, std::usize::MAX and
+        multi-line forms) fires, while a finite cap, a named-constant
+        cap, a one-argument to_bytes, a commented-out call and a call
+        named inside a string stay silent."""
+        code = (
+            "async fn up(body: axum::body::Body) {\n"              # 1
+            "    let b = axum::body::to_bytes(body, usize::MAX).await.unwrap();\n"  # 2 DOS001
+            "    let _ = b;\n"                                     # 3
+            "}\n"                                                  # 4
+            "async fn up2(body: Body) {\n"                         # 5
+            "    let b = to_bytes(body, std::usize::MAX).await.unwrap();\n"  # 6 DOS001
+            "    let _ = b;\n"                                     # 7
+            "}\n"                                                  # 8
+            "async fn up3(body: Body) {\n"                         # 9
+            "    let b = axum::body::to_bytes(\n"                 # 10 DOS001
+            "        body,\n"                                      # 11
+            "        usize::MAX,\n"                                # 12
+            "    ).await.unwrap();\n"                              # 13
+            "    let _ = b;\n"                                     # 14
+            "}\n"                                                  # 15
+            "async fn ok1(body: Body) {\n"                         # 16
+            "    let b = axum::body::to_bytes(body, 1024 * 1024).await.unwrap();\n"  # 17 silent (finite cap)
+            "    let _ = b;\n"                                     # 18
+            "}\n"                                                  # 19
+            "async fn ok2(body: Body) {\n"                         # 20
+            "    const MAX_BODY: usize = 1024 * 1024;\n"           # 21
+            "    let b = to_bytes(body, MAX_BODY).await.unwrap();\n"  # 22 silent (named cap)
+            "    let _ = b;\n"                                     # 23
+            "}\n"                                                  # 24
+            "// let b = axum::body::to_bytes(body, usize::MAX).await.unwrap();\n"  # 25 silent (comment)
+            "let note = \"axum::body::to_bytes(body, usize::MAX)\";\n"  # 26 silent (string)
+            "async fn ok3(body: Body) {\n"                         # 27
+            "    let b = hyper::body::to_bytes(body).await.unwrap();\n"  # 28 silent (one arg)
+            "    let _ = b;\n"                                     # 29
+            "}\n"                                                  # 30
+        )
+        findings = self._scan_source(code, ".rs")
+        by_rule = {}
+        for f in findings:
+            by_rule.setdefault(f["rule_id"], []).append(f["line"])
+        self.assertEqual(sorted(by_rule.get("DOS001", [])),
+                         [2, 6, 10])
+        flagged = {line for lines in by_rule.values() for line in lines}
+        self.assertFalse(flagged & {17, 22, 25, 26, 28},
+                         f"clean lines flagged: {by_rule}")
+        # Fixture lines marked DOS001 must fire on their own line.
+        _code, findings = scan(os.path.join(FIX, "rs_vuln.rs"))
+        hits = {f["line"] for f in findings if f["rule_id"] == "DOS001"}
+        with open(os.path.join(FIX, "rs_vuln.rs"), encoding="utf-8") as fh:
+            lines = fh.readlines()
+        expected_lines = {
+            i for i, line in enumerate(lines, 1)
+            if line.rstrip().endswith("// DOS001")
+        }
+        self.assertTrue(expected_lines.issubset(hits),
+                        f"DOS001 missing from fixture lines {sorted(expected_lines - hits)}")
+        self.assertEqual({f["severity"] for f in findings
+                          if f["rule_id"] == "DOS001"}, {"medium"})
 
     def test_csrf001_go(self):
         """Issue #79: CSRF001 Go port — a served Go app that registers
