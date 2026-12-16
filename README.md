@@ -594,6 +594,7 @@ That writes one object per rule with `id`, `languages`, `severity`,
 | <a name="rule-tf015"></a>TF015 | medium | Terraform: IAM policy with wildcard resources (`Resource = "*"`) |
 | <a name="rule-tf007"></a>TF007 | high | Terraform: Lambda function URL with `authorization_type = "NONE"` |
 | <a name="rule-tf009"></a>TF009 | high | Terraform: IMDSv1 allowed (`http_tokens = "optional"`) |
+| <a name="rule-tf004"></a>TF004 | medium | Terraform: IAM policy with wildcard actions (`"Action": "*"` or `["*"]`, incl. HCL `Action = ["*"]`) |
 | <a name="rule-tf012"></a>TF012 | medium | Terraform: EC2 instance requests a public IP (`associate_public_ip_address = true`) |
 | <a name="rule-tf006"></a>TF006 | high | Terraform: EKS cluster API endpoint is public (`endpoint_public_access = true`) |
 | <a name="rule-tf011"></a>TF011 | high | Terraform: S3 public access block guardrail disabled (`block_public_acls`/`block_public_policy`/`ignore_public_acls`/`restrict_public_buckets` set to `false`) |

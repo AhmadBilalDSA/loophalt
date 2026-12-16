@@ -29340,7 +29340,15 @@ def rule_TF004(ctx):
     out = []
     for i, line in _iac_lines(ctx):
         if (re.search(r""""Action"\s*:\s*"\*"|'Action'\s*:\s*'\*'""", line)
-                or re.search(r"""\bactions\s*=\s*\[\s*"\*"\s*\]""", line)):
+                or re.search(r"""\bactions\s*=\s*\[\s*"\*"\s*\]""", line)
+                # A wildcard inside an action list ("Action": ["*"] or
+                # ["s3:GetObject", "*"]) and the HCL jsonencode spellings
+                # (Action = ["*"] / Action = "*") grant the same access.
+                # The lookbehind keeps NotAction from matching.
+                or re.search(
+                    r"""(?<![\w"'])["']?[Aa]ctions?["']?\s*[:=]\s*\[[^\]]*["']\*["']""",
+                    line)
+                or re.search(r"""\bAction\s*=\s*"\*\"""", line)):
             out.append(ctx.hit(
                 "TF004", "medium", "IAM policy allows all actions (*)", i,
                 "Action \"*\" grants every API operation the policy "

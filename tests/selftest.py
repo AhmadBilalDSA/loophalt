@@ -3595,6 +3595,38 @@ class TestFixtures(unittest.TestCase):
                     self.assertIn(
                         "DOCK002", [f["rule_id"] for f in findings], name)
 
+    def test_tf004_wildcard_action_list_form(self):
+        """TF004: the wildcard grant is usually written as a list —
+        "Action": ["*"] (or with other actions beside the wildcard)
+        and the HCL jsonencode spellings Action = ["*"] / Action = "*"
+        grant the same access as "Action": "*", so they must fire,
+        while a list of specific actions, a scoped "s3:*" and
+        NotAction stay silent."""
+        firing = {
+            "json list": '"Action": ["*"]\n',
+            "json list with other actions":
+                '"Action": ["s3:GetObject", "*"]\n',
+            "single-quoted list": "'Action': ['*']\n",
+            "hcl list": 'Action = ["*"]\n',
+            "hcl scalar": 'Action = "*"\n',
+        }
+        silent = {
+            "list of specific actions":
+                '"Action": ["s3:GetObject", "s3:PutObject"]\n',
+            "scoped wildcard": '"Action": "s3:*"\n',
+            "not-action": '"NotAction": ["*"]\n',
+            "hcl list of specific actions":
+                'Action = ["s3:GetObject"]\n',
+        }
+        for name, line in firing.items():
+            with self.subTest(case=name):
+                findings = self._scan_source(line, ".tf")
+                self.assertIn("TF004", rule_ids(findings), name)
+        for name, line in silent.items():
+            with self.subTest(case=name):
+                findings = self._scan_source(line, ".tf")
+                self.assertNotIn("TF004", rule_ids(findings), name)
+
     def test_no_rule_crashes(self):
         """Every rule function must run without raising (regression net for
         bad-regex crashes that scan_file would otherwise swallow)."""
