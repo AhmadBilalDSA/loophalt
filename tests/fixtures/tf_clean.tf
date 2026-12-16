@@ -74,3 +74,14 @@ resource "aws_lambda_function_url" "safe" {
   function_name      = "f"
   authorization_type = "AWS_IAM"
 }
+
+resource "aws_cloudfront_distribution" "cdn" {
+  default_cache_behavior {
+    viewer_protocol_policy = "redirect-to-https"
+  }
+  ordered_cache_behavior {
+    path_pattern           = "/api/*"
+    viewer_protocol_policy = "https-only"
+  }
+  # viewer_protocol_policy = "allow-all"
+}
