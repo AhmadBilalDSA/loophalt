@@ -601,3 +601,47 @@ public void ConfigureCorsWildcard(CorsPolicyBuilder policy)
     policy.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod(); // CORS001 (AllowAnyOrigin)
     policy.WithOrigins("*"); // CORS001 (WithOrigins wildcard)
 }
+
+// --- Issue #1136: SES001 ASP.NET Core login writes the session
+// identity without Session.Clear() first ---
+public class SesAccountController : Controller
+{
+    [HttpPost]
+    public IActionResult Login(LoginModel model)
+    {
+        if (CheckPassword(model)) {
+            HttpContext.Session.SetString("user_id", model.Id.ToString()); // SES001
+            return RedirectToAction("Home");
+        }
+        return View();
+    }
+
+    [HttpPost]
+    public IActionResult SignIn(LoginModel model)
+    {
+        HttpContext.Session["UserId"] = model.Id; // SES001 (indexer form)
+        return RedirectToAction("Home");
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> LoginAsync(LoginModel model)
+    {
+        var result = await _signInManager.PasswordSignInAsync(model.Email, model.Password, false, false);
+        if (result.Succeeded) {
+            HttpContext.Session.SetInt32("userId", model.Id); // SES001 (SetInt32 form)
+        }
+        return View();
+    }
+}
+
+// A Clear() only after the write is too late.
+public class SesLateClearController : Controller
+{
+    [HttpPost]
+    public IActionResult Login(LoginModel model)
+    {
+        HttpContext.Session.SetString("current_user_id", model.Id.ToString()); // SES001 (Clear after the write)
+        HttpContext.Session.Clear();
+        return RedirectToAction("Home");
+    }
+}

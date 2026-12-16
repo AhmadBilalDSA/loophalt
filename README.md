@@ -576,7 +576,7 @@ That writes one object per rule with `id`, `languages`, `severity`,
 | <a name="rule-kub019"></a>KUB019 | high | Kubernetes: `hostUsers: true` disables user-namespace isolation |
 | <a name="rule-kub020"></a>KUB020 | high | Kubernetes: volumeMount `mountPropagation: Bidirectional` |
 | <a name="rule-tmo001"></a>TMO001 | medium | Go `http.ListenAndServe` / `http.Server`, Node `http.Server`, Python gunicorn `--timeout 0`, and Rust `axum::serve` with no timeout layer (Slowloris, app-level heuristic) |
-| <a name="rule-ses001"></a>SES001 | medium | Session fixation — PHP `session_id()` called with user-controlled input; Python Django login that writes `request.session[...]` after `authenticate()` with no `cycle_key()`/`flush()`; Rails login assigning `session[:user_id]` without `reset_session` first; Rust login inserting `session.insert("user_id", ...)` without `cycle_id()`/`renew()` first (CWE-384) |
+| <a name="rule-ses001"></a>SES001 | medium | Session fixation — PHP `session_id()` called with user-controlled input; Python Django login that writes `request.session[...]` after `authenticate()` with no `cycle_key()`/`flush()`; Rails login assigning `session[:user_id]` without `reset_session` first; Rust login inserting `session.insert("user_id", ...)` without `cycle_id()`/`renew()` first; ASP.NET Core login writing `Session.SetString("user_id", ...)` without `Session.Clear()` first (CWE-384) |
 
 Each finding carries: rule id, severity, `file:line`, code snippet, taint
 path (when tracked), *why it matters*, and a *fix suggestion*.

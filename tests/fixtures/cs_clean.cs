@@ -574,3 +574,41 @@ public void ConfigureCorsAllowlist(CorsPolicyBuilder policy)
     policy.WithOrigins("https://app.example.com").AllowAnyHeader(); // CORS001-safe
     policy.AllowAnyMethod(); // CORS001-safe: no wildcard origin
 }
+
+// --- Issue #1136: SES001-safe ASP.NET Core logins (must stay silent) ---
+public class SesSafeAccountController : Controller
+{
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public IActionResult Login(LoginModel model)
+    {
+        if (CheckPassword(model)) {
+            HttpContext.Session.Clear(); // SES001-safe: cleared before the identity write
+            HttpContext.Session.SetString("user_id", model.Id.ToString());
+            return RedirectToAction("Home");
+        }
+        return View();
+    }
+
+    [HttpPost]
+    public IActionResult AddToCart(string item)
+    {
+        HttpContext.Session.SetString("cart", item); // SES001-safe: non-identity key
+        HttpContext.Session["theme"] = "dark"; // SES001-safe: non-identity key
+        return Ok();
+    }
+
+    [HttpPost]
+    public IActionResult Logout()
+    {
+        HttpContext.Session["user_id"] = null; // SES001-safe: logout clears the identity
+        HttpContext.Session.Clear();
+        return RedirectToAction("Home");
+    }
+
+    // HttpContext.Session.SetString("user_id", "1"); // SES001-safe: commented out
+    public string Example()
+    {
+        return "HttpContext.Session.SetString(\"user_id\", id)"; // SES001-safe: named only in a string
+    }
+}
