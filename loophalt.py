@@ -28741,6 +28741,75 @@ def rule_DOCK007(ctx):
     return out
 
 
+def _docker_code_line(line):
+    """Dockerfile line with comments and quoted string contents blanked.
+
+    A package install named only in a comment or a quoted `echo` argument
+    must not fire, matching the precision bar of the other rules. A
+    quoted URL is kept so `--index-url "http://..."` still counts.
+    """
+    if line.lstrip().startswith("#"):
+        return ""
+    out = list(line)
+    quote = None
+    quote_start = -1
+    i = 0
+    while i < len(line):
+        ch = line[i]
+        if quote:
+            if ch == "\\" and quote == '"':
+                i += 2
+                continue
+            if ch == quote:
+                inner = line[quote_start + 1:i]
+                if not re.match(r"(?i)\s*https?://", inner):
+                    for j in range(quote_start + 1, i):
+                        if out[j] not in "\r\n":
+                            out[j] = " "
+                quote = None
+            i += 1
+            continue
+        if ch in ("'", '"'):
+            quote = ch
+            quote_start = i
+        elif ch == "#" and (i == 0 or line[i - 1].isspace()):
+            for j in range(i, len(out)):
+                if out[j] not in "\r\n":
+                    out[j] = " "
+            break
+        i += 1
+    return "".join(out)
+
+
+_DOCK008_PATS = [re.compile(p) for p in (
+    r"(?i)--trusted-host\b",
+    r"(?i)\bstrict-ssl\s*[=\s]\s*false\b",
+    r"(?i)--(?:extra-)?index-url(?:=|\s+)[\"']?http://",
+    r"(?i)\bgem\s+sources\b[^\n]*?(?:--add|-a)(?:=|\s+)[\"']?http://",
+)]
+
+
+def rule_DOCK008(ctx):
+    """Package installs that disable TLS verification at build time."""
+    out = []
+    for i, line in enumerate(ctx.lines, 1):
+        code = _docker_code_line(line)
+        if any(pat.search(code) for pat in _DOCK008_PATS):
+            out.append(ctx.hit(
+                "DOCK008", "high",
+                "Package install with TLS verification disabled", i,
+                "Fetching dependencies over unverified TLS at build time "
+                "lets anyone on the build network inject arbitrary code "
+                "into the image: --trusted-host and strict-ssl false turn "
+                "off certificate checks, and plain-http indexes skip TLS "
+                "entirely.",
+                "Install from HTTPS package indexes with certificate "
+                "verification left on; remove --trusted-host, keep "
+                "strict-ssl true, and use https:// for index and source "
+                "URLs."))
+    return out
+
+
 # ---------------------------------------------------------------------------
 # IaC wave (giants study 2026-12-01): the Snyk IaC / Checkmarx KICS /
 # Sonar IaC lesson — misconfiguration scanning is pattern work a
@@ -30392,6 +30461,7 @@ RULES = [
     ("TMO001", ("go", "js", "py", "rs", "cs"), rule_TMO001),
     ("DOCK006", ("docker",), rule_DOCK006),
     ("DOCK007", ("docker",), rule_DOCK007),
+    ("DOCK008", ("docker",), rule_DOCK008),
     ("XSS007", ("rb",), rule_XSS007),
     ("XSS008", ("cs",), rule_XSS008),
     ("LS001", ("js",), rule_LS001),
@@ -30476,7 +30546,7 @@ RULE_CWE = {
     # baked-in secrets (CWE-798).
     "ASSERT001": "CWE-617", "CLEAR001": "CWE-319",
     "DOCK001": "CWE-250", "DOCK002": "CWE-829", "DOCK003": "CWE-798",
-    "DOCK004": "CWE-829", "DOCK005": "CWE-250", "DOCK013": "CWE-200", "DOCK006": "CWE-295", "DOCK007": "CWE-732",
+    "DOCK004": "CWE-829", "DOCK005": "CWE-250", "DOCK013": "CWE-200", "DOCK006": "CWE-295", "DOCK007": "CWE-732", "DOCK008": "CWE-295",
     # wave 3: Rails XSS (CWE-79), web-storage tokens (CWE-922),
     # postMessage origin (CWE-707), pprof exposure (CWE-489 family —
     # debug code in production), zip-slip extraction (CWE-22).

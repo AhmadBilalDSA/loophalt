@@ -409,6 +409,7 @@ EXPECTED = {
     "svelte_vuln.svelte": {"EVAL001"},
     "php_csrf_vuln.php": {"CSRF002", "SQLI004", "HDR001"},
     "mktemp_vuln.cs": {"PATH003"},
+    "Dockerfile_dock008_vuln": {"DOCK008"},
 }
 
 # Same rules must fire for the alternate extensions as for their .php counterpart.
@@ -425,7 +426,7 @@ CLEAN = ["kestrel_clean.cs", "py_concat_clean.py", "php_concat_clean.php",
          "rs_clean.rs", "Dockerfile_clean", "Dockerfile_root_switch_clean", "vue_clean.vue",
          "svelte_clean.svelte", "py_django_csrf_clean.py", "go_gorilla_csrf_clean.go",
          "ruby_sinatra_csrf_clean.rb",
-         "deser_torch_clean.py"]
+         "deser_torch_clean.py" "Dockerfile_dock008_clean",  "Dockerfile_dock008_clean", ]
 
 # Rule x language firing matrix (issue #99). The EXPECTED lists above
 # are subset assertions: they cannot notice when a rule stops firing for
@@ -482,7 +483,7 @@ PINNED_MATRIX = {
     ("CSRF001", "php"), ("CSRF001", "py"), ("CSRF001", "rs"), ("CSRF001", "cs"), ("CSRF001", "rb"), ("CSRF002", "rb"), ("CSRF002", "py"), ("CSRF002", "go"), ("DBG001", "go"), ("DBG001", "js"),    ("DBG001", "php"), ("DBG001", "py"), ("DBG001", "rb"), ("DBG001", "cs"), ("DBG001", "rs"), ("DESER001", "js"), ("DESER001", "php"), ("DESER001", "py"), ("DESER001", "cs"), ("CSRF002", "cs"), ("CSRF002", "php"), ("CSRF002", "js"),
     ("DESER002", "js"), ("DESER002", "py"), ("DESER003", "rb"), ("DESER004", "cs"),
     ("DISP001", "cs"), ("DISP001", "go"), ("DISP001", "php"), ("DISP001", "py"), ("DISP001", "rb"), ("DISP001", "rs"), ("DOCK001", "docker"), ("DOCK002", "docker"),
-    ("DOCK003", "docker"), ("DOCK004", "docker"), ("DOCK005", "docker"), ("DOCK013", "docker"), ("DOS001", "go"), ("DOS001", "py"), ("DOS001", "cs"), ("DOS001", "js"), ("PLG001", "go"), ("LIB002", "rs"), ("DESER005", "rs"), ("DOS001", "php"), ("DOCK006", "docker"), ("DOCK007", "docker"), ("DOS001", "rb"), ("DISP001", "js"),
+    ("DOCK003", "docker"), ("DOCK004", "docker"), ("DOCK005", "docker"), ("DOCK013", "docker"), ("DOS001", "go"), ("DOS001", "py"), ("DOS001", "cs"), ("DOS001", "js"), ("PLG001", "go"), ("LIB002", "rs"), ("DESER005", "rs"), ("DOS001", "php"), ("DOCK006", "docker"), ("DOCK007", "docker"), ("DOS001", "rb"), ("DISP001", "js"), ("DOCK008", "docker"),
     ("ERR001", "go"), ("ERR001", "js"), ("ERR001", "php"), ("ERR001", "py"), ("ERR001", "rb"),
     ("ERR001", "cs"), ("ERR001", "rs"),
     ("EVAL001", "cs"), ("EVAL001", "go"), ("EVAL001", "js"), ("EVAL001", "php"), ("EVAL001", "py"), ("EVAL001", "rs"),
