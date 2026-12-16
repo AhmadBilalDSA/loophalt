@@ -24318,7 +24318,7 @@ def rule_CRLF002(ctx):
 
 _CMP_SAFE = re.compile(
     r"(?i)(compare_digest|timingSafeEqual|hash_equals|"
-    r"ConstantTimeCompare|secure_compare|FixedTimeEquals)")
+    r"ConstantTimeCompare|secure_compareFixedTimeEquals|ct_eq|ConstantTimeEq)")
 _CMP_NAME = re.compile(
     r"(?i)(token|secret|password|passwd|api[_-]?key|apikey|signature|"
     r"hmac|digest|otp)")
@@ -24406,7 +24406,8 @@ def rule_CMP001(ctx):
             "crypto.timingSafeEqual (JS), hash_equals (PHP), "
             "subtle.ConstantTimeCompare (Go), "
             "CryptographicOperations.FixedTimeEquals (C#), "
-            "ActiveSupport::SecurityUtils.secure_compare (Ruby)."))
+            "ActiveSupport::SecurityUtils.secure_compare (Ruby).",
+            "subtle::ConstantTimeEq / ct_eq (Rust)."))
     return out
 
 
@@ -32016,7 +32017,7 @@ RULES = [
     ("CORS002", ("js", "py", "go", "php", "rb", "rs", "cs"), rule_CORS002),
     ("CRLF001", ("js", "py", "go", "php", "rb", "cs", "rs"), rule_CRLF001),
     ("CRLF002", ("php",), rule_CRLF002),
-    ("CMP001", ("js", "py", "go", "php", "rb", "cs"), rule_CMP001),
+    ("CMP001", ("js", "py", "go", "php", "rb", "cs", "rs"), rule_CMP001),
     ("REDIR002", ("js",), rule_REDIR002),
     ("XXE002", ("js",), rule_XXE002),
     ("XSS005", ("js", "go", "py", "rb", "cs", "php", "rs"), rule_XSS005),

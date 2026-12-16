@@ -625,3 +625,12 @@ async fn body_read_sink_in_comment_or_string(body: axum::body::Body) {
     let bytes = to_bytes(body, 1024).await.unwrap();
     let _ = bytes;
 }
+
+// CMP001 clean (issue #694): constant-time compare and literal checks stay silent.
+fn check_token_ct(provided_token: &str, stored_token: &str) -> bool {
+    provided_token.as_bytes().ct_eq(stored_token.as_bytes()).into()
+}
+
+fn token_is_empty(api_key: &str) -> bool {
+    api_key == ""
+}

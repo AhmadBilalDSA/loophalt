@@ -401,7 +401,7 @@ EXPECTED = {
     "rs_vuln.rs": {"SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006",
                    "SQLI007", "CMD007", "TLS001", "TLS003", "CRY001", "CRY002", "CRY006",
                    "PATH001", "PATH002", "REDOS001", "PERM001", "BIND001", "HDR001", "CORS001", "CORS002", "JWT002", "COOKIE001", "JWT001", "NOSQL001", "SSRF001", "TIMEOUT001", "CRY007", "CRY004",
-                   "SSTI001", "SSH001", "LDAP001", "AUTH001", "CSRF001", "CRY005", "TLS002", "CLEAR001", "XPATH001", "MASS001", "LIB002", "DBG001", "CRY003", "LOG001", "CRY008", "CRY009", "CRY010", "CRY011", "PATH003", "LOG002", "ERR001", "REDIR001", "XSS005", "DISP001", "TMO001", "SES001", "UPL001", "CRLF001", "EVAL001", "ASSERT001", "REDOS002", "DOS001"},
+                   "SSTI001", "SSH001", "LDAP001", "AUTH001", "CSRF001", "CRY005", "TLS002", "CLEAR001", "XPATH001", "MASS001", "LIB002", "DBG001", "CRY003", "LOG001", "CRY008", "CRY009", "CRY010", "CRY011", "PATH003", "LOG002", "ERR001", "REDIR001", "XSS005", "DISP001", "TMO001", "SES001", "UPL001", "CRLF001", "EVAL001", "ASSERT001", "REDOS002", "DOS001", "CMP001"},
     "rs_hdr002_vuln.rs": {"HDR002", "SEC002"},
     "Dockerfile_vuln": {"DOCK001", "DOCK002", "DOCK003", "DOCK004", "DOCK005", "DOCK013",
                         "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", "DOCK006", "DOCK007", "DOCK011"},
@@ -461,7 +461,7 @@ PINNED_MATRIX = {
     ("CLEAR001", "py"), ("CLEAR001", "rb"), ("CLEAR001", "cs"), ("CLEAR001", "rs"), ("CMD001", "js"), ("CMD002", "py"), ("BIND001", "go"), ("BIND001", "js"), ("BIND001", "php"), ("BIND001", "py"),
     ("CMD003", "go"), ("CMD004", "php"), ("CMD005", "rb"), ("CMD006", "cs"),
     ("CMD007", "rs"), ("CMD008", "rb"), ("CMP001", "go"), ("CMP001", "js"), ("CMP001", "php"),
-    ("CMP001", "py"), ("CMP001", "rb"), ("CMP001", "cs"), ("COOKIE001", "js"), ("COOKIE001", "php"), ("COOKIE001", "py"), ("COOKIE001", "rb"), ("COOKIE001", "rs"), ("COOKIE001", "go"), ("COOKIE001", "cs"),
+    ("CMP001", "py"), ("CMP001", "rb"), ("CMP001", "cs"), ("COOKIE001", "js"), ("COOKIE001", "php"), ("COOKIE001", "py"), ("COOKIE001", "rb"), ("COOKIE001", "rs"), ("COOKIE001", "go"), ("COOKIE001", "cs"), ("CMP001", "rs"),
     ("CORS001", "go"), ("CORS001", "js"), ("CORS001", "php"), ("CORS001", "py"),
     ("CORS001", "rb"), ("CORS001", "rs"), ("CORS001", "cs"),
     ("CORS002", "go"), ("CORS002", "js"), ("CORS002", "php"), ("CORS002", "py"),
@@ -1579,6 +1579,44 @@ class TestFixtures(unittest.TestCase):
         _code, findings = scan(os.path.join(FIX, "js_clean.js"))
         self.assertEqual([f for f in findings if f["rule_id"] == "WS002"], [])
 
+
+    def test_cmp001_rs(self):
+        """CMP001 (issue #694): Rust secret comparisons with == fire —
+        a bare comparison, a method-call operand and a secret on either
+        side — while a ct_eq constant-time compare, a literal comparison
+        and a non-secret comparison stay silent. Fixture lines marked
+        CMP001 must fire on their own line."""
+        code = (
+            "fn check(provided_token: &str, stored_token: &str, api_key: &str, user: &str) -> bool {\n"  # 1
+            "    if provided_token == stored_token { return true; }\n"  # 2 CMP001
+            "    if api_key.as_bytes() == stored_token.as_bytes() { return true; }\n"  # 3 CMP001
+            "    if user == provided_token { return true; }\n"  # 4 CMP001 (secret on right)
+            "    if api_key == \"\" { return false; }\n"  # 5 silent (literal)
+            "    if user == \"admin\" { return false; }\n"  # 6 silent (literal + non-secret)
+            "    if provided_token.as_bytes().ct_eq(stored_token.as_bytes()).into() { return true; }\n"  # 7 silent (ct_eq)
+            "    false\n"  # 8
+            "}\n"  # 9
+        )
+        findings = self._scan_source(code, ".rs")
+        cmp_lines = {f["line"] for f in findings
+                     if f["rule_id"] == "CMP001"}
+        self.assertEqual(cmp_lines, {2, 3, 4},
+                         "only secret == comparisons fire")
+        self.assertEqual({f["severity"] for f in findings
+                          if f["rule_id"] == "CMP001"}, {"medium"})
+        self.assertEqual({f["line"] for f in findings}, cmp_lines,
+                         "the snippet must produce no other findings")
+        # Fixture lines marked CMP001 must fire on their own line.
+        _code, findings = scan(os.path.join(FIX, "rs_vuln.rs"))
+        hits = {f["line"] for f in findings if f["rule_id"] == "CMP001"}
+        with open(os.path.join(FIX, "rs_vuln.rs"), encoding="utf-8") as fh:
+            lines = fh.readlines()
+        expected_lines = {
+            i for i, line in enumerate(lines, 1)
+            if line.rstrip().endswith("// CMP001")
+        }
+        self.assertTrue(expected_lines.issubset(hits),
+                        f"CMP001 missing from fixture lines {sorted(expected_lines - hits)}")
 
     def test_ruby_path001(self):
         """PATH001 (issue #206): Ruby file sinks fire on a tainted path
