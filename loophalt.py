@@ -25818,6 +25818,51 @@ def rule_KUB016(ctx):
     return out
 
 
+def rule_KUB018(ctx):
+    """Kubernetes windowsOptions runAsUserName: ContainerAdministrator
+    runs the Windows container as the local administrator."""
+    out = []
+    for number, path, value in _yaml_block_values(ctx):
+        # A ConfigMap data:/stringData:/binaryData: payload naming the
+        # setting is text, not a pod spec.
+        if any(key in ("data", "stringData", "binaryData") for key in path):
+            continue
+        if path[-2:] == ("windowsOptions", "runAsUserName"):
+            scalar = re.sub(r"^(?:&[\w-]+|!!?\w+)\s+", "", value.strip())
+            unsafe = scalar.strip("\"'").lower() == "containeradministrator"
+        elif (path and path[-1] in ("windowsOptions", "securityContext")
+              and value.startswith("{")):
+            # Flow form: windowsOptions: {runAsUserName: ...} or
+            # securityContext: {windowsOptions: {runAsUserName: ...}}.
+            # Blank quoted strings naming the pair (they contain a
+            # colon or a space); a quoted user name stays visible.
+            flow = re.sub(
+                r"\"(?:\\.|[^\"\\])*\"|'[^']*'",
+                lambda m: m.group(0)
+                if not any(c in m.group(0)[1:-1] for c in ": ")
+                else "''", value)
+            unsafe = bool(re.search(
+                r"(?:^|[{,]\s*)(?:windowsOptions\s*:\s*\{\s*)?"
+                r"runAsUserName\s*:\s*[\"']?ContainerAdministrator"
+                r"[\"']?\s*[,}]", flow, re.IGNORECASE))
+        else:
+            continue
+        if unsafe:
+            out.append(ctx.hit(
+                "KUB018", "high",
+                "Kubernetes windowsOptions runAsUserName: "
+                "ContainerAdministrator runs the container as the "
+                "local administrator", number,
+                "A Windows container running as ContainerAdministrator "
+                "holds full local admin rights inside the container, "
+                "so a compromised process has a much shorter path "
+                "to the node than the unprivileged ContainerUser.",
+                "Set runAsUserName to ContainerUser (or another "
+                "unprivileged account) and grant only the specific "
+                "privileges the workload needs."))
+    return out
+
+
 def rule_KUB007(ctx):
     """Kubernetes seccomp profile is Unconfined."""
     out = []
@@ -26371,6 +26416,7 @@ RULES = [
     ("KUB007", ("yaml",), rule_KUB007),
     ("KUB006", ("yaml",), rule_KUB006),
     ("KUB016", ("yaml",), rule_KUB016),
+    ("KUB018", ("yaml",), rule_KUB018),
     ("XPATH001", ("js", "py", "php", "rb", "cs", "rs"), rule_XPATH001),
     ("SES001", ("php", "py", "rb", "rs"), rule_SES001),
 
@@ -26425,7 +26471,7 @@ RULE_CWE = {
     "TF001": "CWE-732", "TF002": "CWE-200", "TF003": "CWE-311",
     "TF004": "CWE-284", "TF007": "CWE-306", "TF012": "CWE-200", "TF011": "CWE-284", "TF016": "CWE-311", "KUB001": "CWE-250", "KUB002": "CWE-250", "TF020": "CWE-200",
     "KUB003": "CWE-200", "KUB004": "CWE-829", "KUB007": "CWE-693", "KUB006": "CWE-250",
-    "KUB016": "CWE-250",
+    "KUB016": "CWE-250", "KUB018": "CWE-250",
     # SQL injection (CWE-89).
     "SQLI001": "CWE-89", "SQLI002": "CWE-89", "SQLI003": "CWE-89",
     "SQLI004": "CWE-89", "SQLI005": "CWE-89", "SQLI006": "CWE-89", "SQLI007": "CWE-89",
@@ -29432,6 +29478,10 @@ def suggest_fix(finding, lines, lang=None):
     if rid == "KUB002" and "allowPrivilegeEscalation:" in raw:
         return raw, raw.replace("allowPrivilegeEscalation: true",
                                 "allowPrivilegeEscalation: false"), None
+    if rid == "KUB018" and "ContainerAdministrator" in raw:
+        return raw, raw.replace("ContainerAdministrator",
+                                "ContainerUser"), \
+            "the workload must not need local administrator rights"
     if rid == "KUB003":
         for a in ("hostNetwork: true", "hostPID: true", "hostIPC: true"):
             if a in raw:

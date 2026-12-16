@@ -24,8 +24,13 @@ securityContext:
   runAsUser: 1000
   runAsGroup: 1000
   fsGroup: 2000
+  windowsOptions:
+    runAsUserName: ContainerUser
 # runAsGroup: 0
 note: "runAsGroup: 0"
+# windowsOptions:
+#   runAsUserName: ContainerAdministrator
+note: "windowsOptions: runAsUserName: ContainerAdministrator"
 # KUB001-KUB003: the unsafe pair in a trailing comment, quoted as a
 # string value, or inside a text block is not a setting — silent.
 securityContext:

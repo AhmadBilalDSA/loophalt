@@ -356,7 +356,7 @@ EXPECTED = {
     "mktemp_vuln.js": {"PATH003", "PATH001"},
     "mktemp_vuln.php": {"PATH003", "PATH001"},
     "tf_vuln.tf": {"SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", "TF001", "TF002", "TF003", "TF004", "TF007", "TF012", "TF011", "TF016", "TF020"},
-    "k8s_vuln.yaml": {"KUB016", "KUB006", "KUB007", "KUB001", "KUB002", "KUB003", "KUB004", "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", },
+    "k8s_vuln.yaml": {"KUB016", "KUB006", "KUB007", "KUB001", "KUB002", "KUB003", "KUB004", "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", "KUB018"},
     "go_vuln.go": {"SEC006", "SEC001", "SEC002", "SEC005", "SQLI003", "CMD003", "CRY003", "CRY004", "RAND003",
                    "TLS004", "TLS002", "REDOS001", "LOG001", "LOG002", "XSS005", "AUTH001",
                    "HDR001", "UPL001", "CRY005", "ERR001", "CORS001", "JWT002",
@@ -487,7 +487,7 @@ PINNED_MATRIX = {
      ("JWT001", "rb"), ("JWT001", "rs"),
     ("JWT002", "go"), ("JWT002", "js"), ("JWT002", "php"), ("JWT002", "py"),
     ("JWT002", "rb"), ("KUB001", "yaml"), ("KUB002", "yaml"), ("KUB003", "yaml"),
-    ("KUB004", "yaml"), ("KUB007", "yaml"), ("KUB006", "yaml"), ("KUB016", "yaml"), ("LDAP001", "js"), ("LDAP001", "php"), ("LDAP001", "py"),
+    ("KUB004", "yaml"), ("KUB007", "yaml"), ("KUB006", "yaml"), ("KUB016", "yaml"), ("KUB018", "yaml"), ("LDAP001", "js"), ("LDAP001", "php"), ("LDAP001", "py"),
     ("LDAP001", "rb"), ("LDAP001", "cs"), ("LDAP001", "rs"), ("LOG001", "go"), ("LOG001", "js"), ("LOG001", "php"),
     ("LOG001", "py"), ("LOG001", "rb"), ("LOG001", "cs"), ("LOG001", "rs"), ("LOG002", "go"), ("LOG002", "js"), ("LOG002", "php"),
     ("LOG002", "py"), ("LOG002", "rb"), ("LOG002", "cs"), ("LOG002", "rs"), ("LS001", "js"), ("MASS001", "go"), ("MASS001", "php"), ("MASS001", "py"), ("MASS001", "rb"), ("MASS001", "rs"), ("MASS001", "js"), ("MSG001", "js"),
@@ -23139,6 +23139,62 @@ class TestKubernetesRootGroup(unittest.TestCase):
                     stream.write(source)
                 _, findings = scan(path)
                 hits = [f for f in findings if f["rule_id"] == "KUB016"]
+                self.assertEqual(len(hits), expected)
+                for hit in hits:
+                    self.assertEqual(hit["severity"], "high")
+
+
+class TestKubernetesWindowsAdmin(unittest.TestCase):
+    """Issue #1130: KUB018 — windowsOptions runAsUserName:
+    ContainerAdministrator runs the Windows container as the local
+    administrator. A non-admin user name, the value named only in a
+    ConfigMap data: string or text block, and commented-out lines
+    stay silent."""
+
+    def test_block_and_flow_settings(self):
+        cases = [
+            ('spec:\n  containers:\n    - name: app\n'
+             '      securityContext:\n        windowsOptions:\n'
+             '          runAsUserName: ContainerAdministrator\n', 1),
+            ('securityContext:\n  windowsOptions:\n'
+             '    runAsUserName: ContainerAdministrator\n', 1),
+            ('windowsOptions:\n'
+             '  runAsUserName: "ContainerAdministrator"\n', 1),
+            # Windows user names are case-insensitive.
+            ('windowsOptions:\n'
+             '  runAsUserName: containeradministrator\n', 1),
+            ('windowsOptions: {runAsUserName: ContainerAdministrator}\n',
+             1),
+            ('securityContext: {windowsOptions: '
+             '{runAsUserName: ContainerAdministrator}}\n', 1),
+            ('windowsOptions: {runAsUserName: "ContainerAdministrator", '
+             'hostProcess: false}\n', 1),
+            ('windowsOptions:\n  runAsUserName: ContainerUser\n', 0),
+            ('windowsOptions: {runAsUserName: ContainerUser}\n', 0),
+            ('windowsOptions:\n  hostProcess: false\n', 0),
+            ('other:\n  runAsUserName: ContainerAdministrator\n', 0),
+            ('# windowsOptions:\n'
+             '#   runAsUserName: ContainerAdministrator\n', 0),
+            ('note: "windowsOptions: runAsUserName: '
+             'ContainerAdministrator"\n', 0),
+            ('note: |\n  windowsOptions:\n'
+             '    runAsUserName: ContainerAdministrator\n', 0),
+            ('kind: ConfigMap\ndata:\n'
+             '  pod.yaml: |\n    windowsOptions:\n'
+             '      runAsUserName: ContainerAdministrator\n', 0),
+            ('kind: ConfigMap\ndata:\n'
+             '  note: "runAsUserName: ContainerAdministrator"\n', 0),
+            ('securityContext: {note: "runAsUserName: '
+             'ContainerAdministrator"}\n', 0),
+        ]
+        for source, expected in cases:
+            with self.subTest(source=source), \
+                    tempfile.TemporaryDirectory() as directory:
+                path = os.path.join(directory, "pod.yaml")
+                with open(path, "w", encoding="utf-8") as stream:
+                    stream.write(source)
+                _, findings = scan(path)
+                hits = [f for f in findings if f["rule_id"] == "KUB018"]
                 self.assertEqual(len(hits), expected)
                 for hit in hits:
                     self.assertEqual(hit["severity"], "high")
