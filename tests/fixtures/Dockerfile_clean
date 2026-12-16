@@ -4,3 +4,7 @@ RUN groupadd -r app && useradd -r -g app app
 RUN microdnf remove -y sudo
 USER app
 CMD ["python", "app.py"]
+COPY app.py .
+COPY src/ ./src/
+COPY --from=build . .
+# COPY . .

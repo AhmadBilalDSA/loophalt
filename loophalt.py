@@ -25463,6 +25463,59 @@ def rule_DOCK005(ctx):
         "entrypoint.")
 
 
+def rule_DOCK013(ctx):
+    """COPY . . / ADD . . sweeps the whole build context into the image."""
+    # Bonus suppression: a sibling .dockerignore that excludes both
+    # .env and .git keeps the classic secret sweep out of the layer.
+    ignore = os.path.join(os.path.dirname(os.path.abspath(ctx.path)),
+                          ".dockerignore")
+    try:
+        with open(ignore, encoding="utf-8", errors="ignore") as fh:
+            pats = [ln.strip() for ln in fh
+                    if ln.strip() and not ln.strip().startswith("#")]
+    except OSError:
+        pats = []
+    if (any(pat in (".env", ".env*", "*.env", "**/.env") for pat in pats)
+            and any(pat in (".git", ".git/", ".git/**", "**/.git")
+                    for pat in pats)):
+        return []
+    out = []
+    for i, line in enumerate(ctx.lines, 1):
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        m = re.match(r"(?i)(COPY|ADD)\s+(.+)$", stripped)
+        if not m:
+            continue
+        rest = m.group(2).strip()
+        # Multi-stage copy from another image/stage is not the
+        # build context; heredocs carry their content inline.
+        if re.search(r"(?i)--from(?:=|\s)", rest) or rest.startswith("<<"):
+            continue
+        # Drop flags (--chown=..., --chmod=..., --link, ...).
+        rest = re.sub(r"(?i)^(?:--\w+(?:=\S+)?\s+)+", "", rest)
+        if rest.startswith("["):
+            args = re.findall(r'"([^"]*)"', rest)
+        else:
+            args = rest.split("#", 1)[0].split()
+        sources = args[:-1] if len(args) >= 2 else []
+        if any(src.strip("\"'") in (".", "./") for src in sources):
+            out.append(ctx.hit(
+                "DOCK013", "medium",
+                "Dockerfile COPY . . copies the whole build context "
+                "into the image", i,
+                "Copying the entire build context sweeps everything "
+                "in the directory into the image layer — including "
+                ".env files, .git history and local config that were "
+                "never meant to ship, where anyone who can pull the "
+                "image can read them.",
+                "Copy only the named paths the image needs "
+                "(COPY app.py ., COPY src/ ./src/) and add a "
+                ".dockerignore excluding .env, .git and other "
+                "local-only files."))
+    return out
+
+
 # ---------------------------------------------------------------------------
 # IaC wave (giants study 2026-12-01): the Snyk IaC / Checkmarx KICS /
 # Sonar IaC lesson — misconfiguration scanning is pattern work a
@@ -26706,6 +26759,7 @@ RULES = [
     ("DOCK003", ("docker",), rule_DOCK003),
     ("DOCK004", ("docker",), rule_DOCK004),
     ("DOCK005", ("docker",), rule_DOCK005),
+    ("DOCK013", ("docker",), rule_DOCK013),
     ("TMO001", ("go", "js", "py", "rs"), rule_TMO001),
     ("XSS007", ("rb",), rule_XSS007),
     ("XSS008", ("cs",), rule_XSS008),
@@ -26776,7 +26830,7 @@ RULE_CWE = {
     # baked-in secrets (CWE-798).
     "ASSERT001": "CWE-617", "CLEAR001": "CWE-319",
     "DOCK001": "CWE-250", "DOCK002": "CWE-829", "DOCK003": "CWE-798",
-    "DOCK004": "CWE-829", "DOCK005": "CWE-250",
+    "DOCK004": "CWE-829", "DOCK005": "CWE-250", "DOCK013": "CWE-200",
     # wave 3: Rails XSS (CWE-79), web-storage tokens (CWE-922),
     # postMessage origin (CWE-707), pprof exposure (CWE-489 family —
     # debug code in production), zip-slip extraction (CWE-22).
