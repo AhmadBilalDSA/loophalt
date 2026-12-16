@@ -367,7 +367,7 @@ EXPECTED = {
                    "SSRF001", "PATH001", "PATH002",
                    "CRY001", "CRY002", "SEC003", "SEC004", "REDIR001", "EVAL001", "JWT001",
                    "DBG001", "PPROF001", "REDOS002", "CSRF001", "CRY006", "DOS001", "TMO001",
-                   "ZIP001", "NOSQL001", "CLEAR001", "EXC001", "CRY007", "MASS001", "PLG001", "DISP001", "CRY008", "CRY009", "CRY010", "CRY011", "COOKIE001", "SEC007", "TIMEOUT001", "LDAP001", "SSH001", "BIND001", "XPATH001", "WS001"},
+                   "ZIP001", "NOSQL001", "CLEAR001", "EXC001", "CRY007", "MASS001", "PLG001", "DISP001", "CRY008", "CRY009", "CRY010", "CRY011", "COOKIE001", "SEC007", "TIMEOUT001", "LDAP001", "SSH001", "BIND001", "XPATH001", "WS001", "SES001"},
     "go_bare_listen.go": {"HDR001", "SEC002", "TMO001"},
     "php_vuln.php": {"CRY007", "SEC006", "SEC001", "SEC002", "SEC005", "SQLI004", "XSS004", "CMD004", "EVAL001", "EVAL003", "EVAL009",
                      "CRY001", "CRY002", "SSRF001", "TLS001", "PATH001",
@@ -523,7 +523,7 @@ PINNED_MATRIX = {
     ("SEC006", "cs"), ("SEC006", "go"), ("SEC006", "js"), ("SEC006", "php"),
     ("SEC006", "py"), ("SEC006", "rb"), ("SEC006", "rs"),
     ("SEC007", "cs"), ("SEC007", "go"), ("SEC007", "js"), ("SEC007", "py"), ("SEC007", "rb"), ("SEC007", "php"),
-    ("SES001", "php"), ("SES001", "py"), ("SES001", "rb"), ("SES001", "rs"), ("GQL002", "py"), ("SES001", "js"),
+    ("SES001", "php"), ("SES001", "py"), ("SES001", "rb"), ("SES001", "rs"), ("GQL002", "py"), ("SES001", "js"), ("SES001", "go"),
     ("SQLI001", "js"), ("SQLI002", "py"), ("SQLI003", "go"), ("SQLI004", "php"),
     ("SQLI005", "rb"), ("SQLI006", "cs"), ("SQLI007", "rs"), ("SSH001", "py"),
     ("SSH001", "rs"), ("SSH001", "cs"), ("SSH001", "go"), ("SSH001", "js"), ("SSH001", "php"), ("SSH001", "rb"),
@@ -24237,6 +24237,122 @@ class TestIssue964Ses001Js(unittest.TestCase):
         self.assertTrue(expected_lines.issubset(hits),
                         f"SES001 missing from fixture lines "
                         f"{sorted(expected_lines - hits)}")
+
+
+class TestIssue1010Ses001Go(unittest.TestCase):
+    """SES001: a gorilla/sessions login that never rotates the ID."""
+
+    @staticmethod
+    def _scan_go(code):
+        with tempfile.NamedTemporaryFile(suffix=".go", mode="w",
+                                         delete=False) as tmp:
+            tmp.write(code)
+            path = tmp.name
+        try:
+            _code, findings = scan(path)
+        finally:
+            os.unlink(path)
+        return [f for f in findings if f["rule_id"] == "SES001"]
+
+    def test_login_without_rotation_fires(self):
+        # Issue #1010: store.Get, an identity-key write into
+        # session.Values and a Save, with no fresh session, no
+        # MaxAge = -1 deletion and no regenerate/rotate step. The
+        # uid and authenticated keys fire too, as does the
+        # package-level sessions.Save.
+        code = (
+            "func login(w http.ResponseWriter, r *http.Request) {\n"
+            "    session, _ := store.Get(r, \"session\")\n"
+            "    session.Values[\"user_id\"] = user.ID\n"
+            "    session.Save(r, w)\n"
+            "}\n"
+            "\n"
+            "func loginUID(w http.ResponseWriter, r *http.Request) {\n"
+            "    sess, _ := store.Get(r, \"session\")\n"
+            "    sess.Values[\"uid\"] = user.ID\n"
+            "    sess.Save(r, w)\n"
+            "}\n"
+            "\n"
+            "func loginAuth(w http.ResponseWriter, r *http.Request) {\n"
+            "    session, _ := store.Get(r, \"session\")\n"
+            "    session.Values[\"authenticated\"] = true\n"
+            "    sessions.Save(r, w)\n"
+            "}\n"
+        )
+        hits = self._scan_go(code)
+        self.assertEqual({f["line"] for f in hits}, {3, 9, 15},
+                         "identity writes without rotation should fire")
+        self.assertEqual({f["severity"] for f in hits}, {"medium"})
+
+    def test_safe_login_forms_stay_silent(self):
+        # Issue #1010: a fresh store.New session, deleting the old
+        # session (MaxAge = -1) before issuing a new one, a
+        # non-identity Values write, an identity write that is never
+        # saved, a read/comparison of the identity key, and writes
+        # named only in a comment or a string stay silent. A
+        # MaxAge = -1 in a separate logout handler does not silence
+        # the login handler either (checked by the firing test's
+        # companion below).
+        code = (
+            "func fresh(w http.ResponseWriter, r *http.Request) {\n"
+            "    session, _ := store.New(r, \"session\")\n"
+            "    session.Values[\"user_id\"] = user.ID\n"
+            "    session.Save(r, w)\n"
+            "}\n"
+            "\n"
+            "func rotated(w http.ResponseWriter, r *http.Request) {\n"
+            "    old, _ := store.Get(r, \"session\")\n"
+            "    old.Options.MaxAge = -1\n"
+            "    old.Save(r, w)\n"
+            "    session, _ := store.New(r, \"session\")\n"
+            "    session.Values[\"user_id\"] = user.ID\n"
+            "    session.Save(r, w)\n"
+            "}\n"
+            "\n"
+            "func theme(w http.ResponseWriter, r *http.Request) {\n"
+            "    session, _ := store.Get(r, \"session\")\n"
+            "    session.Values[\"theme\"] = \"dark\"\n"
+            "    session.Save(r, w)\n"
+            "}\n"
+            "\n"
+            "func unsaved(w http.ResponseWriter, r *http.Request) {\n"
+            "    session, _ := store.Get(r, \"session\")\n"
+            "    session.Values[\"user_id\"] = user.ID\n"
+            "}\n"
+            "\n"
+            "func readOnly(w http.ResponseWriter, r *http.Request) {\n"
+            "    session, _ := store.Get(r, \"session\")\n"
+            "    id := session.Values[\"user_id\"]\n"
+            "    _ = id\n"
+            "    // session.Values[\"user_id\"] = user.ID\n"
+            "    note := \"session.Values[\\\"user_id\\\"] = x\"\n"
+            "    _ = note\n"
+            "    session.Save(r, w)\n"
+            "}\n"
+        )
+        self.assertEqual(self._scan_go(code), [],
+                         "safe gorilla/sessions forms should stay silent")
+
+    def test_logout_deletion_does_not_silence_login(self):
+        # Issue #1010: rotation is judged per handler — a logout
+        # handler deleting its session must not mask a login handler
+        # in the same file that keeps the pre-login ID.
+        code = (
+            "func logout(w http.ResponseWriter, r *http.Request) {\n"
+            "    session, _ := store.Get(r, \"session\")\n"
+            "    session.Options.MaxAge = -1\n"
+            "    session.Save(r, w)\n"
+            "}\n"
+            "\n"
+            "func login(w http.ResponseWriter, r *http.Request) {\n"
+            "    session, _ := store.Get(r, \"session\")\n"
+            "    session.Values[\"user_id\"] = user.ID\n"
+            "    session.Save(r, w)\n"
+            "}\n"
+        )
+        hits = self._scan_go(code)
+        self.assertEqual({f["line"] for f in hits}, {9},
+                         "the login write should still fire")
 
 
 class TestXss005Ruby(unittest.TestCase):
