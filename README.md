@@ -579,7 +579,7 @@ That writes one object per rule with `id`, `languages`, `severity`,
 | <a name="rule-pprof001"></a>PPROF001 | medium | Go `net/http/pprof` debug endpoints exposed |
 | <a name="rule-extract001"></a>EXTRACT001 | medium | Archive `extractall` without a path-traversal filter |
 | <a name="rule-tf001"></a>TF001 | high | Terraform: S3 bucket with a public ACL (`public-read`) |
-| <a name="rule-tf002"></a>TF002 | high | Terraform: security-group ingress open to `0.0.0.0/0` |
+| <a name="rule-tf002"></a>TF002 | high | Terraform: security-group ingress open to the whole internet (`0.0.0.0/0` / `::/0`, incl. multi-line `cidr_blocks` / `ipv6_cidr_blocks` lists) |
 | <a name="rule-tf003"></a>TF003 | medium | Terraform: RDS `storage_encrypted = false` |
 | <a name="rule-tf004"></a>TF004 | medium | Terraform: IAM policy with wildcard actions (`"Action": "*"`) |
 | <a name="rule-tf007"></a>TF007 | high | Terraform: Lambda function URL with `authorization_type = "NONE"` |

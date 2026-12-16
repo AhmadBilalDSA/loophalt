@@ -172,3 +172,28 @@ resource "aws_kms_key" "default_rotation" {
   description = "uses default"
 }
 
+
+# TF002: open egress (multi-line and IPv6) is not ingress exposure,
+# and a comment mentioning the old open range is not a rule.
+resource "aws_security_group" "outbound" {
+  egress {
+    from_port = 0
+    to_port   = 0
+    protocol  = "-1"
+    cidr_blocks = [
+      "0.0.0.0/0",
+    ]
+    ipv6_cidr_blocks = ["::/0"]
+  }
+  ingress {
+    from_port   = 443
+    to_port     = 443
+    protocol    = "tcp"
+    cidr_blocks = ["10.0.0.0/16"] # was "0.0.0.0/0", now restricted
+  }
+}
+
+resource "aws_vpc_security_group_egress_rule" "out" {
+  ip_protocol = "-1"
+  cidr_ipv4   = "0.0.0.0/0"
+}

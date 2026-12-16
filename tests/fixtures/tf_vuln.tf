@@ -121,3 +121,25 @@ resource "google_sql_database_instance" "db" {
     }
   }
 }
+
+# TF002: the open range sits on its own line of a multi-line list, in
+# the IPv6 list, and in a standalone ingress-rule resource.
+resource "aws_security_group" "ssh" {
+  ingress {
+    from_port = 22
+    to_port   = 22
+    protocol  = "tcp"
+    cidr_blocks = [
+      "10.0.0.0/8",
+      "0.0.0.0/0",
+    ]
+    ipv6_cidr_blocks = ["::/0"]
+  }
+}
+
+resource "aws_vpc_security_group_ingress_rule" "ssh" {
+  from_port   = 22
+  to_port     = 22
+  ip_protocol = "tcp"
+  cidr_ipv6   = "::/0"
+}

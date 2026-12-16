@@ -4,6 +4,20 @@ All notable changes to Loophalt (formerly Loophole) are documented here.
 
 ## Unreleased
 
+### Fixed
+
+- **TF002 now sees multi-line and IPv6 CIDR lists** — a world-open
+  ingress range on its own line of a multi-line `cidr_blocks` list
+  (the shape `terraform fmt` produces) was silently missed, as were
+  `ipv6_cidr_blocks = ["::/0"]`, `cidr_ipv6 = "::/0"` and the
+  standalone `aws_vpc_security_group_ingress_rule` resource. The rule
+  now follows an unclosed list to its `]`, recognises both IPv6 keys,
+  and fires on the entry line. Open egress (multi-line and IPv6), a
+  route table's `destination_cidr_block`, restricted ranges and a
+  trailing comment mentioning the old open range stay silent.
+  Terraform fixtures extended and covered by selftest;
+  `CACHE_VERSION` 225 (210–224 assigned to queued PRs ahead of it).
+
 ### Added
 
 - **CSRF002 ported to Go (fixes #1135)** — a handler calling

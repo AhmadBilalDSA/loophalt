@@ -25902,5 +25902,78 @@ class TestKestrelDisabledTimeouts(unittest.TestCase):
         self.assertEqual([f.line for f in hits if f.rule_id == "TMO001"], [2])
 
 
+class TestTf002MultilineAndIpv6(unittest.TestCase):
+    """TF002 missed a world-open ingress range when terraform fmt put
+    it on its own line of a multi-line cidr_blocks list, and missed
+    the IPv6 spellings (ipv6_cidr_blocks / cidr_ipv6) and the
+    standalone aws_vpc_security_group_ingress_rule resource entirely.
+    Egress, route tables, restricted ranges and comments mentioning
+    the old open range stay silent."""
+
+    def _tf002_lines(self, src):
+        sys.path.insert(0, ROOT)
+        import loophalt
+        with tempfile.NamedTemporaryFile(
+                suffix=".tf", mode="w", delete=False) as tmp:
+            tmp.write(src)
+            path = tmp.name
+        try:
+            return sorted(f.line for f in loophalt.scan_file(path)
+                          if f.rule_id == "TF002")
+        finally:
+            os.unlink(path)
+
+    def test_multiline_ipv6_and_ingress_rule_fire(self):
+        src = (
+            'resource "aws_security_group" "a" {\n'      # 1
+            '  ingress {\n'                              # 2
+            '    cidr_blocks = [\n'                      # 3
+            '      "10.0.0.0/8",\n'                      # 4
+            '      "0.0.0.0/0",\n'                       # 5 TF002
+            '    ]\n'                                    # 6
+            '    ipv6_cidr_blocks = ["::/0"]\n'          # 7 TF002
+            '  }\n'                                      # 8
+            '}\n'                                        # 9
+            'resource "aws_vpc_security_group_ingress_rule" "b" {\n'  # 10
+            '  cidr_ipv4 = "0.0.0.0/0"\n'                # 11 TF002
+            '}\n'                                        # 12
+            'resource "aws_vpc_security_group_ingress_rule" "c" {\n'  # 13
+            '  cidr_ipv6 = "::/0"\n'                     # 14 TF002
+            '}\n'                                        # 15
+            'resource "aws_security_group" "d" {\n'      # 16
+            '  ingress {\n'                              # 17
+            '    cidr_blocks = ["0.0.0.0/0"]\n'          # 18 TF002
+            '  }\n'                                      # 19
+            '}\n'                                        # 20
+        )
+        self.assertEqual(self._tf002_lines(src), [5, 7, 11, 14, 18])
+
+    def test_egress_route_restricted_and_comment_stay_silent(self):
+        src = (
+            'resource "aws_security_group" "a" {\n'
+            '  egress {\n'
+            '    cidr_blocks = [\n'
+            '      "0.0.0.0/0",\n'
+            '    ]\n'
+            '    ipv6_cidr_blocks = ["::/0"]\n'
+            '  }\n'
+            '  ingress {\n'
+            '    cidr_blocks = ["10.0.0.0/16"] # was "0.0.0.0/0"\n'
+            '    ipv6_cidr_blocks = [\n'
+            '      "2001:db8::/32",\n'
+            '    ]\n'
+            '  }\n'
+            '}\n'
+            'resource "aws_vpc_security_group_egress_rule" "b" {\n'
+            '  cidr_ipv4 = "0.0.0.0/0"\n'
+            '  cidr_ipv6 = "::/0"\n'
+            '}\n'
+            'resource "aws_route" "c" {\n'
+            '  destination_cidr_block = "0.0.0.0/0"\n'
+            '}\n'
+        )
+        self.assertEqual(self._tf002_lines(src), [])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
