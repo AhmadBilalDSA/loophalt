@@ -622,3 +622,8 @@ func predictableTempPath(data []byte) {
 	_ = f
 	_ = os.WriteFile("/tmp/fixed-upload.txt", data, 0644) // PATH003
 }
+
+func deserGoGob(r *http.Request) {
+	var v interface{}
+	gob.NewDecoder(r.Body).Decode(&v) // DESER001
+}

@@ -179,9 +179,9 @@ resource "aws_kms_key" "default_rotation" {
 # and a comment mentioning the old open range is not a rule.
 resource "aws_security_group" "outbound" {
   egress {
-    from_port = 0
-    to_port   = 0
-    protocol  = "-1"
+    from_port = 443
+    to_port   = 443
+    protocol  = "tcp"
     cidr_blocks = [
       "0.0.0.0/0",
     ]
@@ -196,7 +196,9 @@ resource "aws_security_group" "outbound" {
 }
 
 resource "aws_vpc_security_group_egress_rule" "out" {
-  ip_protocol = "-1"
+  ip_protocol = "tcp"
+  from_port   = 443
+  to_port     = 443
   cidr_ipv4   = "0.0.0.0/0"
 }
 
