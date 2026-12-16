@@ -570,3 +570,16 @@ fn eval_not_rhai(code: String) {
     let _doc = "call engine.eval(code) to run a script";
     let _ = (_a, _b, _doc);
 }
+
+// Issue #852: ASSERT001-safe — a plain assert! survives release builds,
+// and debug_assert! on pure internal invariants (no request / user /
+// auth / token / permission / role / session data) stays silent, as
+// does a debug_assert! named only in a comment or a string.
+fn assert001_rust_safe() {
+    assert!(user.is_admin());
+    debug_assert!(count > 0);
+    debug_assert_eq!(retries, MAX_RETRIES);
+    debug_assert!(is_valid(&config));
+    // debug_assert!(user.is_admin());
+    let _s = "debug_assert!(user.is_admin())";
+}

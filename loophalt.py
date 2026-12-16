@@ -26653,7 +26653,7 @@ _ASSERT001_RE = re.compile(
 
 
 def rule_ASSERT001(ctx):
-    """Assert used as runtime input validation (Python, PHP and C#)."""
+    """Assert used as runtime input validation (Python, PHP and Rust)."""
     out = []
     if ctx.lang == "cs":
         # C# (issue #851): Debug.Assert is conditional on DEBUG and
@@ -26685,6 +26685,35 @@ def rule_ASSERT001(ctx):
                 "Validate with a real if/throw: if (!...) throw ... . "
                 "Keep assert for internal invariants that must never "
                 "fail."))
+        return out
+    if ctx.lang == "rs":
+        # Rust (issue #852): debug_assert! / debug_assert_eq! /
+        # debug_assert_ne! are compiled out in release builds, so a
+        # check guarding user input, auth or permissions silently
+        # disappears in production — the same hole as Python's assert
+        # under -O and PHP's assert() under zend.assertions=-1. A plain
+        # assert!(...) survives release builds and stays silent, as
+        # does a debug_assert! on a pure internal invariant.
+        pat = re.compile(
+            r"^\s*debug_assert(?:_eq|_ne)?!\s*\(.*\b(req\b|request\b|"
+            r"input\b|params?\b|args\b|headers\b|cookies?\b|session\b|"
+            r"user\b|auth|token|permission|role\b|password)",
+            re.I)
+        for i, line in enumerate(ctx.lines, 1):
+            code = _code_line(line, "rs")
+            m = pat.search(code)
+            if not m or _in_string(code, m.start(), "rs"):
+                continue
+            out.append(ctx.hit(
+                "ASSERT001", "medium",
+                "debug_assert used as runtime validation", i,
+                "Rust compiles out debug_assert! / debug_assert_eq! / "
+                "debug_assert_ne! in release builds, so a check "
+                "guarding user input, auth or permissions silently "
+                "disappears in production.",
+                "Validate with a real if/panic or Result: if !... { "
+                "panic!(...) } or return Err(...). Keep debug_assert "
+                "for internal invariants that must never fail."))
         return out
     if ctx.lang == "php":
         pat = re.compile(
@@ -28336,7 +28365,7 @@ RULES = [
     ("PLG001", ("go",), rule_PLG001),
     ("LIB002", ("rs",), rule_LIB002),
     ("EXC001", ("py", "js", "php", "go", "cs"), rule_EXC001),
-    ("ASSERT001", ("py", "php", "cs"), rule_ASSERT001),
+    ("ASSERT001", ("py", "php", "cs", "rs"), rule_ASSERT001),
     ("CLEAR001", ("js", "py", "go", "php", "rb", "cs", "rs"), rule_CLEAR001),
     ("DOCK001", ("docker",), rule_DOCK001),
     ("DOCK002", ("docker",), rule_DOCK002),

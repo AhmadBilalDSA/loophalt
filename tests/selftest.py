@@ -400,7 +400,7 @@ EXPECTED = {
     "rs_vuln.rs": {"SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006",
                    "SQLI007", "CMD007", "TLS001", "TLS003", "CRY001", "CRY002", "CRY006",
                    "PATH001", "PATH002", "REDOS001", "PERM001", "BIND001", "HDR001", "CORS001", "CORS002", "JWT002", "COOKIE001", "JWT001", "NOSQL001", "SSRF001", "TIMEOUT001", "CRY007", "CRY004",
-                   "SSTI001", "SSH001", "LDAP001", "AUTH001", "CSRF001", "CRY005", "TLS002", "CLEAR001", "XPATH001", "MASS001", "LIB002", "DBG001", "CRY003", "LOG001", "CRY008", "CRY009", "CRY010", "CRY011", "PATH003", "LOG002", "ERR001", "REDIR001", "XSS005", "DISP001", "TMO001", "SES001", "UPL001", "CRLF001", "EVAL001"},
+                   "SSTI001", "SSH001", "LDAP001", "AUTH001", "CSRF001", "CRY005", "TLS002", "CLEAR001", "XPATH001", "MASS001", "LIB002", "DBG001", "CRY003", "LOG001", "CRY008", "CRY009", "CRY010", "CRY011", "PATH003", "LOG002", "ERR001", "REDIR001", "XSS005", "DISP001", "TMO001", "SES001", "UPL001", "CRLF001", "EVAL001", "ASSERT001"},
     "rs_hdr002_vuln.rs": {"HDR002", "SEC002"},
     "Dockerfile_vuln": {"DOCK001", "DOCK002", "DOCK003", "DOCK004", "DOCK005", "DOCK013",
                         "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", "DOCK006", "DOCK007"},
@@ -450,7 +450,7 @@ PINNED_MATRIX = {
     ("SEC003", "docker"), ("SEC004", "tf"), ("SEC004", "yaml"), ("SEC004", "docker"),
     ("SEC005", "tf"), ("SEC005", "yaml"), ("SEC005", "docker"), ("SEC006", "tf"),
     ("SEC006", "yaml"), ("SEC006", "docker"),
-    ("ASSERT001", "php"), ("ASSERT001", "py"), ("ASSERT001", "cs"), ("AUTH001", "cs"), ("AUTH001", "go"), ("AUTH001", "js"), ("AUTH001", "php"), ("AUTH001", "py"), ("AUTH001", "rb"), ("AUTH001", "rs"),
+    ("ASSERT001", "php"), ("ASSERT001", "py"), ("ASSERT001", "cs"), ("AUTH001", "cs"), ("AUTH001", "go"), ("AUTH001", "js"), ("AUTH001", "php"), ("AUTH001", "py"), ("AUTH001", "rb"), ("AUTH001", "rs"), ("ASSERT001", "rs"),
     ("BIND001", "cs"), ("BIND001", "rb"), ("BIND001", "rs"), ("CLEAR001", "go"), ("CLEAR001", "js"), ("CLEAR001", "php"),
     ("CLEAR001", "py"), ("CLEAR001", "rb"), ("CLEAR001", "cs"), ("CLEAR001", "rs"), ("CMD001", "js"), ("CMD002", "py"), ("BIND001", "go"), ("BIND001", "js"), ("BIND001", "php"), ("BIND001", "py"),
     ("CMD003", "go"), ("CMD004", "php"), ("CMD005", "rb"), ("CMD006", "cs"),
@@ -11559,6 +11559,56 @@ class TestFixtures(unittest.TestCase):
                                  f"line {ln}: safe counterpart flagged")
         finally:
             os.unlink(path)
+
+    def test_assert001_rust(self):
+        """ASSERT001 (issue #852): Rust debug_assert! / debug_assert_eq! /
+        debug_assert_ne! guarding user input, auth or permissions fires;
+        a plain assert! (which survives release builds), a debug_assert!
+        on a pure internal invariant, and a debug_assert! named only in
+        a comment or a string stay silent."""
+        sys.path.insert(0, ROOT)
+        import loophalt
+        src = (
+            "fn transfer(a: &Account, user: &User) {\n"              # 1
+            "    debug_assert!(a.owner == user.id);\n"              # 2 ASSERT001
+            "    debug_assert_eq!(user.role, \"admin\");\n"          # 3 ASSERT001
+            "    debug_assert_ne!(token, \"\");\n"                   # 4 ASSERT001
+            "    debug_assert!(request.is_authenticated());\n"      # 5 ASSERT001
+            "    debug_assert!(session.user_id == user.id);\n"      # 6 ASSERT001
+            "    assert!(user.is_admin());\n"                       # 7 silent
+            "    debug_assert!(count > 0);\n"                        # 8 silent
+            "    debug_assert_eq!(retries, MAX_RETRIES);\n"         # 9 silent
+            "    // debug_assert!(user.is_admin());\n"              # 10 silent
+            "    let _s = \"debug_assert!(user.is_admin())\";\n"     # 11 silent
+            "}\n"                                                    # 12
+        )
+        findings = self._scan_source(src, ".rs")
+        by_key = {(f["rule_id"], f["line"]): f for f in findings}
+        for ln in (2, 3, 4, 5, 6):
+            self.assertIn(("ASSERT001", ln), by_key,
+                          f"ASSERT001 line {ln} missing")
+            self.assertEqual(by_key[("ASSERT001", ln)]["severity"],
+                             "medium")
+        self.assertEqual(
+            [f["rule_id"] for f in findings if f["line"] == 2],
+            ["ASSERT001"])
+        flagged = {f["line"] for f in findings}
+        for ln in (7, 8, 9, 10, 11):
+            self.assertNotIn(ln, flagged,
+                             f"line {ln}: safe counterpart flagged")
+        # Fixture lines marked ASSERT001 must fire on their own line.
+        _code, findings = scan(os.path.join(FIX, "rs_vuln.rs"))
+        hits = {f["line"] for f in findings if f["rule_id"] == "ASSERT001"}
+        with open(os.path.join(FIX, "rs_vuln.rs"), encoding="utf-8") as fh:
+            lines = fh.readlines()
+        expected_lines = {
+            i for i, line in enumerate(lines, 1)
+            if line.rstrip().endswith("// ASSERT001")
+        }
+        self.assertTrue(expected_lines.issubset(hits),
+                        f"ASSERT001 missing from fixture lines {sorted(expected_lines - hits)}")
+        self.assertEqual({f["severity"] for f in findings
+                          if f["rule_id"] == "ASSERT001"}, {"medium"})
 
     def test_ruby_pctq_strings(self):
         """Ruby %Q{} interpolated strings (issue #202): %Q with any

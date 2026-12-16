@@ -652,3 +652,13 @@ fn eval_on_owned_engine() {
     let _b = engine.eval::<i64>("40 + 2").unwrap(); // safe: literal script
     let _ = (_a, _b);
 }
+
+fn assert001_rust() {
+    debug_assert!(account.owner == user.id); // ASSERT001
+    debug_assert_eq!(user.role, "admin"); // ASSERT001
+    debug_assert_ne!(token, ""); // ASSERT001
+    debug_assert!(request.is_authenticated()); // ASSERT001
+    debug_assert!(session.user_id == user.id); // ASSERT001
+    debug_assert!(req.headers.contains_key("authorization")); // ASSERT001
+    debug_assert!(is_admin(user)); // ASSERT001
+}
