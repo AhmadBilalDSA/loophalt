@@ -34,6 +34,7 @@ import (
 	"github.com/go-ldap/ldap/v3"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/gorilla/csrf"
+	"github.com/gorilla/websocket"
 )
 
 var db *sql.DB
@@ -578,3 +579,28 @@ func searchUserStatic(conn *ldap.Conn) {
 
 // SSH001-safe: pinned host key stays silent
 var sshCfgOk = ssh.ClientConfig{HostKeyCallback: ssh.FixedHostKey(hostKey)}
+
+// --- Issue #1080: WS001-safe — allowlist / default origin checks ---
+var wsUpgraderAllowlist = websocket.Upgrader{
+	CheckOrigin: func(r *http.Request) bool {
+		return r.Header.Get("Origin") == "https://app.example.com"
+	},
+}
+
+var wsUpgraderAllowlistIf = websocket.Upgrader{
+	CheckOrigin: func(r *http.Request) bool {
+		if r.Header.Get("Origin") == "https://app.example.com" {
+			return true
+		}
+		return false
+	},
+}
+
+// No CheckOrigin: gorilla's same-origin default applies.
+var wsUpgraderDefault = websocket.Upgrader{}
+
+// CheckOrigin: func(r *http.Request) bool { return true } (commented out)
+var wsCheckOriginNote = "CheckOrigin: func(r *http.Request) bool { return true }"
+var wsCheckOriginRaw = `
+CheckOrigin: func(r *http.Request) bool { return true }
+`

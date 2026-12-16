@@ -367,7 +367,7 @@ EXPECTED = {
                    "SSRF001", "PATH001", "PATH002",
                    "CRY001", "CRY002", "SEC003", "SEC004", "REDIR001", "EVAL001", "JWT001",
                    "DBG001", "PPROF001", "REDOS002", "CSRF001", "CRY006", "DOS001", "TMO001",
-                   "ZIP001", "NOSQL001", "CLEAR001", "EXC001", "CRY007", "MASS001", "PLG001", "DISP001", "CRY008", "CRY009", "CRY010", "CRY011", "COOKIE001", "SEC007", "TIMEOUT001", "LDAP001", "SSH001", "BIND001", "XPATH001"},
+                   "ZIP001", "NOSQL001", "CLEAR001", "EXC001", "CRY007", "MASS001", "PLG001", "DISP001", "CRY008", "CRY009", "CRY010", "CRY011", "COOKIE001", "SEC007", "TIMEOUT001", "LDAP001", "SSH001", "BIND001", "XPATH001", "WS001"},
     "go_bare_listen.go": {"HDR001", "SEC002", "TMO001"},
     "php_vuln.php": {"CRY007", "SEC006", "SEC001", "SEC002", "SEC005", "SQLI004", "XSS004", "CMD004", "EVAL001", "EVAL003", "EVAL009",
                      "CRY001", "CRY002", "SSRF001", "TLS001", "PATH001",
@@ -536,7 +536,7 @@ PINNED_MATRIX = {
     ("UPL001", "php"), ("UPL001", "py"), ("UPL001", "rb"), ("XPATH001", "js"), ("XPATH001", "php"), ("UPL001", "rs"), ("TMO001", "cs"),
     ("XPATH001", "py"), ("XPATH001", "rb"), ("XSS001", "js"), ("XSS002", "js"), ("XSS003", "js"),
     ("XSS004", "php"), ("XSS005", "cs"), ("XSS005", "go"), ("XSS005", "js"), ("XSS005", "php"), ("XSS005", "py"), ("XSS005", "rb"), ("XSS005", "rs"), ("XSS006", "py"),
-    ("XSS007", "rb"), ("XSS008", "cs"), ("XXE001", "php"), ("XXE001", "py"), ("XXE001", "rb"), ("XXE002", "js"),
+    ("XSS007", "rb"), ("XSS008", "cs"), ("XXE001", "php"), ("XXE001", "py"), ("XXE001", "rb"), ("XXE002", "js"), ("WS001", "go"),
     ("ZIP001", "go"), ("ZIP001", "js"), ("ZIP001", "php"), ("ZIP001", "py"),
     ("ZIP001", "rb"), ("ZIP001", "cs"),
     ("JWT002", "rs"),
@@ -26224,6 +26224,76 @@ class TestDock003MultiAssignmentEnv(unittest.TestCase):
             'USER app\n'
         )
         self.assertEqual(self._dock003_lines(src), [])
+
+
+class TestIssue1080Ws001(unittest.TestCase):
+    """Issue #1080: WS001 — Go gorilla/websocket CheckOrigin that
+    unconditionally returns true (cross-site WebSocket hijacking)."""
+
+    def _scan_go(self, src):
+        sys.path.insert(0, ROOT)
+        import loophalt
+        with tempfile.NamedTemporaryFile(
+                suffix=".go", mode="w", delete=False) as tmp:
+            tmp.write(src)
+            path = tmp.name
+        try:
+            return [f for f in loophalt.scan_file(path)
+                    if f.rule_id == "WS001"]
+        finally:
+            os.unlink(path)
+
+    def test_fixture_lines_fire_high(self):
+        _code, findings = scan(os.path.join(FIX, "go_vuln.go"))
+        hit_lines = {f["line"] for f in findings
+                     if f["rule_id"] == "WS001"}
+        with open(os.path.join(FIX, "go_vuln.go"),
+                  encoding="utf-8") as fh:
+            expected_lines = {
+                n for n, line in enumerate(fh, 1)
+                if "// WS001" in line
+            }
+        self.assertEqual(
+            hit_lines, expected_lines,
+            "go_vuln.go: WS001 fixture lines mismatch: "
+            f"missing {sorted(expected_lines - hit_lines)}, "
+            f"extra {sorted(hit_lines - expected_lines)}")
+        self.assertEqual(
+            {f["severity"] for f in findings
+             if f["rule_id"] == "WS001"}, {"high"})
+
+    def test_issue_snippet_fires(self):
+        hits = self._scan_go(
+            "package main\n"
+            'import "github.com/gorilla/websocket"\n'
+            "var upgrader = websocket.Upgrader{\n"
+            "    CheckOrigin: func(r *http.Request) bool "
+            "{ return true },\n"
+            "}\n")
+        self.assertEqual(len(hits), 1)
+        self.assertEqual(hits[0].severity, "high")
+
+    def test_allowlist_default_comment_and_string_silent(self):
+        _code, findings = scan(os.path.join(FIX, "go_clean.go"))
+        self.assertEqual(
+            [f for f in findings if f["rule_id"] == "WS001"], [],
+            "WS001 clean idioms must not fire in go_clean.go")
+        # A conditional true, an unknown named check and a
+        # return-true-and-more expression are not unconditional.
+        for src in (
+                "package main\n"
+                "var u = websocket.Upgrader{CheckOrigin: checkOrigin}\n",
+                "package main\n"
+                "var u = websocket.Upgrader{\n"
+                "    CheckOrigin: func(r *http.Request) bool {\n"
+                "        return true && r != nil\n"
+                "    },\n}\n",
+                "package main\n"
+                "var u = websocket.Upgrader{\n"
+                "    CheckOrigin: func(r *http.Request) bool {\n"
+                "        return false\n"
+                "    },\n}\n"):
+            self.assertEqual(self._scan_go(src), [], src)
 
 
 if __name__ == "__main__":

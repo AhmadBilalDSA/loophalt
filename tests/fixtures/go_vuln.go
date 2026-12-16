@@ -36,6 +36,7 @@ import (
 	"github.com/antchfx/xmlquery"
 	"github.com/antchfx/xpath"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/gorilla/websocket"
 	"github.com/reiver/go-telnet" // CLEAR001: cleartext Telnet client (issue #497)
 )
 
@@ -569,4 +570,25 @@ var sshCfg = ssh.ClientConfig{HostKeyCallback: ssh.InsecureIgnoreHostKey}
 // BIND001: service bound to all interfaces (issue #583)
 func bindAllInterfaces() {
 	log.Fatal(http.ListenAndServe("0.0.0.0:8080", nil)) // BIND001
+}
+
+// --- Issue #1080: WS001 — WebSocket CheckOrigin always returns true ---
+var wsUpgraderAnyOrigin = websocket.Upgrader{
+	CheckOrigin: func(r *http.Request) bool { return true }, // WS001
+}
+
+var wsUpgraderAnyOriginMulti = websocket.Upgrader{
+	CheckOrigin: func(r *http.Request) bool { // WS001
+		return true
+	},
+}
+
+func wsAllowAnyOrigin(r *http.Request) bool { return true }
+
+var wsUpgraderNamed = websocket.Upgrader{CheckOrigin: wsAllowAnyOrigin} // WS001
+
+func wsAssignAnyOrigin() {
+	u := websocket.Upgrader{}
+	u.CheckOrigin = func(r *http.Request) bool { return true } // WS001
+	_ = u
 }

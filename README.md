@@ -18,7 +18,7 @@ This project is tested with BrowserStack.
 **Loophalt** is a zero-dependency static security scanner that finds the holes
 in your code — hardcoded secrets, SQL injection, XSS, command injection, weak
 crypto and more — across **JavaScript/TypeScript, Python, Go, PHP, Ruby, Rust, C#
-and Dockerfiles, plus Terraform and Kubernetes manifests**. 164 rules, taint tracking, SARIF output — one Python file, no dependencies, no network calls.
+and Dockerfiles, plus Terraform and Kubernetes manifests**. 165 rules, taint tracking, SARIF output — one Python file, no dependencies, no network calls.
 It also explains *why* each finding matters, suggests a fix, and can print
 mechanical fix suggestions as diffs without ever touching your files.
 
@@ -540,6 +540,7 @@ That writes one object per rule with `id`, `languages`, `severity`,
 | <a name="rule-tls005"></a>TLS005 | high | C# TLS validation disabled (`ServerCertificateCustomValidationCallback => true`, `DangerousAcceptAnyServerCertificateValidator`) |
 | <a name="rule-tls006"></a>TLS006 | medium | SMTP without TLS (`smtplib.SMTP` with no `.starttls()` before `.login()`/`.sendmail()`; nodemailer `createTransport` with `secure: false` / port 25 without `secure: true`) |
 | <a name="rule-cors002"></a>CORS002 | high | CORS reflects any request Origin, or credentials combined with a wildcard origin |
+| <a name="rule-ws001"></a>WS001 | high | Go gorilla/websocket `CheckOrigin` unconditionally returns `true` — any website can open an authenticated WebSocket with the victim's cookies (cross-site WebSocket hijacking); an Origin allowlist and the same-origin default stay silent |
 | <a name="rule-crlf001"></a>CRLF001 | medium | HTTP header injection — user-influenced value written into a response header (`setHeader`, `response.headers`, `header()`, Go `Header().Set`/`Add`) |
 | <a name="rule-crlf002"></a>CRLF002 | high | PHP `mail()` header injection — user-controlled `$additional_headers` argument, or CR/LF concatenated into `$to`/`$subject` |
 | <a name="rule-cmp001"></a>CMP001 | medium | Secret/token compared with `==`/`===` (C# also `.Equals()`) instead of a constant-time compare |
