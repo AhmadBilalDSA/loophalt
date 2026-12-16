@@ -567,3 +567,41 @@ public void SetSessionCookieSafe(HttpResponse Response, string token)
     Response.Headers.Append("Set-Cookie", "handbuilt=abc; HttpOnly; Secure; SameSite=Lax"); // COOKIE001-safe: both flags in header
     // Response.Cookies.Append("commented", token); // COOKIE001-safe: commented out
 }
+
+// --- Issue #1136: SES001-safe ASP.NET Core logins (must stay silent) ---
+public class SesSafeAccountController : Controller
+{
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public IActionResult Login(LoginModel model)
+    {
+        if (CheckPassword(model)) {
+            HttpContext.Session.Clear(); // SES001-safe: cleared before the identity write
+            HttpContext.Session.SetString("user_id", model.Id.ToString());
+            return RedirectToAction("Home");
+        }
+        return View();
+    }
+
+    [HttpPost]
+    public IActionResult AddToCart(string item)
+    {
+        HttpContext.Session.SetString("cart", item); // SES001-safe: non-identity key
+        HttpContext.Session["theme"] = "dark"; // SES001-safe: non-identity key
+        return Ok();
+    }
+
+    [HttpPost]
+    public IActionResult Logout()
+    {
+        HttpContext.Session["user_id"] = null; // SES001-safe: logout clears the identity
+        HttpContext.Session.Clear();
+        return RedirectToAction("Home");
+    }
+
+    // HttpContext.Session.SetString("user_id", "1"); // SES001-safe: commented out
+    public string Example()
+    {
+        return "HttpContext.Session.SetString(\"user_id\", id)"; // SES001-safe: named only in a string
+    }
+}
