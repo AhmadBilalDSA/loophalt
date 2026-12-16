@@ -355,7 +355,7 @@ EXPECTED = {
     # path argument to a file sink counts as user-influenced there.
     "mktemp_vuln.js": {"PATH003", "PATH001"},
     "mktemp_vuln.php": {"PATH003", "PATH001"},
-    "tf_vuln.tf": {"SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", "TF001", "TF002", "TF003", "TF004", "TF007", "TF012", "TF011", },
+    "tf_vuln.tf": {"SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", "TF001", "TF002", "TF003", "TF004", "TF007", "TF012", "TF011", "TF023", },
     "k8s_vuln.yaml": {"KUB016", "KUB006", "KUB007", "KUB001", "KUB002", "KUB003", "KUB004", "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", },
     "go_vuln.go": {"SEC006", "SEC001", "SEC002", "SEC005", "SQLI003", "CMD003", "CRY003", "CRY004", "RAND003",
                    "TLS004", "TLS002", "REDOS001", "LOG001", "LOG002", "XSS005", "AUTH001",
@@ -518,7 +518,7 @@ PINNED_MATRIX = {
     ("SSH001", "rs"), ("SSH001", "cs"),
     ("SSRF001", "go"), ("SSRF001", "js"), ("SSRF001", "php"), ("SSRF001", "py"),
     ("SSRF001", "rb"), ("SSRF001", "cs"), ("SSRF001", "rs"), ("SSTI001", "cs"), ("SSTI001", "go"), ("SSTI001", "js"), ("SSTI001", "php"),
-    ("SSTI001", "py"), ("SSTI001", "rb"), ("SSTI001", "rs"), ("TF001", "tf"), ("TF002", "tf"), ("TF003", "tf"), ("TF004", "tf"), ("TF007", "tf"), ("TF012", "tf"), ("TF011", "tf"),
+    ("SSTI001", "py"), ("SSTI001", "rb"), ("SSTI001", "rs"), ("TF001", "tf"), ("TF002", "tf"), ("TF003", "tf"), ("TF004", "tf"), ("TF007", "tf"), ("TF012", "tf"), ("TF011", "tf"), ("TF023", "tf"),
     ("TIMEOUT001", "go"), ("TIMEOUT001", "js"), ("TIMEOUT001", "php"), ("TIMEOUT001", "py"), ("TIMEOUT001", "rb"), ("TIMEOUT001", "rs"), ("TLS001", "js"), ("TLS001", "php"), ("TLS001", "py"),
     ("TLS001", "rb"), ("TLS001", "rs"), ("TLS002", "cs"), ("TLS002", "go"), ("TLS002", "js"),
     ("TLS002", "php"), ("TLS002", "py"), ("TLS002", "rb"), ("TLS002", "rs"), ("TLS003", "js"),
@@ -23365,6 +23365,44 @@ class TestIssue211Jwt001Ruby(unittest.TestCase):
         code = "token = params[:token]\nJWT.decode(token, key, false)\n"
         hits = self._jwt001(code)
         self.assertEqual([h.line for h in hits], [2])
+
+
+class TestTf023(unittest.TestCase):
+    """Issue #1128: TF023 — aws_elasticache_replication_group with
+    at_rest_encryption_enabled = false fires, while true, an omitted
+    attribute, other resources, and comments stay silent."""
+
+    def test_issue1128_tf023(self):
+        sys.path.insert(0, ROOT)
+        import loophalt
+
+        def tf23(src):
+            with tempfile.NamedTemporaryFile(
+                    suffix=".tf", mode="w", delete=False) as tmp:
+                tmp.write(src)
+                path = tmp.name
+            try:
+                return [f for f in loophalt.scan_file(path)
+                        if f.rule_id == "TF023"]
+            finally:
+                os.unlink(path)
+
+        self.assertEqual(len(tf23(
+            'resource "aws_elasticache_replication_group" "cache" {\n'
+            '  replication_group_id = "cache"\n'
+            '  at_rest_encryption_enabled = false\n'
+            '}\n')), 1)
+        for clean in (
+            'resource "aws_elasticache_replication_group" "cache" {\n'
+            '  at_rest_encryption_enabled = true\n}\n',
+            'resource "aws_elasticache_replication_group" "cache" {\n'
+            '  replication_group_id = "cache"\n}\n',
+            'resource "aws_elasticache_replication_group" "cache" {\n'
+            '  # at_rest_encryption_enabled = false\n}\n',
+            'resource "aws_db_instance" "main" {\n'
+            '  at_rest_encryption_enabled = false\n}\n',
+        ):
+            self.assertEqual(tf23(clean), [])
 
 
 if __name__ == "__main__":

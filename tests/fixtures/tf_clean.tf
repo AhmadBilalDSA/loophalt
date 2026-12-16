@@ -74,3 +74,15 @@ resource "aws_lambda_function_url" "safe" {
   function_name      = "f"
   authorization_type = "AWS_IAM"
 }
+
+# At-rest encryption on, omitted (AWS default), and commented-out
+# false all stay silent.
+resource "aws_elasticache_replication_group" "encrypted" {
+  replication_group_id       = "encrypted"
+  at_rest_encryption_enabled = true
+}
+
+resource "aws_elasticache_replication_group" "default" {
+  replication_group_id = "default"
+  # at_rest_encryption_enabled = false
+}

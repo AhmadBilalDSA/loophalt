@@ -25448,6 +25448,39 @@ def rule_TF007(ctx):
     return out
 
 
+def rule_TF023(ctx):
+    """ElastiCache replication group with at-rest encryption off."""
+    out = []
+    in_group = False
+    depth = 0
+    for i, line in _iac_lines(ctx):
+        if re.search(
+                r'^\s*resource\s+"aws_elasticache_replication_group"'
+                r'\s+"[^"]+"\s*\{', line):
+            in_group = True
+            depth = line.count("{") - line.count("}")
+            continue
+        if in_group:
+            if re.search(r"^\s*at_rest_encryption_enabled\s*=\s*false\b",
+                         line):
+                out.append(ctx.hit(
+                    "TF023", "medium",
+                    "ElastiCache at-rest encryption disabled", i,
+                    "at_rest_encryption_enabled = false leaves cached "
+                    "data, snapshots and backups unencrypted on disk — "
+                    "anyone with storage-layer access reads session "
+                    "data and cached records directly.",
+                    "Set at_rest_encryption_enabled = true (the AWS "
+                    "default for new replication groups) and recreate "
+                    "existing unencrypted groups from an encrypted "
+                    "snapshot."))
+            depth += line.count("{") - line.count("}")
+            if depth <= 0:
+                in_group = False
+                depth = 0
+    return out
+
+
 def _yaml_scalar_text(text, quote=None):
     """Strip an inline comment without treating quoted # text as a comment."""
     pos = 0
@@ -26104,6 +26137,7 @@ RULES = [
     ("TF007", ("tf",), rule_TF007),
     ("TF012", ("tf",), rule_TF012),
     ("TF011", ("tf",), rule_TF011),
+    ("TF023", ("tf",), rule_TF023),
     ("KUB001", ("yaml",), rule_KUB001),
     ("KUB002", ("yaml",), rule_KUB002),
     ("KUB003", ("yaml",), rule_KUB003),
@@ -26163,7 +26197,7 @@ RULE_CWE = {
     # wildcard IAM (CWE-284), privileged containers (CWE-250),
     # unpinned images (CWE-829).
     "TF001": "CWE-732", "TF002": "CWE-200", "TF003": "CWE-311",
-    "TF004": "CWE-284", "TF007": "CWE-306", "TF012": "CWE-200", "TF011": "CWE-284", "KUB001": "CWE-250", "KUB002": "CWE-250",
+    "TF004": "CWE-284", "TF007": "CWE-306", "TF012": "CWE-200", "TF011": "CWE-284", "TF023": "CWE-311", "KUB001": "CWE-250", "KUB002": "CWE-250",
     "KUB003": "CWE-200", "KUB004": "CWE-829", "KUB007": "CWE-693", "KUB006": "CWE-250",
     "KUB016": "CWE-250",
     # SQL injection (CWE-89).

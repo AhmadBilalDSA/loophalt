@@ -59,3 +59,8 @@ resource "aws_lambda_function_url" "u" {
   function_name      = "f"
   authorization_type = "NONE"
 }
+
+resource "aws_elasticache_replication_group" "cache" {
+  replication_group_id        = "cache"
+  at_rest_encryption_enabled  = false
+}
