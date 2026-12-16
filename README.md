@@ -517,6 +517,8 @@ That writes one object per rule with `id`, `languages`, `severity`,
 | <a name="rule-gql001"></a>GQL001 | high | GraphQL query built from user input — interpolated `gql` template, `graphql()` / `gql()` call, or `client.execute()` with a dynamic query (JS/Python); literal and parameterised (variables) queries stay silent |
 | <a name="rule-hdr001"></a>HDR001 | medium | Missing security headers (Express/Flask/Go net/http/PHP request handlers/ASP.NET Core minimal APIs/Rust axum and actix-web; app-level heuristic, entrypoint files only except PHP — PHP fires on any request-handling file, with no entrypoint gate) |
 | <a name="rule-hdr002"></a>HDR002 | medium | Security header set with a weak value — HSTS max-age below one year or missing, CSP with 'unsafe-inline'/'unsafe-eval', X-Frame-Options other than DENY/SAMEORIGIN (Express/Flask/Go net/http/PHP header()/Rails response.headers/ASP.NET, Rust `insert_header`/`append_header`/`HeaderMap::insert`, app-level heuristic) |
+| <a name="rule-hdr001"></a>HDR001 | medium | Missing security headers (Express/Flask/Go net/http/PHP request handlers/ASP.NET Core minimal APIs/Rust axum and actix-web/Rails entrypoints; app-level heuristic, entrypoint files only except PHP — PHP fires on any request-handling file, with no entrypoint gate) |
+| <a name="rule-hdr002"></a>HDR002 | medium | Security header set with a weak value — HSTS max-age below one year or missing, CSP with 'unsafe-inline'/'unsafe-eval', X-Frame-Options other than DENY/SAMEORIGIN (Express/Flask/Go net/http/PHP header()/Rails response.headers, app-level heuristic) |
 | <a name="rule-ssti001"></a>SSTI001 | high | Server-side template injection — input used AS the template (EJS/Pug/Jinja2/Go templates/Twig/Ruby ERB/Rust Tera/Handlebars/C# RazorLight/Scriban) |
 | <a name="rule-cookie001"></a>COOKIE001 | medium | Cookie set without HttpOnly, or HttpOnly/Secure explicitly disabled (JS/Python/PHP/Rust, Rails `cookies[...]`, Go `http.Cookie`/`http.SetCookie`, ASP.NET `Response.Cookies.Append`/`CookieOptions`, `new Cookie`/`HttpCookie`, hand-built `Set-Cookie` header) |
 | <a name="rule-rand004"></a>RAND004 | medium | `rand()`/`mt_rand()`/`uniqid()` for tokens/secrets (PHP) |
@@ -975,7 +977,7 @@ loophalt/
 ├── README.md
 └── tests/
     ├── selftest.py        # python3 tests/selftest.py
-    └── fixtures/          # 81 fixtures (37 vulnerable + 36 clean + 8 other)
+    └── fixtures/          # 82 fixtures (38 vulnerable + 36 clean + 8 other)
 ```
 
 ## Contributing

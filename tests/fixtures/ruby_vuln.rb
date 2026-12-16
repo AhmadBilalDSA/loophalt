@@ -480,7 +480,6 @@ raw(xss005_bio) # XSS005 (tainted var) # XSS007
 raw(params[:name]) # XSS005 (direct source) # XSS007
 params[:comment].html_safe # XSS005 (direct source) # XSS007
 "<p>#{params[:name]}</p>".html_safe # XSS005 (interpolation) # XSS007
-
 # --- Issue #854: Rails controller sets weak security headers (HDR002) ---
 # An HSTS max-age below one year, a CSP with 'unsafe-inline', and an
 # X-Frame-Options value other than DENY / SAMEORIGIN.
@@ -560,3 +559,7 @@ File.read(File.join("uploads", File.basename(params[:f]))) # safe: basename
 
 # SSH001: SSH host-key verification disabled
 Net::SSH.start(host, user, verify_host_key: false)
+
+# NOTE (issue #356): the HDR001 Rails entrypoint cannot live in this
+# file — these header-name strings silence HDR001's file-wide
+# heuristic by design, so its entrypoint lives in hdr001_vuln.rb.

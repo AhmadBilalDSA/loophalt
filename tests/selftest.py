@@ -378,6 +378,7 @@ EXPECTED = {
     "blade_vuln.blade.php": {"XSS005"},
     "mail_php.php": {"CRLF002"},
     "hdr002_vuln.php": {"HDR002", "SEC002"},
+    "hdr001_vuln.rb": {"HDR001", "SEC002"},
     "mixed_vuln.py": {"SEC003", "SEC004", "SEC005", "PATH002", "CORS001",
                       "DBG001", "HDR002"},
     "v2_vuln.js": {"SSTI001", "COOKIE001", "TLS003", "CORS002", "CRLF001",
@@ -488,7 +489,7 @@ PINNED_MATRIX = {
     ("HDR001", "go"), ("HDR001", "js"), ("HDR001", "php"), ("HDR001", "py"),
     ("HDR001", "cs"), ("HDR001", "rs"),
     ("HDR002", "go"), ("HDR002", "js"), ("HDR002", "py"), ("HDR002", "php"), ("HDR002", "rb"), ("HDR002", "cs"), ("HDR002", "rs"), ("JWT001", "cs"), ("JWT001", "go"), ("JWT001", "js"), ("JWT001", "php"), ("JWT001", "py"),
-     ("JWT001", "rb"), ("JWT001", "rs"),
+     ("JWT001", "rb"), ("JWT001", "rs"), ("HDR001", "rb"),
     ("JWT002", "go"), ("JWT002", "js"), ("JWT002", "php"), ("JWT002", "py"),
     ("JWT002", "rb"), ("KUB001", "yaml"), ("KUB002", "yaml"), ("KUB003", "yaml"),
     ("KUB004", "yaml"), ("KUB007", "yaml"), ("KUB006", "yaml"), ("KUB016", "yaml"), ("KUB018", "yaml"), ("LDAP001", "js"), ("LDAP001", "php"), ("LDAP001", "py"), ("KUB019", "yaml"), ("KUB020", "yaml"),
@@ -3766,6 +3767,101 @@ class TestFixtures(unittest.TestCase):
             "<?php\n"
             "header('Location: /dashboard');\n"), [],
             "a Location: redirect alone must stay silent")
+    def test_issue356_hdr001_ruby(self):
+        """Issue #356: HDR001 ports to Ruby — a Rails entrypoint
+        (config.ru running the app, or config/application.rb
+        defining it) with no security-header protection anywhere
+        fires HDR001 exactly once, at the entrypoint line. The
+        secure_headers gem, an action_dispatch default_headers
+        config, force_ssl, or middleware setting a baseline header
+        silences it, as does a file that only mentions
+        Rails.application without starting or defining the app."""
+        sys.path.insert(0, ROOT)
+        import loophalt
+
+        def hdr001(source, name=None):
+            if name is None:
+                with tempfile.NamedTemporaryFile(
+                        suffix=".rb", mode="w", delete=False) as tmp:
+                    tmp.write(source)
+                    path = tmp.name
+            else:
+                tmpdir = tempfile.mkdtemp()
+                path = os.path.join(tmpdir, name)
+                with open(path, "w") as fh:
+                    fh.write(source)
+            try:
+                return [f for f in loophalt.scan_file(path)
+                        if f.rule_id == "HDR001"]
+            finally:
+                os.unlink(path)
+
+        # The issue's vulnerable config.ru example.
+        hits = hdr001(
+            "require_relative \"config/environment\"\n"
+            "run Rails.application\n")
+        self.assertEqual(len(hits), 1,
+                         "bare Rails config.ru must fire HDR001 exactly once")
+        self.assertEqual(hits[0].line, 2,
+                         "HDR001 must report at the run Rails.application line")
+        self.assertEqual(hits[0].severity, "medium")
+        # config/application.rb defines the app the same way.
+        hits = hdr001(
+            "module MyApp\n"
+            "  class Application < Rails::Application\n"
+            "    config.load_defaults 7.1\n"
+            "  end\n"
+            "end\n")
+        self.assertEqual(len(hits), 1,
+                         "bare Rails application class must fire HDR001 once")
+        self.assertEqual(hits[0].line, 2,
+                         "HDR001 must report at the Application class line")
+        # The same shape in a file actually named application.rb.
+        self.assertEqual(len(hdr001(
+            "module MyApp\n"
+            "  class Application < Rails::Application\n"
+            "  end\n"
+            "end\n", name="application.rb")), 1,
+            "config/application.rb must fire HDR001 once")
+        # The issue's clean example stays silent.
+        self.assertEqual(hdr001(
+            "config.force_ssl = true\n"
+            "config.action_dispatch.default_headers = {\n"
+            "  'X-Frame-Options' => 'SAMEORIGIN',\n"
+            "  'X-Content-Type-Options' => 'nosniff'\n"
+            "}\n"), [],
+            "Rails app with force_ssl and default headers must stay silent")
+        # The secure_headers gem counts as protection too.
+        self.assertEqual(hdr001(
+            "require_relative \"config/environment\"\n"
+            "SecureHeaders::Configuration.default do |config|\n"
+            "  config.csp = { default_src: %w('self') }\n"
+            "end\n"
+            "run Rails.application\n"), [],
+            "Rails app using the secure_headers gem must stay silent")
+        # Middleware setting a baseline header name silences the rule.
+        self.assertEqual(hdr001(
+            "headers['Content-Security-Policy'] = "
+            "\"default-src 'self'\"\n"
+            "run Rails.application\n"), [],
+            "Rails app with CSP-setting middleware must stay silent")
+        # force_ssl = false is not protection.
+        self.assertEqual(len(hdr001(
+            "config.force_ssl = false\n"
+            "run Rails.application\n")), 1,
+            "force_ssl = false must not silence HDR001")
+        # A file that only mentions Rails.application (routes, a lib
+        # helper) is not an entrypoint.
+        self.assertEqual(hdr001(
+            "Rails.application.routes.draw do\n"
+            "  root 'home#index'\n"
+            "end\n", name="routes.rb"), [],
+            "routes.rb must stay silent")
+        self.assertEqual(hdr001(
+            "def app_name\n"
+            "  Rails.application.class.module_parent_name\n"
+            "end\n"), [],
+            "a lib file merely mentioning Rails.application must stay silent")
 
     def test_issue854_hdr002_ruby_weak_header_values(self):
         """Issue #854: HDR002 ported to Ruby — a Rails controller

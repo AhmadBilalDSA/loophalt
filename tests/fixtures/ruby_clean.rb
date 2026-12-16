@@ -371,7 +371,6 @@ raw(escape(params[:name])) # safe: escaped first
 escape(params[:name]).html_safe # safe: escaped first
 # raw(params[:x]) in a comment must stay silent
 example = "raw(params[:x])" # safe: sink named inside a string
-
 # --- Issue #854: strong security-header values stay silent (HDR002-safe) ---
 class HeadersController < ApplicationController
   before_action :set_headers
@@ -441,3 +440,10 @@ File.read("uploads/#{File.basename(params[:file])}") # safe: basename in interpo
 
 # SSH001-safe: host-key verification on stays silent
 Net::SSH.start(host, user, verify_host_key: true)
+# --- Issue #356: Rails app with security headers configured (HDR001-safe) ---
+# force_ssl (HSTS) plus default headers silence the rule.
+config.force_ssl = true
+config.action_dispatch.default_headers = {
+  'X-Frame-Options' => 'SAMEORIGIN',
+  'X-Content-Type-Options' => 'nosniff'
+}
