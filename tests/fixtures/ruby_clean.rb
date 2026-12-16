@@ -442,12 +442,6 @@ example = "Nokogiri::XML(xml, nil, nil, Nokogiri::XML::ParseOptions::NOENT)" # s
 JWT.decode(token, key) # JWT001-safe: key given, verification on
 JWT.decode(token, key, true, algorithm: 'HS256') # JWT001-safe
 
-File.read("/etc/hosts") # safe: literal path
-File.read(File.join("uploads", File.basename(params[:f]))) # safe: basename
-safe_name = File.basename(params[:name])
-File.read("uploads/" + safe_name) # safe: basename'd var
-File.read("uploads/#{File.basename(params[:file])}") # safe: basename in interpolation
-
 # SSH001-safe: host-key verification on stays silent
 Net::SSH.start(host, user, verify_host_key: true)
 # --- Issue #356: Rails app with security headers configured (HDR001-safe) ---

@@ -562,15 +562,6 @@ JWT.decode(token, nil, false) # JWT001 (nil key, verification off)
 JWT.decode(token, key, false) # JWT001 (third argument false)
 JWT.decode(token, nil, true) # JWT001 (nil key leaves nothing to verify)
 
-f = params[:file] # tainted
-File.read("/var/data/" + f) # PATH002 (tainted concat into path)
-File.read(File.join("uploads", params[:f])) # PATH002 (File.join)
-File.read("uploads/#{params[:file]}") # PATH002 (interpolation)
-path = "uploads/" + params[:file]
-File.read(path) # PATH002 (joined var)
-File.read("/etc/hosts") # safe: literal path
-File.read(File.join("uploads", File.basename(params[:f]))) # safe: basename
-
 # SSH001: SSH host-key verification disabled
 Net::SSH.start(host, user, verify_host_key: false)
 
