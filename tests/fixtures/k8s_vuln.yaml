@@ -34,6 +34,8 @@ securityContext:
   runAsUser: 1000
   runAsGroup: 0
   fsGroup: 0
+  windowsOptions:
+    runAsUserName: ContainerAdministrator
 # KUB001-KUB003 flow form must keep firing.
 securityContext: {privileged: true, allowPrivilegeEscalation: true}
 spec: {hostIPC: true}
