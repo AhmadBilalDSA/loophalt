@@ -26041,6 +26041,82 @@ def rule_EXTRACT001(ctx):
     return out
 
 
+# PROXY002 (issue #1141): Django settings that trust forwarded headers.
+# The assignment must start a statement (so a read, an attribute write
+# like settings.USE_X_FORWARDED_HOST = True, an == comparison, or an
+# override_settings(...) keyword stays silent), and the file must look
+# like Django settings (a settings filename, or another known Django
+# setting assigned in it) -- a module that merely reads the values, or
+# a test that names them, is not configuring Django. Matching runs on
+# comment-blanked lines with string contents blanked too, so the names
+# in comments/strings/docstrings stay silent; the tuple value of
+# SECURE_PROXY_SSL_HEADER still shows its comma once its string
+# elements are blanked.
+_PROXY002_SETTINGS_MARKERS = (
+    "ALLOWED_HOSTS", "INSTALLED_APPS", "MIDDLEWARE", "DATABASES",
+    "ROOT_URLCONF", "WSGI_APPLICATION", "ASGI_APPLICATION", "TEMPLATES",
+    "STATIC_URL", "STATIC_ROOT", "MEDIA_URL", "MEDIA_ROOT",
+    "AUTH_USER_MODEL", "SECRET_KEY", "DEBUG", "TIME_ZONE",
+    "LANGUAGE_CODE", "USE_TZ", "DEFAULT_AUTO_FIELD",
+    "SESSION_COOKIE_SECURE", "CSRF_COOKIE_SECURE", "SECURE_SSL_REDIRECT",
+    "X_FRAME_OPTIONS", "APPEND_SLASH", "USE_I18N",
+)
+_PROXY002_MARKER_RE = re.compile(
+    r"(?:^|;)\s*(?:" + "|".join(_PROXY002_SETTINGS_MARKERS) +
+    r")\s*(?::[^=;]+)?=(?!=)")
+_PROXY002_HOST_RE = re.compile(
+    r"(?:^|;)\s*USE_X_FORWARDED_HOST\s*(?::[^=;]+)?=(?!=)"
+    r"\s*\(?\s*True\b")
+_PROXY002_SSL_RE = re.compile(
+    r"(?:^|;)\s*SECURE_PROXY_SSL_HEADER\s*(?::[^=;]+)?=(?!=)"
+    r"\s*[\(\[]\s*(?:,|[^\s\)\]])")
+
+
+def rule_PROXY002(ctx):
+    """Django USE_X_FORWARDED_HOST / SECURE_PROXY_SSL_HEADER trust
+    client-supplied forwarded headers (issue #1141)."""
+    code = [_blank_strings_keep_interp(line, "py") for line in ctx.lines]
+    base = os.path.basename(ctx.path or "").lower()
+    if "settings" not in base and not any(
+            _PROXY002_MARKER_RE.search(line) for line in code):
+        return []
+    out = []
+    for i, line in enumerate(code, 1):
+        if _PROXY002_HOST_RE.search(line):
+            out.append(ctx.hit(
+                "PROXY002", "high",
+                "Django USE_X_FORWARDED_HOST trusts X-Forwarded-Host",
+                i,
+                "USE_X_FORWARDED_HOST = True makes Django build "
+                "absolute URLs -- password-reset links included -- "
+                "from the client-supplied X-Forwarded-Host header. "
+                "Unless a proxy in front overwrites that header, an "
+                "attacker controls the host in reset emails and "
+                "other generated links (host-header poisoning).",
+                "Remove USE_X_FORWARDED_HOST (or set it to False) and "
+                "list the real hosts in ALLOWED_HOSTS. Keep it only "
+                "behind a proxy that strips/overwrites client-supplied "
+                "X-Forwarded-Host before the request reaches Django."))
+        if _PROXY002_SSL_RE.search(line):
+            out.append(ctx.hit(
+                "PROXY002", "high",
+                "Django SECURE_PROXY_SSL_HEADER trusts "
+                "X-Forwarded-Proto",
+                i,
+                "SECURE_PROXY_SSL_HEADER makes Django decide whether "
+                "a request is secure from the client-supplied "
+                "X-Forwarded-Proto header. Unless a proxy in front "
+                "overwrites that header, an attacker can make plain "
+                "HTTP look like HTTPS (or the reverse), defeating "
+                "secure-cookie and redirect logic that trusts "
+                "request.is_secure().",
+                "Remove SECURE_PROXY_SSL_HEADER (leave it unset/None) "
+                "unless Django sits behind a proxy that strips/"
+                "overwrites client-supplied X-Forwarded-Proto; only "
+                "then is trusting the header safe."))
+    return out
+
+
 # ---------------------------------------------------------------------------
 # Rule registry
 
@@ -26195,6 +26271,7 @@ RULES = [
     ("KUB016", ("yaml",), rule_KUB016),
     ("XPATH001", ("js", "py", "php", "rb", "cs", "rs"), rule_XPATH001),
     ("SES001", ("php", "py", "rb", "rs"), rule_SES001),
+    ("PROXY002", ("py",), rule_PROXY002),
 
 ]
 
@@ -26319,6 +26396,9 @@ RULE_CWE = {
     "CMP001": "CWE-208",
     # Session fixation (CWE-384).
     "SES001": "CWE-384",
+    # Forwarded-header trust / host-header poisoning (CWE-345,
+    # matching the Express trust-proxy rule in flight as PROXY001).
+    "PROXY002": "CWE-345",
 }
 
 
