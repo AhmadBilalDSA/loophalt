@@ -295,3 +295,12 @@ function dispatchGuarded(req) {
   if (!DISP_ALLOWED.includes(op)) return;
   dispHandlers[op](); // DISP001-safe: exit guard
 }
+
+// --- Issue #1011: CSRF002 safe counterparts (must stay silent) ---
+app.use(csrf({ ignoreMethods: ['GET', 'HEAD', 'OPTIONS'] })); // CSRF002-safe: default safe list
+app.use(csrf({
+  ignoreMethods: ['GET', 'HEAD', 'OPTIONS'],
+})); // CSRF002-safe: multi-line safe list
+// app.use(csurf({ ignoreMethods: ['POST'] })); // CSRF002-safe: commented out
+/* app.use(csurf({ ignoreMethods: ['POST'] })); */
+const csrf002Example = "csurf({ ignoreMethods: ['POST'] })"; // CSRF002-safe: quoted example

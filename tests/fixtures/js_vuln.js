@@ -409,3 +409,9 @@ app.get('/run', (req, res) => {
   dispHandlers[op].call(null); // DISP001 (.call)
   res.send('ok');
 });
+
+// --- Issue #1011: CSRF002 — csurf configured to skip state-changing methods ---
+const csurf = require('csurf');
+app.use(csurf({ ignoreMethods: ['GET', 'POST', 'PUT', 'DELETE'] })); // CSRF002
+const { doubleCsrf } = require('csrf-csrf');
+const csrfProtection1011 = doubleCsrf({ ignoredMethods: ['GET', 'PATCH'] }); // CSRF002
