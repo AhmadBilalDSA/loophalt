@@ -390,7 +390,7 @@ EXPECTED = {
     "v2_vuln.go": {"SSTI001", "CORS002", "CMP001", "XSS005", "HDR002", "CRLF001"},
     "ruby_vuln.rb": {"SEC006", "CMD005", "EVAL004", "EVAL007", "SQLI005", "DESER003", "RAND005", "CRY001", "CRY002", "CRY003", "MASS001",
                      "DISP001", "REDIR001", "CLEAR001", "TLS001", "JWT002", "PATH001", "ERR001", "LDAP001", "TLS002", "TLS003", "CRLF001",
-                     "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "CRY004", "CRY006", "CRY007", "REDOS001", "ZIP001", "LOG001", "LOG002", "SSRF001", "XPATH001", "XSS007", "REDOS002", "TIMEOUT001", "UPL001", "BIND001", "SSTI001", "CORS001", "CORS002", "CSRF002", "DBG001", "AUTH001", "CMP001", "SEC007", "COOKIE001", "XSS005", "HDR002", "CRY008", "CRY009", "CRY010", "CRY011", "SES001", "XXE001", "JWT001"},
+                     "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "CRY004", "CRY006", "CRY007", "REDOS001", "ZIP001", "LOG001", "LOG002", "SSRF001", "XPATH001", "XSS007", "REDOS002", "TIMEOUT001", "UPL001", "BIND001", "SSTI001", "CORS001", "CORS002", "CSRF002", "DBG001", "AUTH001", "CMP001", "SEC007", "COOKIE001", "XSS005", "HDR002", "CRY008", "CRY009", "CRY010", "CRY011", "SES001", "XXE001", "JWT001", "TMO001"},
     "ruby_vuln.erb": {"CMD005", "SQLI005", "EVAL004", "DESER003", "RAND005", "XSS007", "SSTI001", "MASS001", "XSS005"},    "cs_vuln.cs": {"CRY004", "CRY005", "SEC006", "CMD006", "SQLI006", "XSS008", "DESER004", "TLS005", "LOG001",
                    "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "CRY001", "CRY002", "CRY003",
                    "CRY006", "CRY007", "AUTH001", "NOSQL001", "EXC001", "LDAP001", "UPL001", "PATH002", "REDIR001", "JWT001", "SSRF001", "BIND001", "JWT002", "TIMEOUT001", "XPATH001", "XXE001", "TLS002", "CLEAR001", "LOG002", "CMP001", "DBG001", "CRLF001", "ZIP001", "PERM001", "DESER001", "ASSERT001", "DISP001", "XSS005", "DOS001", "SSH001", "CORS002", "SSTI001", "SEC007", "ERR001", "CRY008", "CRY009", "CRY010", "CRY011", "REDOS001", "CSRF001", "REDOS002", "HDR002", "REDOS003", "EVAL001", "COOKIE001", "CORS001"},
@@ -527,7 +527,7 @@ PINNED_MATRIX = {
     ("TLS002", "php"), ("TLS002", "py"), ("TLS002", "rb"), ("TLS002", "rs"), ("TLS003", "js"),
     ("TLS003", "php"), ("TLS003", "py"), ("TLS003", "rb"), ("TLS003", "rs"),
     ("TLS004", "go"),
-    ("TLS005", "cs"), ("TLS006", "js"), ("TLS006", "py"), ("TMO001", "go"), ("TMO001", "js"), ("TMO001", "py"), ("TMO001", "rs"), ("UPL001", "cs"), ("UPL001", "go"), ("UPL001", "js"),
+    ("TLS005", "cs"), ("TLS006", "js"), ("TLS006", "py"), ("TMO001", "go"), ("TMO001", "js"), ("TMO001", "py"), ("TMO001", "rs"), ("TMO001", "rb"), ("UPL001", "cs"), ("UPL001", "go"), ("UPL001", "js"),
     ("UPL001", "php"), ("UPL001", "py"), ("UPL001", "rb"), ("XPATH001", "js"), ("XPATH001", "php"),
     ("XPATH001", "py"), ("XPATH001", "rb"), ("XSS001", "js"), ("XSS002", "js"), ("XSS003", "js"),
     ("XSS004", "php"), ("XSS005", "cs"), ("XSS005", "go"), ("XSS005", "js"), ("XSS005", "php"), ("XSS005", "py"), ("XSS005", "rb"), ("XSS005", "rs"), ("XSS006", "py"),
@@ -8900,6 +8900,63 @@ class TestFixtures(unittest.TestCase):
                 "import subprocess\n"
                 "subprocess.run([\"gunicorn\", "
                 "\"--graceful-timeout\", \"0\", \"app:app\"])\n"):
+            self.assertEqual(tmo_findings(src), [],
+                             f"must stay silent: {src!r}")
+
+    def test_tmo001_rb(self):
+        """Issue #1137: TMO001 ported to Ruby — timeout 0 in a
+        Unicorn config context (other Unicorn directives alongside
+        it, or a unicorn-named config file) fires; a finite timeout,
+        a later finite timeout overriding an earlier zero, a bare
+        timeout call in ordinary application code, and the directive
+        named only in a comment or a string stay silent."""
+        sys.path.insert(0, ROOT)
+        import loophalt
+
+        def tmo_findings(src, name="app.rb"):
+            with tempfile.TemporaryDirectory() as tmp:
+                path = os.path.join(tmp, name)
+                with open(path, "w") as fh:
+                    fh.write(src)
+                return [f for f in loophalt.scan_file(path)
+                        if f.rule_id == "TMO001"]
+
+        # The issue's vulnerable snippet.
+        bare = tmo_findings(
+            "worker_processes 4\n"
+            "timeout 0\n"
+            "preload_app true\n")
+        self.assertEqual(len(bare), 1,
+                         "Unicorn timeout 0 must fire exactly once")
+        self.assertEqual(bare[0].line, 2)
+        self.assertEqual(bare[0].severity, "medium",
+                         "TMO001 must be medium")
+
+        # Parenthesised form, listen as the only other directive,
+        # and a unicorn-named config file on its own.
+        for src, name in (
+                ("worker_processes 4\ntimeout(0)\n", "app.rb"),
+                ("listen 8080\ntimeout 0\n", "app.rb"),
+                ("timeout 0\n", "unicorn.rb"),
+                ("timeout 30\ntimeout 0\npreload_app true\n",
+                 "app.rb")):
+            self.assertEqual(len(tmo_findings(src, name)), 1,
+                             f"must fire: {src!r} ({name})")
+
+        # Silent: finite timeouts, a later finite timeout overriding
+        # the zero, no Unicorn context, and the directive named only
+        # in a comment or a string.
+        for src in (
+                "worker_processes 4\ntimeout 30\npreload_app true\n",
+                "worker_processes 4\ntimeout 0\ntimeout 30\n",
+                "timeout 0\n",
+                "def fetch\n  timeout 0\nend\n",
+                "worker_processes 4\n# timeout 0\npreload_app true\n",
+                "worker_processes 4\n"
+                "note = \"timeout 0 disables it\"\npreload_app true\n",
+                "worker_processes 4\ntimeout = 0\npreload_app true\n",
+                "worker_processes 4\nconfig.timeout 0\n"
+                "preload_app true\n"):
             self.assertEqual(tmo_findings(src), [],
                              f"must stay silent: {src!r}")
 

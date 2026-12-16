@@ -540,3 +540,8 @@ rexml_doc4 = REXML::Document.new( # XXE001 (multi-line)
 JWT.decode(token, nil, false) # JWT001 (nil key, verification off)
 JWT.decode(token, key, false) # JWT001 (third argument false)
 JWT.decode(token, nil, true) # JWT001 (nil key leaves nothing to verify)
+
+# --- Issue #1137: Unicorn timeout 0 disables the worker timeout ---
+worker_processes 4
+timeout 0 # TMO001 (worker timeout disabled)
+preload_app true
