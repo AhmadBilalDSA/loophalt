@@ -18276,7 +18276,7 @@ _LDAP_SINKS = {
     "py": re.compile(r"\.(search_s|search_ext_s|search|search_ext)\s*\("),
     "php": re.compile(r"\bldap_search\s*\(|\bldap_list\s*\(|\bldap_read\s*\("),
     "rb": re.compile(r"\.search\s*\("),
-    "go": r"\bNewSearchRequest\s*\(",
+    "go": re.compile(r"\bNewSearchRequest\s*\("),
 }
 
 # A bare ".search(" only counts as an LDAP sink when the file actually

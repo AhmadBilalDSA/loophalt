@@ -548,6 +548,9 @@ PINNED_MATRIX = {
     ("XPATH001", "rs"),
     ("XPATH001", "go"),
     ("XXE001", "cs"),
+    ("CRY005", "rb"),
+    ("LDAP001", "go"),
+    ("DESER001", "go"),
 }
 
 EXEMPT_MATRIX = {
