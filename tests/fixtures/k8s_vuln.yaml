@@ -64,3 +64,5 @@ ports:
   procMount: Unmasked
   windowsOptions:
     hostProcess: true
+  seLinuxOptions:
+    type: spc_t

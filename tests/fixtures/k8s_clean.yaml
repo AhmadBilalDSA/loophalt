@@ -81,3 +81,20 @@ ports:
     hostProcess: false
     # hostProcess: true
 note: "windowsOptions: hostProcess: true"
+  seLinuxOptions:
+    type: container_t
+
+# KUB017-safe (issue #1114): the unsafe types only as commented-out
+# text and inside a ConfigMap data: string — both must stay silent.
+# securityContext:
+#   seLinuxOptions:
+#     type: spc_t
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: example
+data:
+  example: |
+    securityContext:
+      seLinuxOptions:
+        type: unconfined_t

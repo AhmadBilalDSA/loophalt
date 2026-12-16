@@ -30258,6 +30258,49 @@ def rule_KUB013(ctx):
     return out
 
 
+def rule_KUB017(ctx):
+    """Kubernetes seLinuxOptions type spc_t / unconfined_t."""
+    out = []
+    unsafe = {"spc_t", "unconfined_t"}
+    # Flow form: seLinuxOptions: {type: spc_t} (also nested inside a
+    # flow securityContext). The type key must be a flow-mapping key
+    # (after { or ,), so a type: named inside a quoted string value
+    # of some other key cannot fire.
+    flow_type = (r"(?:^|[,{]\s*)[\"']?type[\"']?\s*:\s*"
+                 r"[\"']?(?:spc_t|unconfined_t)[\"']?\s*(?=[,}])")
+    for number, path, value in _yaml_block_values(ctx):
+        # Block form: seLinuxOptions: / type: spc_t. Going through
+        # _yaml_block_values keeps commented-out lines, quoted
+        # strings and ConfigMap data: text blocks silent, and a
+        # type: under any other parent (seccompProfile, a Service)
+        # does not match the path.
+        block = (path[-2:] == ("seLinuxOptions", "type")
+                 and value.strip("\"'") in unsafe)
+        flow = False
+        if path[-1] == "seLinuxOptions" and value.startswith("{"):
+            flow = re.search(flow_type, value) is not None
+        elif path[-1] == "securityContext" and value.startswith("{"):
+            flow = re.search(
+                r"\bseLinuxOptions\s*:\s*\{[^{}]*?"
+                r"[\"']?type[\"']?\s*:\s*"
+                r"[\"']?(?:spc_t|unconfined_t)[\"']?\s*(?=[,}])",
+                value) is not None
+        if block or flow:
+            out.append(ctx.hit(
+                "KUB017", "high",
+                "Kubernetes seLinuxOptions type disables SELinux "
+                "confinement (spc_t / unconfined_t)", number,
+                "seLinuxOptions type spc_t (the super-privileged "
+                "container type) or unconfined_t runs the container "
+                "effectively unconfined by SELinux, so a compromised "
+                "process is no longer separated from host files and "
+                "other containers by mandatory access control.",
+                "Remove the seLinuxOptions type (or set a restricted "
+                "type such as container_t) so the container stays "
+                "under SELinux confinement."))
+    return out
+
+
 def rule_KUB001(ctx):
     """Privileged container."""
     out = []
@@ -31140,6 +31183,7 @@ RULES = [
     ("WS001", ("go",), rule_WS001),
     ("GHA001", ("yaml",), rule_GHA001),
     ("GHA002", ("yaml",), rule_GHA002),
+    ("KUB017", ("yaml",), rule_KUB017),
 
 ]
 
@@ -31203,6 +31247,7 @@ RULE_CWE = {
     # GitHub Actions (issue #931): untrusted PR code run with a write
     # token (CWE-829), script injection into run: (CWE-78).
     "GHA001": "CWE-829", "GHA002": "CWE-78",
+    "KUB017": "CWE-693",
     # SQL injection (CWE-89).
     "SQLI001": "CWE-89", "SQLI002": "CWE-89", "SQLI003": "CWE-89",
     "SQLI004": "CWE-89", "SQLI005": "CWE-89", "SQLI006": "CWE-89", "SQLI007": "CWE-89",
