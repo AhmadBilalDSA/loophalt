@@ -617,3 +617,38 @@ fn header_from_args(headers: &mut HeaderMap) {
         .append_header(("X-User", format!("hi {}", next))) // CRLF001
         .finish();
 }
+
+// rhai Engine eval / run / compile on dynamic input (issue #914).
+fn eval_user_script(engine: &rhai::Engine, code: String) {
+    let _a = engine.eval::<i64>(&code).unwrap(); // EVAL001 (issue example: param script)
+    let _b = engine.run(&code).unwrap(); // EVAL001 (run on a param)
+    let _c = engine.compile(&code).unwrap(); // EVAL001 (compile on a param)
+    let _d = engine.eval_expression::<i64>(&code).unwrap(); // EVAL001 (eval_expression on a param)
+    let tainted = std::env::args().nth(15).unwrap(); // tainted
+    let _e = engine.eval::<String>(&tainted).unwrap(); // EVAL001 (tainted var)
+    let _f = engine.eval::<i64>(&format!("1 + {}", tainted)).unwrap(); // EVAL001 (format!)
+    let script = format!("1 + {}", tainted); // formatted
+    let _g = engine.eval::<i64>(&script).unwrap(); // EVAL001 (formatted var)
+    let _h = engine.eval::<i64>(&("1 + ".to_string() + &tainted)).unwrap(); // EVAL001 (concat)
+    let _i = engine.eval::<i64>(&std::env::args().nth(16).unwrap()).unwrap(); // EVAL001 (direct source)
+    let _j = engine.eval::<i64>( // EVAL001 (multiline call)
+        &code,
+    ).unwrap();
+    let _k = engine.eval::<i64>(&code.as_str()).unwrap(); // EVAL001 (as_str view)
+    let _l = rhai::Engine::new().eval::<i64>(&code).unwrap(); // EVAL001 (inline Engine::new chain)
+    let _m = engine.eval::<i64>("40 + 2").unwrap(); // safe: literal script
+    let _n = engine.eval::<i64>(r#"40 + 2"#).unwrap(); // safe: raw-string literal script
+    let fixed = "40 + 2";
+    let _o = engine.eval::<i64>(&fixed).unwrap(); // safe: variable holding a literal
+    let _p = engine.eval::<i64>(&format!("40 + 2")).unwrap(); // safe: format! with no interpolation
+    let _ = (_a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p);
+}
+
+fn eval_on_owned_engine() {
+    use rhai::Engine;
+    let mut engine = Engine::new();
+    let code = std::env::args().nth(17).unwrap(); // tainted
+    let _a = engine.eval::<i64>(&code).unwrap(); // EVAL001 (owned Engine::new var)
+    let _b = engine.eval::<i64>("40 + 2").unwrap(); // safe: literal script
+    let _ = (_a, _b);
+}
