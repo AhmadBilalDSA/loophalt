@@ -355,7 +355,7 @@ EXPECTED = {
     # path argument to a file sink counts as user-influenced there.
     "mktemp_vuln.js": {"PATH003", "PATH001"},
     "mktemp_vuln.php": {"PATH003", "PATH001"},
-    "tf_vuln.tf": {"SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", "TF001", "TF002", "TF003", "TF004", "TF007", "TF012", "TF011", "TF016", "TF020", "TF021", "TF022"},
+    "tf_vuln.tf": {"SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", "TF001", "TF002", "TF003", "TF004", "TF007", "TF012", "TF011", "TF016", "TF020", "TF021", "TF022", "TF024"},
     "k8s_vuln.yaml": {"KUB016", "KUB006", "KUB007", "KUB001", "KUB002", "KUB003", "KUB004", "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", "KUB018", "KUB019"},
     "go_vuln.go": {"SEC006", "SEC001", "SEC002", "SEC005", "SQLI003", "CMD003", "CRY003", "CRY004", "RAND003",
                    "TLS004", "TLS002", "REDOS001", "LOG001", "LOG002", "XSS005", "AUTH001",
@@ -518,7 +518,7 @@ PINNED_MATRIX = {
     ("SSH001", "rs"), ("SSH001", "cs"),
     ("SSRF001", "go"), ("SSRF001", "js"), ("SSRF001", "php"), ("SSRF001", "py"),
     ("SSRF001", "rb"), ("SSRF001", "cs"), ("SSRF001", "rs"), ("SSTI001", "cs"), ("SSTI001", "go"), ("SSTI001", "js"), ("SSTI001", "php"),
-    ("SSTI001", "py"), ("SSTI001", "rb"), ("SSTI001", "rs"), ("TF001", "tf"), ("TF002", "tf"), ("TF003", "tf"), ("TF004", "tf"), ("TF007", "tf"), ("TF012", "tf"), ("TF011", "tf"), ("TF016", "tf"), ("TF020", "tf"), ("TF021", "tf"), ("TF022", "tf"),
+    ("SSTI001", "py"), ("SSTI001", "rb"), ("SSTI001", "rs"), ("TF001", "tf"), ("TF002", "tf"), ("TF003", "tf"), ("TF004", "tf"), ("TF007", "tf"), ("TF012", "tf"), ("TF011", "tf"), ("TF016", "tf"), ("TF020", "tf"), ("TF021", "tf"), ("TF022", "tf"), ("TF024", "tf"),
     ("TIMEOUT001", "go"), ("TIMEOUT001", "js"), ("TIMEOUT001", "php"), ("TIMEOUT001", "py"), ("TIMEOUT001", "rb"), ("TIMEOUT001", "rs"), ("TLS001", "js"), ("TLS001", "php"), ("TLS001", "py"),
     ("TLS001", "rb"), ("TLS001", "rs"), ("TLS002", "cs"), ("TLS002", "go"), ("TLS002", "js"),
     ("TLS002", "php"), ("TLS002", "py"), ("TLS002", "rb"), ("TLS002", "rs"), ("TLS003", "js"),
@@ -22884,6 +22884,77 @@ class TestIssue1127Tf022(unittest.TestCase):
             '  public_network_access_enabled = false\n'
             '}\n'
             'public_network_access_enabled = true\n')), 0)
+
+
+class TestTf024(unittest.TestCase):
+    """Issue #1129: TF024 — google_sql_database_instance with an
+    authorized_networks value of 0.0.0.0/0 (or ::/0) fires, while a
+    scoped CIDR, unrelated resources/attributes and comments stay
+    silent."""
+
+    def test_issue1129_tf024(self):
+        sys.path.insert(0, ROOT)
+        import loophalt
+
+        def tf24(src):
+            with tempfile.NamedTemporaryFile(
+                    suffix=".tf", mode="w", delete=False) as tmp:
+                tmp.write(src)
+                path = tmp.name
+            try:
+                return [f for f in loophalt.scan_file(path)
+                        if f.rule_id == "TF024"]
+            finally:
+                os.unlink(path)
+
+        def instance(networks):
+            return (
+                'resource "google_sql_database_instance" "db" {\n'
+                '  settings {\n'
+                '    ip_configuration {\n'
+                '      ipv4_enabled = true\n'
+                + networks +
+                '    }\n'
+                '  }\n'
+                '}\n')
+
+        # The issue's snippet.
+        hits = tf24(instance(
+            '      authorized_networks {\n'
+            '        value = "0.0.0.0/0"\n'
+            '      }\n'))
+        self.assertEqual(len(hits), 1)
+        self.assertEqual(hits[0].severity, "high")
+        # IPv6 wildcard fires too.
+        self.assertEqual(len(tf24(instance(
+            '      authorized_networks {\n'
+            '        value = "::/0"\n'
+            '      }\n'))), 1)
+        # A scoped CIDR stays silent.
+        self.assertEqual(len(tf24(instance(
+            '      authorized_networks {\n'
+            '        name  = "office"\n'
+            '        value = "203.0.113.0/24"\n'
+            '      }\n'))), 0)
+        # Commented-out block stays silent.
+        self.assertEqual(len(tf24(instance(
+            '      # authorized_networks {\n'
+            '      #   value = "0.0.0.0/0"\n'
+            '      # }\n'))), 0)
+        # value outside authorized_networks stays silent.
+        self.assertEqual(len(tf24(
+            'resource "google_sql_database_instance" "db" {\n'
+            '  settings {\n'
+            '    value = "0.0.0.0/0"\n'
+            '  }\n'
+            '}\n')), 0)
+        # The same shape under an unrelated resource stays silent.
+        self.assertEqual(len(tf24(
+            'resource "google_compute_instance" "vm" {\n'
+            '  authorized_networks {\n'
+            '    value = "0.0.0.0/0"\n'
+            '  }\n'
+            '}\n')), 0)
 
 
 class TestDisp001Rs(unittest.TestCase):

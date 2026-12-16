@@ -18,7 +18,7 @@ This project is tested with BrowserStack.
 **Loophalt** is a zero-dependency static security scanner that finds the holes
 in your code — hardcoded secrets, SQL injection, XSS, command injection, weak
 crypto and more — across **JavaScript/TypeScript, Python, Go, PHP, Ruby, Rust, C#
-and Dockerfiles, plus Terraform and Kubernetes manifests**. 145 rules, taint tracking, SARIF output — one Python file, no dependencies, no network calls.
+and Dockerfiles, plus Terraform and Kubernetes manifests**. 146 rules, taint tracking, SARIF output — one Python file, no dependencies, no network calls.
 It also explains *why* each finding matters, suggests a fix, and can print
 mechanical fix suggestions as diffs without ever touching your files.
 
@@ -563,6 +563,7 @@ That writes one object per rule with `id`, `languages`, `severity`,
 | <a name="rule-tf020"></a>TF020 | high | Terraform: Redshift cluster publicly accessible (`publicly_accessible = true`) |
 | <a name="rule-tf021"></a>TF021 | medium | Terraform: CloudFront `viewer_protocol_policy = "allow-all"` allows cleartext HTTP |
 | <a name="rule-tf022"></a>TF022 | high | Terraform: Azure SQL server allows public network access (`public_network_access_enabled = true` on `azurerm_mssql_server`) |
+| <a name="rule-tf024"></a>TF024 | high | Terraform: Cloud SQL `authorized_networks` open to `0.0.0.0/0` |
 | <a name="rule-kub001"></a>KUB001 | high | Kubernetes: privileged container (`privileged: true`) |
 | <a name="rule-kub002"></a>KUB002 | medium | Kubernetes: `allowPrivilegeEscalation: true` |
 | <a name="rule-kub003"></a>KUB003 | medium | Kubernetes: pod shares a host namespace (`hostNetwork`/`hostPID`/`hostIPC`) |

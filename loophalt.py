@@ -25844,6 +25844,90 @@ def rule_TF022(ctx):
     return out
 
 
+def rule_TF024(ctx):
+    """Cloud SQL authorized_networks open to the whole internet."""
+    if ctx.lang != "tf":
+        return []
+    out = []
+    value_pat = re.compile(
+        r'\bvalue\s*=\s*"(?:0\.0\.0\.0/0|::/0)"')
+    depth = 0
+    resource_base = None
+    auth_base = None
+    for i, line in _iac_lines(ctx):
+        # Drop string literals and trailing comments for the block
+        # structure, so quoted or commented-out braces cannot open
+        # or close a block.
+        code = re.sub(r'"(?:\\.|[^"\\])*"', '""', line)
+        code = re.sub(r"'(?:\\.|[^'\\])+'", "''", code)
+        code = re.split(r"#|//", code, 1)[0]
+        if resource_base is None:
+            m = re.search(
+                r'^\s*resource\s+"google_sql_database_instance"'
+                r'\s+"[^"]+"\s*\{', line)
+            if m:
+                resource_base = depth
+        if resource_base is not None and auth_base is None:
+            m = re.search(r"\bauthorized_networks\s*\{", code)
+            if m:
+                before = code[:m.start()]
+            elif re.search(
+                    r'\bdynamic\s+"authorized_networks"\s*\{', line):
+                before = code.rsplit("{", 1)[0]
+            else:
+                before = None
+            if before is not None:
+                # Brace depth just outside the authorized_networks
+                # block, counting any blocks opened earlier on the
+                # same line.
+                auth_base = (depth + before.count("{")
+                             - before.count("}"))
+        if resource_base is not None and auth_base is not None:
+            m = value_pat.search(line)
+            if m:
+                # The match must be real code: not inside a string
+                # literal and not after a comment marker.
+                prefix = line[:m.start()]
+                in_string = False
+                commented = False
+                pos = 0
+                while pos < len(prefix):
+                    char = prefix[pos]
+                    if in_string:
+                        if char == "\\":
+                            pos += 1
+                        elif char == '"':
+                            in_string = False
+                    elif char == '"':
+                        in_string = True
+                    elif char == "#":
+                        commented = True
+                        break
+                    pos += 1
+                if not in_string and not commented:
+                    out.append(ctx.hit(
+                        "TF024", "high",
+                        "Cloud SQL authorized network open to "
+                        "0.0.0.0/0", i,
+                        "An authorized_networks value of 0.0.0.0/0 "
+                        "(or ::/0) accepts database connections from "
+                        "the whole internet \u2014 the database "
+                        "password becomes the only barrier against "
+                        "scanning and credential attacks.",
+                        "Restrict authorized_networks to the specific "
+                        "CIDR ranges that legitimately connect "
+                        "(office, VPN, application egress), or use "
+                        "private IP / Cloud SQL Auth Proxy instead "
+                        "of a public authorized network."))
+        depth += code.count("{") - code.count("}")
+        if auth_base is not None and depth <= auth_base:
+            auth_base = None
+        if resource_base is not None and depth <= resource_base:
+            resource_base = None
+            auth_base = None
+    return out
+
+
 def _yaml_scalar_text(text, quote=None):
     """Strip an inline comment without treating quoted # text as a comment."""
     pos = 0
@@ -26565,6 +26649,7 @@ RULES = [
     ("TF020", ("tf",), rule_TF020),
     ("TF021", ("tf",), rule_TF021),
     ("TF022", ("tf",), rule_TF022),
+    ("TF024", ("tf",), rule_TF024),
     ("KUB001", ("yaml",), rule_KUB001),
     ("KUB002", ("yaml",), rule_KUB002),
     ("KUB003", ("yaml",), rule_KUB003),
@@ -26626,7 +26711,7 @@ RULE_CWE = {
     # wildcard IAM (CWE-284), privileged containers (CWE-250),
     # unpinned images (CWE-829).
     "TF001": "CWE-732", "TF002": "CWE-200", "TF003": "CWE-311",
-    "TF004": "CWE-284", "TF007": "CWE-306", "TF012": "CWE-200", "TF011": "CWE-284", "TF016": "CWE-311", "KUB001": "CWE-250", "KUB002": "CWE-250", "TF020": "CWE-200", "TF021": "CWE-319", "TF022": "CWE-200",
+    "TF004": "CWE-284", "TF007": "CWE-306", "TF012": "CWE-200", "TF011": "CWE-284", "TF016": "CWE-311", "KUB001": "CWE-250", "KUB002": "CWE-250", "TF020": "CWE-200", "TF021": "CWE-319", "TF022": "CWE-200", "TF024": "CWE-200",
     "KUB003": "CWE-200", "KUB004": "CWE-829", "KUB007": "CWE-693", "KUB006": "CWE-250",
     "KUB016": "CWE-250", "KUB018": "CWE-250", "KUB019": "CWE-250",
     # SQL injection (CWE-89).
