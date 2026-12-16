@@ -366,7 +366,7 @@ EXPECTED = {
                    "SSRF001", "PATH001", "PATH002",
                    "CRY001", "CRY002", "SEC003", "SEC004", "REDIR001", "EVAL001", "JWT001",
                    "DBG001", "PPROF001", "REDOS002", "CSRF001", "CRY006", "DOS001", "TMO001",
-                   "ZIP001", "NOSQL001", "CLEAR001", "EXC001", "CRY007", "MASS001", "PLG001", "DISP001", "CRY008", "CRY009", "CRY010", "CRY011", "COOKIE001", "SEC007", "TIMEOUT001", "LDAP001", "SSH001", "BIND001"},
+                   "ZIP001", "NOSQL001", "CLEAR001", "EXC001", "CRY007", "MASS001", "PLG001", "DISP001", "CRY008", "CRY009", "CRY010", "CRY011", "COOKIE001", "SEC007", "TIMEOUT001", "LDAP001", "SSH001", "BIND001", "XPATH001"},
     "go_bare_listen.go": {"HDR001", "SEC002", "TMO001"},
     "php_vuln.php": {"CRY007", "SEC006", "SEC001", "SEC002", "SEC005", "SQLI004", "XSS004", "CMD004", "EVAL001", "EVAL003", "EVAL009",
                      "CRY001", "CRY002", "SSRF001", "TLS001", "PATH001",
@@ -546,6 +546,7 @@ PINNED_MATRIX = {
     ("TIMEOUT001", "cs"),
     ("XPATH001", "cs"),
     ("XPATH001", "rs"),
+    ("XPATH001", "go"),
     ("XXE001", "cs"),
 }
 
@@ -14177,6 +14178,57 @@ class TestXpath001(unittest.TestCase):
             "ldap = Net::LDAP.new(host: 'ldap.example.com')\n"
             "ldap.search(filter: \"(uid=#{params[:user]})\")\n",
             ".rb")
+        self.assertNotIn("XPATH001", got)
+
+    def test_go_concat_and_tainted_var_flagged(self):
+        # Issue #715: Query/QueryAll take (doc, expr); Compile takes
+        # (expr). A concatenated expression and a tainted variable flag;
+        # a literal expression and a file without the antchfx import
+        # stay silent.
+        got = self._xpath_ids(
+            "package main\n"
+            "import (\n"
+            "\t\"github.com/antchfx/xmlquery\"\n"
+            "\t\"github.com/antchfx/xpath\"\n"
+            ")\n"
+            "func h(w http.ResponseWriter, r *http.Request) {\n"
+            "\tusername := r.URL.Query().Get(\"user\")\n"
+            "\tdoc, _ := xmlquery.LoadURL(\"https://example.com/users.xml\")\n"
+            "\t_ = xmlquery.Query(doc, \"//user[name='\" + username + \"']\")\n"
+            "\t_ = xmlquery.QueryAll(doc, username)\n"
+            "\texpr, _ := xpath.Compile(\"//user[name='\" + username + \"']\")\n"
+            "\t_ = expr\n"
+            "}\n",
+            ".go")
+        self.assertIn("XPATH001", got)
+        got = self._xpath_ids(
+            "package main\n"
+            "import \"github.com/antchfx/xmlquery\"\n"
+            "func h(w http.ResponseWriter, r *http.Request) {\n"
+            "\tdoc, _ := xmlquery.LoadURL(\"https://example.com/users.xml\")\n"
+            "\t_ = xmlquery.Query(doc, \"//user[name='alice']\")\n"
+            "}\n",
+            ".go")
+        self.assertNotIn("XPATH001", got)
+        got = self._xpath_ids(
+            "package main\n"
+            "func h(w http.ResponseWriter, r *http.Request) {\n"
+            "\tusername := r.URL.Query().Get(\"user\")\n"
+            "\t_ = xmlquery.Query(doc, \"//user[name='\" + username + \"']\")\n"
+            "}\n",
+            ".go")
+        self.assertNotIn("XPATH001", got)
+
+    def test_go_comment_sink_silent(self):
+        # A sink named only in a // comment stays silent.
+        got = self._xpath_ids(
+            "package main\n"
+            "import \"github.com/antchfx/xmlquery\"\n"
+            "func h(w http.ResponseWriter, r *http.Request) {\n"
+            "\tusername := r.URL.Query().Get(\"user\")\n"
+            "\t// xmlquery.Query(doc, username)\n"
+            "}\n",
+            ".go")
         self.assertNotIn("XPATH001", got)
 
     def test_ruby_xpath001_fixture_lines(self):
