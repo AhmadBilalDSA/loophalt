@@ -396,7 +396,7 @@ EXPECTED = {
     "rs_vuln.rs": {"SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006",
                    "SQLI007", "CMD007", "TLS001", "TLS003", "CRY001", "CRY002", "CRY006",
                    "PATH001", "PATH002", "REDOS001", "PERM001", "BIND001", "HDR001", "CORS001", "CORS002", "JWT002", "COOKIE001", "JWT001", "NOSQL001", "SSRF001", "TIMEOUT001", "CRY007", "CRY004",
-                   "SSTI001", "SSH001", "LDAP001", "AUTH001", "CSRF001", "CRY005", "TLS002", "CLEAR001", "XPATH001", "MASS001", "LIB002", "DBG001", "CRY003", "LOG001", "CRY008", "CRY009", "CRY010", "CRY011", "PATH003", "LOG002", "ERR001", "REDIR001", "XSS005", "DISP001", "TMO001"},
+                   "SSTI001", "SSH001", "LDAP001", "AUTH001", "CSRF001", "CRY005", "TLS002", "CLEAR001", "XPATH001", "MASS001", "LIB002", "DBG001", "CRY003", "LOG001", "CRY008", "CRY009", "CRY010", "CRY011", "PATH003", "LOG002", "ERR001", "REDIR001", "XSS005", "DISP001", "TMO001", "SES001"},
     "rs_hdr002_vuln.rs": {"HDR002", "SEC002"},
     "Dockerfile_vuln": {"DOCK001", "DOCK002", "DOCK003", "DOCK004", "DOCK005",
                         "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006"},
@@ -512,7 +512,7 @@ PINNED_MATRIX = {
     ("SEC006", "cs"), ("SEC006", "go"), ("SEC006", "js"), ("SEC006", "php"),
     ("SEC006", "py"), ("SEC006", "rb"), ("SEC006", "rs"),
     ("SEC007", "cs"), ("SEC007", "go"), ("SEC007", "js"), ("SEC007", "py"), ("SEC007", "rb"), ("SEC007", "php"),
-    ("SES001", "php"), ("SES001", "py"), ("SES001", "rb"),
+    ("SES001", "php"), ("SES001", "py"), ("SES001", "rb"), ("SES001", "rs"),
     ("SQLI001", "js"), ("SQLI002", "py"), ("SQLI003", "go"), ("SQLI004", "php"),
     ("SQLI005", "rb"), ("SQLI006", "cs"), ("SQLI007", "rs"), ("SSH001", "py"),
     ("SSH001", "rs"), ("SSH001", "cs"),
@@ -22092,6 +22092,85 @@ class TestIssue926Ses001Ruby(unittest.TestCase):
         # No login evidence in the action: not flagged without it.
         self.assertEqual(
             self._scan_rb("def show\n  session[:user_id] = user.id\nend\n"),
+            [])
+
+
+class TestIssue1076Ses001Rust(unittest.TestCase):
+    """SES001 ported to Rust (issue #1076): a tower-sessions /
+    actix-session login handler that inserts "user_id" without
+    cycle_id()/renew() first."""
+
+    @staticmethod
+    def _scan_rs(code):
+        sys.path.insert(0, ROOT)
+        import loophalt
+        with tempfile.NamedTemporaryFile(suffix=".rs", mode="w",
+                                         delete=False) as tmp:
+            tmp.write(code)
+            path = tmp.name
+        try:
+            return [f for f in loophalt.scan_file(path)
+                    if f.rule_id == "SES001"]
+        finally:
+            os.unlink(path)
+
+    def test_login_without_rotation_fires(self):
+        cases = [
+            # The issue example.
+            ("async fn login(session: Session, user: User) {\n"
+             "    session.insert(\"user_id\", user.id)"
+             ".await.unwrap();\n"
+             "}\n"),
+            # actix-session shape, similar identity key, auth evidence
+            # in a differently named handler.
+            ("async fn create(form: Form, session: Session) {\n"
+             "    let user = verify_password(&form).await.unwrap();\n"
+             "    session.insert(\"current_user_id\", user.id)"
+             ".unwrap();\n"
+             "}\n"),
+            # A rotation only after the insert is too late.
+            ("async fn login(session: Session, user: User) {\n"
+             "    session.insert(\"user_id\", user.id)"
+             ".await.unwrap();\n"
+             "    session.cycle_id().await.unwrap();\n"
+             "}\n"),
+        ]
+        for src in cases:
+            hits = self._scan_rs(src)
+            self.assertEqual(len(hits), 1, src)
+            self.assertEqual(hits[0].severity, "medium")
+            self.assertEqual(hits[0].cwe, "CWE-384")
+
+    def test_safe_forms_stay_silent(self):
+        clean = (
+            "async fn login(session: Session, user: User) {\n"
+            "    session.cycle_id().await.unwrap();\n"
+            "    session.insert(\"user_id\", user.id)"
+            ".await.unwrap();\n"
+            "}\n"
+            "async fn sign_in(session: Session, user: User) {\n"
+            "    session.renew();\n"
+            "    session.insert(\"user_id\", user.id).unwrap();\n"
+            "}\n"
+            "// session.insert(\"user_id\", user.id) (commented out)\n"
+            "fn note() { let _n = "
+            "\"session.insert(\\\"user_id\\\", user.id)\"; }\n"
+        )
+        self.assertEqual(self._scan_rs(clean), [])
+        # No login evidence in the function: not flagged without it.
+        self.assertEqual(
+            self._scan_rs(
+                "async fn show(session: Session, user: User) {\n"
+                "    session.insert(\"user_id\", user.id)"
+                ".await.unwrap();\n"
+                "}\n"),
+            [])
+        # Non-identity keys stay silent even in a login handler.
+        self.assertEqual(
+            self._scan_rs(
+                "async fn login(session: Session) {\n"
+                "    session.insert(\"cart_id\", 7).await.unwrap();\n"
+                "}\n"),
             [])
 
 
