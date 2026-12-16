@@ -8,6 +8,8 @@ spec:
   template:
     spec:
       automountServiceAccountToken: false
+      shareProcessNamespace: false
+      # shareProcessNamespace: true
       containers:
         - name: web
           image: nginx:1.25.4

@@ -18,7 +18,7 @@ This project is tested with BrowserStack.
 **Loophalt** is a zero-dependency static security scanner that finds the holes
 in your code — hardcoded secrets, SQL injection, XSS, command injection, weak
 crypto and more — across **JavaScript/TypeScript, Python, Go, PHP, Ruby, Rust, C#
-and Dockerfiles, plus Terraform and Kubernetes manifests**. 162 rules, taint tracking, SARIF output — one Python file, no dependencies, no network calls.
+and Dockerfiles, plus Terraform and Kubernetes manifests**. 163 rules, taint tracking, SARIF output — one Python file, no dependencies, no network calls.
 It also explains *why* each finding matters, suggests a fix, and can print
 mechanical fix suggestions as diffs without ever touching your files.
 
@@ -618,6 +618,7 @@ That writes one object per rule with `id`, `languages`, `severity`,
 | <a name="rule-kub012"></a>KUB012 | high | Kubernetes procMount is Unmasked |
 | <a name="rule-ses001"></a>SES001 | medium | Session fixation — PHP `session_id()` called with user-controlled input; Python Django login that writes `request.session[...]` after `authenticate()` with no `cycle_key()`/`flush()` (CWE-384) |
 | <a name="rule-kub015"></a>KUB015 | high | Kubernetes: `windowsOptions.hostProcess: true` runs the container as a host process |
+| <a name="rule-kub013"></a>KUB013 | medium | Kubernetes: pod shares its process namespace between containers (`shareProcessNamespace: true`) |
 
 Each finding carries: rule id, severity, `file:line`, code snippet, taint
 path (when tracked), *why it matters*, and a *fix suggestion*.

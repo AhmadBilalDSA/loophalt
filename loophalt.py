@@ -29651,6 +29651,36 @@ def rule_KUB015(ctx):
     return out
 
 
+def rule_KUB013(ctx):
+    """Pod sharing its process namespace between containers."""
+    out = []
+    for number, path, value in _yaml_block_values(ctx):
+        if path[-1] != "shareProcessNamespace":
+            continue
+        # Pod-spec level only: a bare Pod's spec:, a Deployment's
+        # spec.template.spec:, a CronJob's nested spec: — or the key
+        # at the document root. The same key under data:/annotations:
+        # is not a pod spec and stays silent. A quoted "true" is a
+        # YAML string, not the boolean, so only the unquoted forms
+        # fire (comments and text blocks never reach here).
+        if len(path) > 1 and path[-2] != "spec":
+            continue
+        if value in ("true", "True", "TRUE"):
+            out.append(ctx.hit(
+                "KUB013", "medium",
+                "Pod shares its process namespace "
+                "(shareProcessNamespace: true)", number,
+                "shareProcessNamespace: true lets every container in "
+                "the pod see (and, subject to capabilities, signal or "
+                "ptrace) its neighbours' processes, so a compromised "
+                "sidecar reaches the main container's processes and "
+                "any secrets in their memory or /proc/<pid>/environ.",
+                "Remove shareProcessNamespace (it defaults to false) "
+                "so each container keeps its own PID namespace; share "
+                "data through a volume or a Service instead."))
+    return out
+
+
 def rule_KUB001(ctx):
     """Privileged container."""
     out = []
@@ -30279,6 +30309,7 @@ RULES = [
     ("KUB011", ("yaml",), rule_KUB011),
     ("KUB012", ("yaml",), rule_KUB012),
     ("KUB015", ("yaml",), rule_KUB015),
+    ("KUB013", ("yaml",), rule_KUB013),
 
 ]
 
@@ -30337,6 +30368,7 @@ RULE_CWE = {
     "KUB011": "CWE-200", "KUB010": "CWE-250",
     "KUB012": "CWE-693",
     "KUB015": "CWE-250",
+    "KUB013": "CWE-200",
     # SQL injection (CWE-89).
     "SQLI001": "CWE-89", "SQLI002": "CWE-89", "SQLI003": "CWE-89",
     "SQLI004": "CWE-89", "SQLI005": "CWE-89", "SQLI006": "CWE-89", "SQLI007": "CWE-89",
@@ -33365,6 +33397,10 @@ def suggest_fix(finding, lines, lang=None):
         return raw, re.sub(r"(hostProcess:\s*)true\b", r"\g<1>false",
                            raw, flags=re.IGNORECASE), \
             "the workload must not need host-level access"
+    if rid == "KUB013" and "shareProcessNamespace:" in raw:
+        return raw, re.sub(r"(shareProcessNamespace:\s*)(?:true|True|TRUE)\b",
+                           r"\g<1>false", raw), \
+            "containers will no longer see each other's processes"
     if rid == "KUB003":
         for a in ("hostNetwork: true", "hostPID: true", "hostIPC: true"):
             if a in raw:

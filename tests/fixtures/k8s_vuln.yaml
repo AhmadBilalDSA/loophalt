@@ -8,6 +8,7 @@ spec:
     spec:
       hostNetwork: true
       automountServiceAccountToken: true
+      shareProcessNamespace: true
       containers:
         - name: web
           image: nginx
