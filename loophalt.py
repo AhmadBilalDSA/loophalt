@@ -29521,6 +29521,21 @@ def rule_KUB012(ctx):
     return out
 
 
+def rule_KUB014(ctx):
+    """Kubernetes AppArmor profile is Unconfined."""
+    out = []
+    for number, path, value in _yaml_block_values(ctx):
+        if path[-2:] != ("appArmorProfile", "type"):
+            continue
+        unsafe = value.strip("\"'") == "Unconfined"
+        if unsafe:
+            out.append(ctx.hit(
+                "KUB014", "high", "Kubernetes AppArmor profile is Unconfined", number,
+                "An Unconfined AppArmor profile removes the mandatory-access-control profile confining the container, widening what a compromised process can touch on the node.",
+                "Use appArmorProfile type RuntimeDefault, or a restricted Localhost profile."))
+    return out
+
+
 def rule_KUB007(ctx):
     """Kubernetes seccomp profile is Unconfined."""
     out = []
@@ -30310,6 +30325,7 @@ RULES = [
     ("KUB012", ("yaml",), rule_KUB012),
     ("KUB015", ("yaml",), rule_KUB015),
     ("KUB013", ("yaml",), rule_KUB013),
+    ("KUB014", ("yaml",), rule_KUB014),
 
 ]
 
@@ -30369,6 +30385,7 @@ RULE_CWE = {
     "KUB012": "CWE-693",
     "KUB015": "CWE-250",
     "KUB013": "CWE-200",
+    "KUB014": "CWE-693",
     # SQL injection (CWE-89).
     "SQLI001": "CWE-89", "SQLI002": "CWE-89", "SQLI003": "CWE-89",
     "SQLI004": "CWE-89", "SQLI005": "CWE-89", "SQLI006": "CWE-89", "SQLI007": "CWE-89",

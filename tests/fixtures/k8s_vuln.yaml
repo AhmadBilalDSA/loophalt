@@ -33,6 +33,8 @@ service:
 securityContext:
   seccompProfile:
     type: Unconfined
+  appArmorProfile:
+    type: Unconfined
   capabilities:
     add: ["SYS_ADMIN"]
   runAsUser: 1000
