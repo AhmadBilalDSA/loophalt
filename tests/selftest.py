@@ -428,7 +428,7 @@ CLEAN = ["kestrel_clean.cs", "py_concat_clean.py", "php_concat_clean.php",
          "rs_clean.rs", "Dockerfile_clean", "Dockerfile_root_switch_clean", "vue_clean.vue",
          "svelte_clean.svelte", "py_django_csrf_clean.py", "go_gorilla_csrf_clean.go",
          "ruby_sinatra_csrf_clean.rb",
-         "deser_torch_clean.py" "Dockerfile_dock008_clean",  "Dockerfile_dock008_clean", ]
+         "deser_torch_clean.py", "Dockerfile_dock008_clean",  "Dockerfile_dock008_clean", ]
 
 # Rule x language firing matrix (issue #99). The EXPECTED lists above
 # are subset assertions: they cannot notice when a rule stops firing for
