@@ -67,3 +67,8 @@ resource "aws_dynamodb_table" "app" {
     enabled = false
   }
 }
+
+resource "aws_redshift_cluster" "warehouse" {
+  cluster_identifier  = "warehouse"
+  publicly_accessible = true
+}

@@ -1,0 +1,1 @@
+- **TF020 — Flag Terraform `aws_redshift_cluster` with `publicly_accessible = true` (fixes #1125)** — detects a publicly accessible Redshift cluster in `.tf` files while keeping `publicly_accessible = false`, the same attribute on an unrelated resource, commented lines, and string literals silent; adds vulnerable/clean fixture coverage and `TestTf020` selftest coverage.

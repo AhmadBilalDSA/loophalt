@@ -25651,6 +25651,61 @@ def rule_TF016(ctx):
     return out
 
 
+def rule_TF020(ctx):
+    """Redshift cluster with publicly_accessible = true."""
+    if ctx.lang != "tf":
+        return []
+    out = []
+    pat = re.compile(r"\bpublicly_accessible\s*=\s*true\b")
+
+    def code_only(text):
+        # Drop string literals and trailing comments first, so a quoted
+        # or commented-out assignment cannot fire the rule (TF012 shape).
+        code = re.sub(r'"(?:\\.|[^"\\])*"', '""', text)
+        code = re.sub(r"'(?:\\.|[^'\\])*'", "''", code)
+        return re.split(r"#|//", code, 1)[0]
+
+    def check(text, i):
+        if pat.search(code_only(text)):
+            out.append(ctx.hit(
+                "TF020", "high",
+                "Redshift cluster is publicly accessible "
+                "(publicly_accessible = true)", i,
+                "publicly_accessible = true puts the Redshift data "
+                "warehouse endpoint on the internet, where credential "
+                "stuffing and known-CVE probing reach it directly "
+                "instead of only from inside the VPC.",
+                "Set publicly_accessible = false and reach the cluster "
+                "from inside the VPC (private subnets, VPN or a "
+                "bastion), with security groups scoped to the "
+                "networks that legitimately connect."))
+
+    in_redshift = False
+    depth = 0
+    for i, line in _iac_lines(ctx):
+        if not in_redshift:
+            m = re.search(
+                r'^\s*resource\s+"aws_redshift_cluster"\s+"[^"]+"\s*\{',
+                line)
+            if not m:
+                continue
+            in_redshift = True
+            depth = line.count("{") - line.count("}")
+            # Single-line form: attribute on the resource line itself.
+            check(line[m.end():], i)
+            if depth <= 0:
+                in_redshift = False
+                depth = 0
+            continue
+        check(line, i)
+        code = code_only(line)
+        depth += code.count("{") - code.count("}")
+        if depth <= 0:
+            in_redshift = False
+            depth = 0
+    return out
+
+
 def _yaml_scalar_text(text, quote=None):
     """Strip an inline comment without treating quoted # text as a comment."""
     pos = 0
@@ -26308,6 +26363,7 @@ RULES = [
     ("TF012", ("tf",), rule_TF012),
     ("TF011", ("tf",), rule_TF011),
     ("TF016", ("tf",), rule_TF016),
+    ("TF020", ("tf",), rule_TF020),
     ("KUB001", ("yaml",), rule_KUB001),
     ("KUB002", ("yaml",), rule_KUB002),
     ("KUB003", ("yaml",), rule_KUB003),
@@ -26367,7 +26423,7 @@ RULE_CWE = {
     # wildcard IAM (CWE-284), privileged containers (CWE-250),
     # unpinned images (CWE-829).
     "TF001": "CWE-732", "TF002": "CWE-200", "TF003": "CWE-311",
-    "TF004": "CWE-284", "TF007": "CWE-306", "TF012": "CWE-200", "TF011": "CWE-284", "TF016": "CWE-311", "KUB001": "CWE-250", "KUB002": "CWE-250",
+    "TF004": "CWE-284", "TF007": "CWE-306", "TF012": "CWE-200", "TF011": "CWE-284", "TF016": "CWE-311", "KUB001": "CWE-250", "KUB002": "CWE-250", "TF020": "CWE-200",
     "KUB003": "CWE-200", "KUB004": "CWE-829", "KUB007": "CWE-693", "KUB006": "CWE-250",
     "KUB016": "CWE-250",
     # SQL injection (CWE-89).

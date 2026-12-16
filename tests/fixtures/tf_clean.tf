@@ -92,3 +92,9 @@ resource "aws_cloudwatch_metric_alarm" "cpu" {
   actions_enabled = false
   enabled         = false
 }
+
+resource "aws_redshift_cluster" "warehouse" {
+  cluster_identifier  = "warehouse"
+  publicly_accessible = false
+  # publicly_accessible = true
+}
