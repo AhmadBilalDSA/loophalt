@@ -28561,6 +28561,27 @@ def _iac_lines(ctx, include_comments=False):
             yield i, line
 
 
+_TF_STRING = re.compile(r'"(?:\\.|[^"\\])*"')
+
+
+def _tf_code(line):
+    """Drop a trailing # comment, respecting double-quoted strings."""
+    quote = escaped = False
+    for pos, char in enumerate(line):
+        if quote:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                quote = False
+        elif char == '"':
+            quote = True
+        elif char == "#":
+            return line[:pos]
+    return line
+
+
 def rule_TF001(ctx):
     """S3 bucket with a public ACL."""
     out = []
@@ -28682,6 +28703,33 @@ def rule_TF010(ctx):
                 "Set enable_key_rotation = true for symmetric CMKs. "
                 "Note: asymmetric and HMAC keys do not support "
                 "automatic rotation."))
+    return out
+
+
+def rule_TF009(ctx):
+    """Launch template / instance metadata options allow IMDSv1."""
+    out = []
+    pat = re.compile(r'\bhttp_tokens\s*=\s*"optional"')
+    for i, line in _iac_lines(ctx):
+        code = _tf_code(line)
+        match = pat.search(code)
+        if not match:
+            continue
+        # a quoted occurrence (description = "... http_tokens = ...")
+        # is documentation, not configuration
+        if any(start <= match.start() < end
+               for start, end in (s.span()
+                                  for s in _TF_STRING.finditer(code))):
+            continue
+        out.append(ctx.hit(
+            "TF009", "high",
+            "IMDSv1 allowed (http_tokens = \"optional\")", i,
+            "http_tokens = \"optional\" leaves IMDSv1 enabled: any SSRF "
+            "or compromised process on the instance can read IAM "
+            "credentials from 169.254.169.254 with a plain GET — the "
+            "Capital One breach shape.",
+            "Set http_tokens = \"required\" to enforce IMDSv2, the "
+            "token-based metadata access AWS recommends."))
     return out
 
 
@@ -29960,6 +30008,7 @@ RULES = [
     ("TF003", ("tf",), rule_TF003),
     ("TF004", ("tf",), rule_TF004),
     ("TF007", ("tf",), rule_TF007),
+    ("TF009", ("tf",), rule_TF009),
     ("TF012", ("tf",), rule_TF012),
     ("TF011", ("tf",), rule_TF011),
     ("TF016", ("tf",), rule_TF016),
@@ -30036,7 +30085,7 @@ RULE_CWE = {
     # wildcard IAM (CWE-284), privileged containers (CWE-250),
     # unpinned images (CWE-829).
     "TF001": "CWE-732", "TF002": "CWE-200", "TF003": "CWE-311",
-    "TF004": "CWE-284", "TF007": "CWE-306", "TF012": "CWE-200", "TF011": "CWE-284", "TF016": "CWE-311", "KUB001": "CWE-250", "KUB002": "CWE-250", "TF020": "CWE-200", "TF021": "CWE-319", "TF022": "CWE-200", "TF024": "CWE-200", "TF010": "CWE-320",
+    "TF004": "CWE-284", "TF007": "CWE-306", "TF012": "CWE-200", "TF011": "CWE-284", "TF016": "CWE-311", "KUB001": "CWE-250", "KUB002": "CWE-250", "TF020": "CWE-200", "TF021": "CWE-319", "TF022": "CWE-200", "TF024": "CWE-200", "TF010": "CWE-320", "TF009": "CWE-918",
     "KUB003": "CWE-200", "KUB004": "CWE-829", "KUB007": "CWE-693", "KUB006": "CWE-250",
     "KUB016": "CWE-250", "KUB018": "CWE-250", "KUB019": "CWE-250", "KUB020": "CWE-250", "TF005": "CWE-200", "KUB005": "CWE-250",
     "TF006": "CWE-200",

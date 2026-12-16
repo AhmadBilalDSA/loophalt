@@ -36,6 +36,12 @@ resource "aws_kms_key" "data" {
   enable_key_rotation = false
 }
 
+resource "aws_launch_template" "app" {
+  metadata_options {
+    http_tokens = "optional"
+  }
+}
+
 resource "aws_iam_policy" "admin" {
   policy = <<JSON
 {

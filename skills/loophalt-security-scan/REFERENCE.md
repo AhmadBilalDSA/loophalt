@@ -198,6 +198,7 @@ above it, `2` usage/environment errors (missing path, bad git ref).
 | TF003 | CWE-311 | tf |
 | TF004 | CWE-284 | tf |
 | TF007 | CWE-306 | tf |
+| TF009 | CWE-918 | tf |
 | TF012 | CWE-200 | tf |
 | TF006 | CWE-200 | tf |
 | TF011 | CWE-284 | tf |
