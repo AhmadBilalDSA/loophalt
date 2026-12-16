@@ -25608,6 +25608,49 @@ def rule_TF007(ctx):
     return out
 
 
+def rule_TF016(ctx):
+    """DynamoDB table with server-side encryption explicitly off."""
+    if ctx.lang != "tf":
+        return []
+    out = []
+    depth = 0
+    dynamo_depth = None
+    sse_depth = None
+    for i, line in _iac_lines(ctx):
+        # String literals and trailing comments never fire the rule,
+        # and braces inside them do not move the block tracking.
+        code = re.sub(r'"(?:\\.|[^"\\])*"', '""', line)
+        code = re.split(r"#|//", code, 1)[0]
+        depth_after = depth + code.count("{") - code.count("}")
+        if dynamo_depth is None and re.search(
+                r'^\s*resource\s+"aws_dynamodb_table"\s+"[^"]+"\s*\{',
+                line):
+            dynamo_depth = depth_after
+        elif dynamo_depth is not None:
+            if sse_depth is None and re.search(
+                    r"\bserver_side_encryption\s*\{", code):
+                sse_depth = depth_after
+            if sse_depth is not None and re.search(
+                    r"\benabled\s*=\s*false\b", code):
+                out.append(ctx.hit(
+                    "TF016", "medium",
+                    "DynamoDB server-side encryption disabled", i,
+                    "server_side_encryption { enabled = false } leaves "
+                    "the DynamoDB table data, streams and backups "
+                    "without encryption at rest — anyone with "
+                    "storage-layer access reads the data directly.",
+                    "Set enabled = true in the server_side_encryption "
+                    "block (the AWS default for new tables), optionally "
+                    "with a customer-managed KMS key."))
+            if sse_depth is not None and depth_after < sse_depth:
+                sse_depth = None
+            if depth_after < dynamo_depth:
+                dynamo_depth = None
+                sse_depth = None
+        depth = depth_after
+    return out
+
+
 def _yaml_scalar_text(text, quote=None):
     """Strip an inline comment without treating quoted # text as a comment."""
     pos = 0
@@ -26264,6 +26307,7 @@ RULES = [
     ("TF007", ("tf",), rule_TF007),
     ("TF012", ("tf",), rule_TF012),
     ("TF011", ("tf",), rule_TF011),
+    ("TF016", ("tf",), rule_TF016),
     ("KUB001", ("yaml",), rule_KUB001),
     ("KUB002", ("yaml",), rule_KUB002),
     ("KUB003", ("yaml",), rule_KUB003),
@@ -26323,7 +26367,7 @@ RULE_CWE = {
     # wildcard IAM (CWE-284), privileged containers (CWE-250),
     # unpinned images (CWE-829).
     "TF001": "CWE-732", "TF002": "CWE-200", "TF003": "CWE-311",
-    "TF004": "CWE-284", "TF007": "CWE-306", "TF012": "CWE-200", "TF011": "CWE-284", "KUB001": "CWE-250", "KUB002": "CWE-250",
+    "TF004": "CWE-284", "TF007": "CWE-306", "TF012": "CWE-200", "TF011": "CWE-284", "TF016": "CWE-311", "KUB001": "CWE-250", "KUB002": "CWE-250",
     "KUB003": "CWE-200", "KUB004": "CWE-829", "KUB007": "CWE-693", "KUB006": "CWE-250",
     "KUB016": "CWE-250",
     # SQL injection (CWE-89).
@@ -29321,6 +29365,11 @@ def suggest_fix(finding, lines, lang=None):
         if new != raw:
             return raw, new, ("Terraform will recreate the instance "
                               "from an encrypted snapshot")
+    if rid == "TF016" and "enabled" in raw:
+        new = re.sub(r"(enabled\s*=\s*)false\b", r"\1true", raw)
+        if new != raw:
+            return raw, new, ("enables DynamoDB encryption at rest "
+                              "with the AWS-owned key")
     if rid == "KUB001" and "privileged:" in raw:
         return raw, raw.replace("privileged: true", "privileged: false"), \
             "the workload must not need host devices or extra capabilities"

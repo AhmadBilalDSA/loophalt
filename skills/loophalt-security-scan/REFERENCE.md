@@ -156,6 +156,7 @@ above it, `2` usage/environment errors (missing path, bad git ref).
 | TF007 | CWE-306 | tf |
 | TF012 | CWE-200 | tf |
 | TF011 | CWE-284 | tf |
+| TF016 | CWE-311 | tf |
 | KUB001 | CWE-250 | yaml |
 | KUB002 | CWE-250 | yaml |
 | KUB003 | CWE-200 | yaml |

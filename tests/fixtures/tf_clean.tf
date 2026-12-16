@@ -74,3 +74,21 @@ resource "aws_lambda_function_url" "safe" {
   function_name      = "f"
   authorization_type = "AWS_IAM"
 }
+
+# DynamoDB encryption on stays silent, as do the commented-out and
+# string-literal forms and an unrelated enabled = false elsewhere.
+resource "aws_dynamodb_table" "app" {
+  name     = "app"
+  hash_key = "id"
+  # server_side_encryption { enabled = false }
+  description = "server_side_encryption { enabled = false }"
+  server_side_encryption {
+    enabled = true
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "cpu" {
+  alarm_name      = "cpu"
+  actions_enabled = false
+  enabled         = false
+}

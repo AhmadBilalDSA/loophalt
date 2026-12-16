@@ -1,0 +1,1 @@
+- **TF016 — Terraform DynamoDB server-side encryption disabled (fixes #1066)** — `server_side_encryption { enabled = false }` on an `aws_dynamodb_table` now fires; `enabled = true`, unrelated `enabled = false` attributes, other resources, commented-out lines and string literals stay silent. Adds tf fixture coverage and `TestTf016` selftest cases.
