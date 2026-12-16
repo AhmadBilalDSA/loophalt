@@ -18,7 +18,7 @@ This project is tested with BrowserStack.
 **Loophalt** is a zero-dependency static security scanner that finds the holes
 in your code — hardcoded secrets, SQL injection, XSS, command injection, weak
 crypto and more — across **JavaScript/TypeScript, Python, Go, PHP, Ruby, Rust, C#
-and Dockerfiles, plus Terraform and Kubernetes manifests**. 170 rules, taint tracking, SARIF output — one Python file, no dependencies, no network calls.
+and Dockerfiles, plus Terraform and Kubernetes manifests**. 171 rules, taint tracking, SARIF output — one Python file, no dependencies, no network calls.
 It also explains *why* each finding matters, suggests a fix, and can print
 mechanical fix suggestions as diffs without ever touching your files.
 
@@ -588,6 +588,7 @@ That writes one object per rule with `id`, `languages`, `severity`,
 | <a name="rule-tf014"></a>TF014 | high | Terraform: security-group egress open to `0.0.0.0/0` on all protocols |
 | <a name="rule-tf003"></a>TF003 | medium | Terraform: RDS `storage_encrypted = false` |
 | <a name="rule-tf004"></a>TF004 | medium | Terraform: IAM policy with wildcard actions (`"Action": "*"`) |
+| <a name="rule-tf015"></a>TF015 | medium | Terraform: IAM policy with wildcard resources (`Resource = "*"`) |
 | <a name="rule-tf007"></a>TF007 | high | Terraform: Lambda function URL with `authorization_type = "NONE"` |
 | <a name="rule-tf009"></a>TF009 | high | Terraform: IMDSv1 allowed (`http_tokens = "optional"`) |
 | <a name="rule-tf012"></a>TF012 | medium | Terraform: EC2 instance requests a public IP (`associate_public_ip_address = true`) |

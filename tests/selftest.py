@@ -359,7 +359,7 @@ EXPECTED = {
     # path argument to a file sink counts as user-influenced there.
     "mktemp_vuln.js": {"PATH003", "PATH001"},
     "mktemp_vuln.php": {"PATH003", "PATH001"},
-    "tf_vuln.tf": {"SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", "TF001", "TF002", "TF003", "TF004", "TF007", "TF012", "TF011", "TF016", "TF020", "TF021", "TF022", "TF024", "TF005", "TF006", "TF010", "TF009", "TF013", "TF014", "TF019", "TF017", "TF018"},
+    "tf_vuln.tf": {"SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", "TF001", "TF002", "TF003", "TF004", "TF007", "TF012", "TF011", "TF016", "TF020", "TF021", "TF022", "TF024", "TF005", "TF006", "TF010", "TF009", "TF013", "TF014", "TF019", "TF017", "TF018", "TF015"},
     "k8s_vuln.yaml": {"KUB016", "KUB006", "KUB007", "KUB001", "KUB002", "KUB003", "KUB004", "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", "KUB018", "KUB019", "KUB020", "KUB005", "KUB009", "KUB011", "KUB010", "KUB012", "KUB015", "KUB013", "KUB014"},
     "go_vuln.go": {"SEC006", "SEC001", "SEC002", "SEC005", "SQLI003", "CMD003", "CRY003", "CRY004", "RAND003",
                    "TLS004", "TLS002", "REDOS001", "LOG001", "LOG002", "XSS005", "AUTH001",
@@ -528,7 +528,7 @@ PINNED_MATRIX = {
     ("SSRF001", "go"), ("SSRF001", "js"), ("SSRF001", "php"), ("SSRF001", "py"),
     ("SSRF001", "rb"), ("SSRF001", "cs"), ("SSRF001", "rs"), ("SSTI001", "cs"), ("SSTI001", "go"), ("SSTI001", "js"), ("SSTI001", "php"),
     ("SSTI001", "py"), ("SSTI001", "rb"), ("SSTI001", "rs"), ("TF001", "tf"), ("TF002", "tf"), ("TF003", "tf"), ("TF004", "tf"), ("TF007", "tf"), ("TF012", "tf"), ("TF011", "tf"), ("TF016", "tf"), ("TF020", "tf"), ("TF021", "tf"), ("TF022", "tf"), ("TF024", "tf"),
-    ("TIMEOUT001", "go"), ("TIMEOUT001", "js"), ("TIMEOUT001", "php"), ("TIMEOUT001", "py"), ("TIMEOUT001", "rb"), ("TIMEOUT001", "rs"), ("TLS001", "js"), ("TLS001", "php"), ("TLS001", "py"), ("TF005", "tf"), ("TF006", "tf"), ("TF010", "tf"), ("TF009", "tf"), ("TF013", "tf"), ("TF014", "tf"), ("TF019", "tf"), ("TF017", "tf"), ("TF018", "tf"),
+    ("TIMEOUT001", "go"), ("TIMEOUT001", "js"), ("TIMEOUT001", "php"), ("TIMEOUT001", "py"), ("TIMEOUT001", "rb"), ("TIMEOUT001", "rs"), ("TLS001", "js"), ("TLS001", "php"), ("TLS001", "py"), ("TF005", "tf"), ("TF006", "tf"), ("TF010", "tf"), ("TF009", "tf"), ("TF013", "tf"), ("TF014", "tf"), ("TF019", "tf"), ("TF017", "tf"), ("TF018", "tf"), ("TF015", "tf"),
     ("TLS001", "rb"), ("TLS001", "rs"), ("TLS002", "cs"), ("TLS002", "go"), ("TLS002", "js"),
     ("TLS002", "php"), ("TLS002", "py"), ("TLS002", "rb"), ("TLS002", "rs"), ("TLS003", "js"),
     ("TLS003", "php"), ("TLS003", "py"), ("TLS003", "rb"), ("TLS003", "rs"),
@@ -25164,6 +25164,76 @@ class TestTf018(unittest.TestCase):
             '  source_ranges = ["0.0.0.0/0"]\n'
             '  allow { protocol = "tcp" }\n'
             '}\n')), 0)
+
+
+class TestTf015(unittest.TestCase):
+    """Issue #1065: TF015 — an IAM statement granting a scoped action
+    on Resource "*" fires in the jsonencode, JSON and
+    aws_iam_policy_document forms, while scoped ARNs, Deny
+    statements, comments and string-only mentions stay silent."""
+
+    def test_issue1065_tf015(self):
+        sys.path.insert(0, ROOT)
+        import loophalt
+
+        def tf15(src):
+            with tempfile.NamedTemporaryFile(
+                    suffix=".tf", mode="w", delete=False) as tmp:
+                tmp.write(src)
+                path = tmp.name
+            try:
+                return [f for f in loophalt.scan_file(path)
+                        if f.rule_id == "TF015"]
+            finally:
+                os.unlink(path)
+
+        # The issue's exact snippet, plus the JSON and
+        # aws_iam_policy_document forms (inline and split list).
+        self.assertEqual(len(tf15(
+            '      Action = ["s3:GetObject"]\n'
+            '      Resource = "*"\n')), 1)
+        self.assertEqual(len(tf15(
+            '"Statement": [{"Action": "s3:GetObject", '
+            '"Effect": "Allow", "Resource": "*"}]\n')), 1)
+        self.assertEqual(len(tf15(
+            'data "aws_iam_policy_document" "x" {\n'
+            '  statement {\n'
+            '    actions   = ["kms:Decrypt"]\n'
+            '    resources = ["*"]\n'
+            '  }\n'
+            '}\n')), 1)
+        self.assertEqual(len(tf15(
+            'statement {\n'
+            '  resources = [\n'
+            '    "arn:aws:s3:::my-uploads/*",\n'
+            '    "*",\n'
+            '  ]\n'
+            '}\n')), 1)
+        # Scoped ARNs, NotResource exclusions, comments and the
+        # pattern named only inside a string stay silent.
+        self.assertEqual(len(tf15(
+            'Resource = "arn:aws:s3:::my-uploads/*"\n'
+            'resources = ["arn:aws:s3:::my-uploads/*"]\n'
+            'NotResource = "*"\n'
+            'not_resources = ["*"]\n'
+            '# Resource = "*"\n'
+            '// resources = ["*"]\n'
+            'note = "Resource = \\"*\\" is too broad"\n')), 0)
+        # A Deny statement is a guardrail, not a grant — whichever
+        # line the Effect sits on — but an Allow sibling still fires.
+        self.assertEqual(len(tf15(
+            'Statement = [{\n'
+            '  Resource = "*"\n'
+            '  Effect   = "Deny"\n'
+            '}]\n')), 0)
+        self.assertEqual(len(tf15(
+            'statement {\n'
+            '  effect    = "Deny"\n'
+            '  resources = ["*"]\n'
+            '}\n')), 0)
+        self.assertEqual(len(tf15(
+            'Statement = [{Effect = "Allow", Resource = "*"}, '
+            '{Effect = "Deny", Resource = "*"}]\n')), 1)
 
 
 class TestKubernetesSeccomp(unittest.TestCase):

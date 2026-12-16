@@ -190,3 +190,29 @@ resource "google_compute_firewall" "app" {
     ports    = ["22"]
   }
 }
+
+# TF015 (issue #1065): a scoped action on every resource, in the
+# jsonencode form and in an aws_iam_policy_document statement. The
+# JSON policy above already carries "Resource": "*".
+resource "aws_iam_policy" "reader_all" {
+  policy = jsonencode({
+    Statement = [{
+      Action   = ["s3:GetObject"]
+      Effect   = "Allow"
+      Resource = "*"
+    }]
+  })
+}
+
+data "aws_iam_policy_document" "reader_all" {
+  statement {
+    actions   = ["kms:Decrypt"]
+    resources = ["*"]
+  }
+  statement {
+    actions = ["s3:GetObject"]
+    resources = [
+      "*",
+    ]
+  }
+}

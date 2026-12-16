@@ -264,3 +264,38 @@ resource "google_compute_firewall" "commented" {
     protocol = "tcp"
   }
 }
+
+# TF015 (issue #1065): scoped ARNs, a Deny guardrail, commented-out
+# wildcards, and the pattern named only in strings stay silent.
+resource "aws_iam_policy" "reader_scoped" {
+  policy = jsonencode({
+    Statement = [{
+      Action   = ["s3:GetObject"]
+      Effect   = "Allow"
+      Resource = "arn:aws:s3:::my-uploads/*"
+    }, {
+      Action   = ["s3:DeleteObject"]
+      Effect   = "Deny"
+      Resource = "*"
+    }]
+  })
+}
+
+data "aws_iam_policy_document" "reader_scoped" {
+  statement {
+    actions   = ["kms:Decrypt"]
+    resources = ["arn:aws:kms:eu-west-1:123456789012:key/abc"]
+  }
+  statement {
+    effect    = "Deny"
+    actions   = ["s3:DeleteObject"]
+    resources = ["*"]
+  }
+}
+
+locals {
+  # Resource = "*"
+  # resources = ["*"]
+  tf015_note  = "Resource = \"*\" grants every resource"
+  tf015_other = "\"Resource\": \"*\""
+}
