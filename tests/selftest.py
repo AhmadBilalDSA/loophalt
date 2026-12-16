@@ -359,7 +359,7 @@ EXPECTED = {
     "mktemp_vuln.js": {"PATH003", "PATH001"},
     "mktemp_vuln.php": {"PATH003", "PATH001"},
     "tf_vuln.tf": {"SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", "TF001", "TF002", "TF003", "TF004", "TF007", "TF012", "TF011", "TF016", "TF020", "TF021", "TF022", "TF024", "TF005"},
-    "k8s_vuln.yaml": {"KUB016", "KUB006", "KUB007", "KUB001", "KUB002", "KUB003", "KUB004", "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", "KUB018", "KUB019", "KUB020"},
+    "k8s_vuln.yaml": {"KUB016", "KUB006", "KUB007", "KUB001", "KUB002", "KUB003", "KUB004", "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", "KUB018", "KUB019", "KUB020", "KUB005"},
     "go_vuln.go": {"SEC006", "SEC001", "SEC002", "SEC005", "SQLI003", "CMD003", "CRY003", "CRY004", "RAND003",
                    "TLS004", "TLS002", "REDOS001", "LOG001", "LOG002", "XSS005", "AUTH001",
                    "HDR001", "UPL001", "CRY005", "ERR001", "CORS001", "JWT002",
@@ -492,7 +492,7 @@ PINNED_MATRIX = {
      ("JWT001", "rb"), ("JWT001", "rs"), ("HDR001", "rb"),
     ("JWT002", "go"), ("JWT002", "js"), ("JWT002", "php"), ("JWT002", "py"),
     ("JWT002", "rb"), ("KUB001", "yaml"), ("KUB002", "yaml"), ("KUB003", "yaml"),
-    ("KUB004", "yaml"), ("KUB007", "yaml"), ("KUB006", "yaml"), ("KUB016", "yaml"), ("KUB018", "yaml"), ("LDAP001", "js"), ("LDAP001", "php"), ("LDAP001", "py"), ("KUB019", "yaml"), ("KUB020", "yaml"),
+    ("KUB004", "yaml"), ("KUB007", "yaml"), ("KUB006", "yaml"), ("KUB016", "yaml"), ("KUB018", "yaml"), ("LDAP001", "js"), ("LDAP001", "php"), ("LDAP001", "py"), ("KUB019", "yaml"), ("KUB020", "yaml"), ("KUB005", "yaml"),
     ("LDAP001", "rb"), ("LDAP001", "cs"), ("LDAP001", "rs"), ("LOG001", "go"), ("LOG001", "js"), ("LOG001", "php"),
     ("LOG001", "py"), ("LOG001", "rb"), ("LOG001", "cs"), ("LOG001", "rs"), ("LOG002", "go"), ("LOG002", "js"), ("LOG002", "php"),
     ("LOG002", "py"), ("LOG002", "rb"), ("LOG002", "cs"), ("LOG002", "rs"), ("LS001", "js"), ("MASS001", "go"), ("MASS001", "php"), ("MASS001", "py"), ("MASS001", "rb"), ("MASS001", "rs"), ("MASS001", "js"), ("MSG001", "js"), ("MASS001", "cs"),
@@ -24971,6 +24971,80 @@ class TestIssue564Cors001CSharp(unittest.TestCase):
         ):
             with self.subTest(code=code):
                 self.assertEqual(self._cors001(code), [])
+
+
+
+class TestIssue929Kub005RunAsRoot(unittest.TestCase):
+    """KUB005: container runs as root (issue #929)."""
+
+    @staticmethod
+    def _scan_yaml(code):
+        with tempfile.NamedTemporaryFile(suffix=".yaml", mode="w",
+                                         delete=False) as tmp:
+            tmp.write(code)
+            path = tmp.name
+        try:
+            _code, findings = scan(path)
+        finally:
+            os.unlink(path)
+        return findings
+
+    def _kub005(self, code):
+        return [f for f in self._scan_yaml(code) if f["rule_id"] == "KUB005"]
+
+    def test_run_as_root_fires(self):
+        # Issue #929: the probe snippet must fire on the
+        # runAsUser / runAsNonRoot lines.
+        code = (
+            "apiVersion: apps/v1\n"
+            "kind: Deployment\n"
+            "spec:\n"
+            "  template:\n"
+            "    spec:\n"
+            "      containers:\n"
+            "        - name: app\n"
+            "          image: nginx:1.25\n"
+            "          securityContext:\n"
+            "            runAsUser: 0\n"
+            "            runAsNonRoot: false\n"
+        )
+        hits = self._kub005(code)
+        self.assertEqual({f["line"] for f in hits}, {10, 11},
+                         "runAsUser: 0 / runAsNonRoot: false should fire")
+        self.assertEqual({f["severity"] for f in hits}, {"medium"})
+        self.assertEqual({f["cwe"] for f in hits}, {"CWE-250"})
+
+    def test_safe_forms_stay_silent(self):
+        # Issue #929: a non-root UID, runAsNonRoot: true and
+        # commented-out code must stay silent.
+        code = (
+            "apiVersion: apps/v1\n"
+            "kind: Deployment\n"
+            "spec:\n"
+            "  template:\n"
+            "    spec:\n"
+            "      containers:\n"
+            "        - name: app\n"
+            "          image: nginx:1.25\n"
+            "          securityContext:\n"
+            "            runAsUser: 10001\n"
+            "            runAsNonRoot: true\n"
+            "# runAsUser: 0\n"
+        )
+        self.assertEqual(self._kub005(code), [],
+                         "safe runAsUser / runAsNonRoot forms should stay silent")
+
+    def test_k8s_fixture_lines(self):
+        """Every KUB005 line in k8s_vuln.yaml fires KUB005, and
+        k8s_clean.yaml stays silent for KUB005."""
+        _code, findings = scan(os.path.join(FIX, "k8s_vuln.yaml"))
+        hit_lines = {f["line"] for f in findings
+                     if f["rule_id"] == "KUB005"}
+        self.assertEqual(hit_lines, {16, 17},
+                         "k8s_vuln.yaml: KUB005 fixture lines mismatch")
+        _code, clean = scan(os.path.join(FIX, "k8s_clean.yaml"))
+        self.assertEqual([f for f in clean if f["rule_id"] == "KUB005"], [],
+                         "k8s_clean.yaml: KUB005 must stay silent")
 
 
 if __name__ == "__main__":

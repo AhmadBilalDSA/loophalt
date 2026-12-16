@@ -197,6 +197,7 @@ above it, `2` usage/environment errors (missing path, bad git ref).
 | KUB002 | CWE-250 | yaml |
 | KUB003 | CWE-200 | yaml |
 | KUB004 | CWE-829 | yaml |
+| KUB005 | CWE-250 | yaml |
 | KUB007 | CWE-693 | yaml |
 | KUB006 | CWE-250 | yaml |
 | KUB016 | CWE-250 | yaml |
