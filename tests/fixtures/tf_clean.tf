@@ -227,3 +227,11 @@ resource "azurerm_storage_container" "c" {
   name                            = "c"
   allow_nested_items_to_be_public = true
 }
+
+resource "aws_elasticache_replication_group" "safe" {
+  replication_group_id       = "safe"
+  transit_encryption_enabled = true
+  at_rest_encryption_enabled = true
+  # transit_encryption_enabled = false
+  description = "at_rest_encryption_enabled = false"
+}

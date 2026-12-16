@@ -174,3 +174,9 @@ resource "azurerm_storage_account" "legacy" {
   name                     = "legacystore"
   allow_blob_public_access = true
 }
+
+resource "aws_elasticache_replication_group" "app" {
+  replication_group_id       = "app"
+  transit_encryption_enabled = false
+  at_rest_encryption_enabled = false
+}
