@@ -59,3 +59,13 @@ resource "aws_lambda_function_url" "u" {
   function_name      = "f"
   authorization_type = "NONE"
 }
+
+resource "aws_cloudfront_distribution" "cdn" {
+  default_cache_behavior {
+    viewer_protocol_policy = "allow-all"
+  }
+  ordered_cache_behavior {
+    path_pattern           = "/static/*"
+    viewer_protocol_policy = "allow-all"
+  }
+}
