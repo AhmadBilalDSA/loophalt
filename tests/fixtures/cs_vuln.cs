@@ -7,6 +7,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.IO;
 using System.IO.Compression;
 using Microsoft.IdentityModel.Tokens;
+using Microsoft.CodeAnalysis.CSharp.Scripting;
 using System.Net;
 using System.Net.Http;
 using System.Runtime.Serialization.Formatters.Binary;
@@ -164,6 +165,13 @@ public class Vulnerable
         var resp3 = await http.GetStringAsync("https://api.example.com/" + target); // SSRF001 (concat)
         var resp4 = await http.GetAsync($"https://api.example.com/{target}"); // SSRF001 (interpolation)
         var safe = await http.GetAsync("https://api.example.com/health"); // safe: literal URL
+        // EVAL001 (issue #700): Roslyn scripting on user-controlled code
+        var result = await CSharpScript.EvaluateAsync<int>(target); // EVAL001 (tainted var)
+        var result2 = await CSharpScript.EvaluateAsync(Request.Query["code"]); // EVAL001 (direct source)
+        var script = CSharpScript.Create("return 1 + " + target); // EVAL001 (concat)
+        await script.RunAsync(); // EVAL001 (script built from dynamic code)
+        var script2 = CSharpScript.Create($"return {target};"); // EVAL001 (interpolation)
+        await script2.RunAsync(); // EVAL001 (script built from dynamic code)
     }
 
     public void ConfigureApp(string[] args)
@@ -573,4 +581,23 @@ public void ConfigureWeakHeaders(WebApplication app)
         ctx.Response.Headers.Append("X-Frame-Options", "ALLOWALL"); // HDR002
         await next();
     });
+}
+
+// --- Issue #465: COOKIE001 ASP.NET cookies without HttpOnly/Secure ---
+public void SetSessionCookie(HttpResponse Response, string token)
+{
+    Response.Cookies.Append("session", token); // COOKIE001 (bare Append, no options)
+    Response.Cookies.Append("remember", token, new CookieOptions { Secure = true }); // COOKIE001 (no HttpOnly)
+    Response.Cookies.Append("prefs", token, new CookieOptions { HttpOnly = false, Secure = true }); // COOKIE001 (HttpOnly off)
+    Response.Cookies.Append("theme", token, new CookieOptions { HttpOnly = true, Secure = false }); // COOKIE001 (Secure off)
+    var legacy = new HttpCookie("legacy", token); // COOKIE001 (no flags)
+    var plain = new Cookie("plain", token) { HttpOnly = true }; // COOKIE001 (no Secure)
+    Response.Headers.Append("Set-Cookie", "handbuilt=" + token); // COOKIE001 (hand-built header)
+}
+
+// --- Issue #564: wildcard CORS policy in ASP.NET Core ---
+public void ConfigureCorsWildcard(CorsPolicyBuilder policy)
+{
+    policy.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod(); // CORS001 (AllowAnyOrigin)
+    policy.WithOrigins("*"); // CORS001 (WithOrigins wildcard)
 }

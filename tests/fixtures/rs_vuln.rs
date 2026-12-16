@@ -156,11 +156,11 @@ fn read_stdin_path() {
 
 fn with_lifetime(_: &'static str) { let p = std::env::args().nth(1).unwrap(); let _d = fs::read(p).unwrap(); } // PATH001 (lifetime)
 
-// axum app served with no security headers anywhere (issue #598).
+// axum app served with no security headers and no timeout layer (issues #598, #922).
 async fn serve_app() {
     let app = Router::new().route("/", get(index));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:3000").await.unwrap();
-    axum::serve(listener, app).await.unwrap(); // HDR001
+    axum::serve(listener, app).await.unwrap(); // HDR001, TMO001
 }
 
 fn permissive_cors() {
@@ -544,4 +544,37 @@ fn err001_leaks(err: anyhow::Error, e: std::io::Error) {
     let _f = HttpResponse::InternalServerError()
         .body(err.to_string()); // ERR001
     let _ = (_a, _b, _c, _d, _f);
+}
+
+// XSS005 (issue #850): Tera / Askama `| safe` filter renders a value
+// without escaping — inline templates in .rs files.
+fn xss005_tera_page(xss_name: &str) -> String {
+    let mut tera = Tera::default();
+    let mut ctx = Context::new();
+    ctx.insert("xss_name", xss_name);
+    tera.render_str("Hello {{ xss_name | safe }}", &ctx).unwrap() // XSS005
+}
+
+fn xss005_tera_one_off(xss_bio: &str) {
+    let mut ctx = Context::new();
+    ctx.insert("xss_bio", xss_bio);
+    let _ = Tera::one_off("<div>{{ xss_bio|safe }}</div>", &ctx, true); // XSS005
+}
+
+#[template(source = "<h1>{{ xss_title | safe }}</h1>", ext = "html")] // XSS005
+struct Xss005Page {
+    xss_title: String,
+}
+
+// DISP001 (issue #1075): dispatch table keyed by request input, called.
+fn disp001_dispatch(req: Request, handlers: &Handlers) {
+    let action = req.query.get("action").unwrap();
+    let handler = handlers.get(action).unwrap(); // DISP001
+    handler(req);
+}
+
+// SES001 (issue #1076): tower-sessions login inserts the identity
+// without cycle_id() first, so the pre-login session ID survives.
+async fn login(session: Session, user: User) {
+    session.insert("user_id", user.id).await.unwrap(); // SES001
 }

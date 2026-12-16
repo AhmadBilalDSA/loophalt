@@ -403,3 +403,26 @@ end
 # session[:user_id] = user.id in a comment must stay silent (SES001-safe)
 ses001_note = "session[:user_id] = user.id" # SES001-safe: inside a string
 session[:cart_id] = cart.id # SES001-safe: non-identity key
+
+# --- Issue #282: an explicit CORS origin is not a wildcard ---
+headers['Access-Control-Allow-Origin'] = 'https://app.example.com' # CORS001-safe
+Rack::Cors.configure do |config|
+  config.allow do
+    origins 'https://app.example.com' # CORS001-safe
+  end
+end
+# Nokogiri's defaults do not expand external entities, so a bare parse
+# stays clean, as does a parse with NONET (network off) or STRICT, and
+# REXML on a fixed literal or an untainted variable (XXE001).
+doc = Nokogiri::XML(xml_data)
+doc2 = Nokogiri::XML(xml_data, nil, nil, Nokogiri::XML::ParseOptions::NONET)
+doc3 = Nokogiri::XML::Document.parse(xml_data, nil, nil, Nokogiri::XML::ParseOptions::STRICT)
+doc4 = Nokogiri::XML(xml_data) { |config| config.noblanks }
+rexml_doc = REXML::Document.new("<root><item>ok</item></root>")
+rexml_doc2 = REXML::Document.new(xml_data)
+# Nokogiri::XML(xml, nil, nil, Nokogiri::XML::ParseOptions::NOENT) in a comment must stay silent
+example = "Nokogiri::XML(xml, nil, nil, Nokogiri::XML::ParseOptions::NOENT)" # safe: sink in a string
+
+# --- Issue #211: JWT.decode with a key verifies the signature ---
+JWT.decode(token, key) # JWT001-safe: key given, verification on
+JWT.decode(token, key, true, algorithm: 'HS256') # JWT001-safe

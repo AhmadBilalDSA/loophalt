@@ -508,3 +508,35 @@ class SessionsController < ApplicationController
     redirect_to root_path
   end
 end
+
+# --- Issue #282: a wildcard CORS origin lets any site read the responses ---
+headers['Access-Control-Allow-Origin'] = '*' # CORS001 (wildcard header)
+Rack::Cors.configure do |config|
+  config.allow do
+    origins '*' # CORS001 (rack-cors wildcard)
+  end
+end
+# Nokogiri defaults do not expand external entities, so only an explicit
+# opt-in (NOENT / DTDLOAD) or REXML on untrusted input fires (XXE001).
+xml_input = params[:xml] # tainted
+doc = Nokogiri::XML(xml_input, nil, nil, Nokogiri::XML::ParseOptions::NOENT) # XXE001
+doc2 = Nokogiri::XML::Document.parse(xml_input, nil, nil, Nokogiri::XML::ParseOptions::DTDLOAD) # XXE001
+doc3 = Nokogiri::XML(xml_input) { |config| config.noent } # XXE001
+doc4 = Nokogiri::XML(xml_input, nil, nil, Nokogiri::XML::ParseOptions::NOENT | Nokogiri::XML::ParseOptions::DTDLOAD) # XXE001
+doc5 = Nokogiri::XML(xml_input) do |config| # XXE001 (block opt-in)
+  config.dtdload
+end
+doc6 = Nokogiri::XML( # XXE001 (multi-line options)
+  xml_input, nil, nil, Nokogiri::XML::ParseOptions::DTDLOAD
+)
+rexml_doc = REXML::Document.new(params[:xml]) # XXE001 (direct source)
+rexml_doc2 = REXML::Document.new(xml_input) # XXE001 (tainted var)
+rexml_doc3 = REXML::Document.new("<root>#{params[:x]}</root>") # XXE001 (interpolation)
+rexml_doc4 = REXML::Document.new( # XXE001 (multi-line)
+  params[:xml]
+)
+
+# --- Issue #211: JWT.decode without verification ---
+JWT.decode(token, nil, false) # JWT001 (nil key, verification off)
+JWT.decode(token, key, false) # JWT001 (third argument false)
+JWT.decode(token, nil, true) # JWT001 (nil key leaves nothing to verify)

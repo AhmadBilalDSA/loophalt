@@ -18,7 +18,7 @@ This project is tested with BrowserStack.
 **Loophalt** is a zero-dependency static security scanner that finds the holes
 in your code — hardcoded secrets, SQL injection, XSS, command injection, weak
 crypto and more — across **JavaScript/TypeScript, Python, Go, PHP, Ruby, Rust, C#
-and Dockerfiles, plus Terraform and Kubernetes manifests**. 139 rules, taint tracking, SARIF output — one Python file, no dependencies, no network calls.
+and Dockerfiles, plus Terraform and Kubernetes manifests**. 140 rules, taint tracking, SARIF output — one Python file, no dependencies, no network calls.
 It also explains *why* each finding matters, suggests a fix, and can print
 mechanical fix suggestions as diffs without ever touching your files.
 
@@ -471,7 +471,7 @@ That writes one object per rule with `id`, `languages`, `severity`,
 | <a name="rule-cry011"></a>CRY011 | medium | AES-128 is quantum-weakened (prefer AES-256) |
 | <a name="rule-cry003"></a>CRY003 | medium | DES / 3DES cipher use |
 | <a name="rule-cry004"></a>CRY004 | medium | Hardcoded IV |
-| <a name="rule-eval001"></a>EVAL001 | critical | `eval()` / `exec()` / `compile()` with dynamic input (Python only for `exec()`/`compile()`) |
+| <a name="rule-eval001"></a>EVAL001 | critical | `eval()` / `exec()` / `compile()` with dynamic input (Python only for `exec()`/`compile()`); C# `CSharpScript.EvaluateAsync` / `CSharpScript.Create` on dynamic code |
 | <a name="rule-eval002"></a>EVAL002 | high | `new Function()` with dynamic input |
 | <a name="rule-eval003"></a>EVAL003 | high | PHP `extract()` / `parse_str()` on request data (variable overwrite) |
 | <a name="rule-eval004"></a>EVAL004 | critical | Ruby `eval`/`instance_eval` with dynamic input |
@@ -481,7 +481,7 @@ That writes one object per rule with `id`, `languages`, `severity`,
 | <a name="rule-eval008"></a>EVAL008 | critical | JS dynamic `require()` / `import()` of a user-controlled module name |
 | <a name="rule-lib001"></a>LIB001 | high | Python `ctypes.CDLL` / `CDLL.LoadLibrary`, PHP `dl()` and JS `ffi.Library` (ffi-napi) / `koffi.load` / `process.dlopen` on a user-controlled library path — loading a native library from a path the user controls runs arbitrary code |
 | <a name="rule-eval009"></a>EVAL009 | critical | PHP `create_function()` with user-controlled code (eval in disguise) |
-| <a name="rule-disp001"></a>DISP001 | high | Dynamic dispatch on user-controlled input — Ruby `send`/`public_send`/`__send__` with a user-controlled method name, or `.constantize` on a user-controlled class name; PHP `call_user_func()` / `call_user_func_array()` with a tainted callable, variable method calls (`$obj->$method()`), and variable variables (`$$var` / `${$var}`); Python `getattr()` / `setattr()` with a user-controlled attribute name (also `__getattribute__`, `__setattr__`, `operator.attrgetter()`); Go reflect `MethodByName()` with a user-controlled method name; C# `Type.GetMethod()` with a user-controlled method name, and `GetProperty()` / `GetField()` with a user-controlled name used for a set (literal and allowlisted names stay silent) |
+| <a name="rule-disp001"></a>DISP001 | high | Dynamic dispatch on user-controlled input — Ruby `send`/`public_send`/`__send__` with a user-controlled method name, or `.constantize` on a user-controlled class name; PHP `call_user_func()` / `call_user_func_array()` with a tainted callable, variable method calls (`$obj->$method()`), and variable variables (`$$var` / `${$var}`); Python `getattr()` / `setattr()` with a user-controlled attribute name (also `__getattribute__`, `__setattr__`, `operator.attrgetter()`); Go reflect `MethodByName()` with a user-controlled method name; C# `Type.GetMethod()` with a user-controlled method name, and `GetProperty()` / `GetField()` with a user-controlled name used for a set; Rust dispatch-table lookup (`handlers.get(action)`) keyed by user input whose result is called as a handler (literal and allowlisted names stay silent) |
 | <a name="rule-ssrf001"></a>SSRF001 | high | HTTP request URL built from user input |
 | <a name="rule-auth001"></a>AUTH001 | medium | Sensitive route without visible auth — Express, Flask, Go (gin/chi/mux), Laravel `Route::` and Symfony `#[Route]`, Rails controllers, Rust axum / actix-web (heuristic) |
 | <a name="rule-cors001"></a>CORS001 | medium | Wildcard CORS (`Access-Control-Allow-Origin: *`) |
@@ -495,7 +495,7 @@ That writes one object per rule with `id`, `languages`, `severity`,
 | <a name="rule-xxe001"></a>XXE001 | high | XML external entity — XML parsers without hardening |
 | <a name="rule-redir001"></a>REDIR001 | medium | Open redirect — target taken from user input (JS/TS, Python, Go, PHP, Ruby `redirect_to`, Rust axum `Redirect::to` / actix `HttpResponse::Found`) |
 | <a name="rule-zip001"></a>ZIP001 | high | Zip Slip — archive extraction without path validation (Go: `archive/zip` / `archive/tar` member names; Ruby: rubyzip `entry.extract` / `zip.extract` with entry-name paths; C#: `ZipFile.ExtractToDirectory` / `ZipArchiveEntry.ExtractToFile` with entry-name paths; Rust: zip crate `ZipArchive::extract` / `File::create` with entry-name paths) |
-| <a name="rule-csrf001"></a>CSRF001 | medium | State-changing routes / PHP POST handling, no CSRF protection (Express, Flask, Go net/http, Rust axum / actix-web, ASP.NET Core `[HttpPost]`/MapPost without antiforgery token; app-level heuristic, entrypoint files only except PHP and C#) |
+| <a name="rule-csrf001"></a>CSRF001 | medium | State-changing routes / PHP POST handling, no CSRF protection (Express, Flask, Go net/http, Rust axum / actix-web, ASP.NET Core `[HttpPost]`/MapPost without antiforgery token, Sinatra routes without Rack::Protection; app-level heuristic, entrypoint files only except PHP, C# and Ruby) |
 | <a name="rule-csrf002"></a>CSRF002 | medium | CSRF protection explicitly disabled — Rails `skip_before_action :verify_authenticity_token` / `skip_forgery_protection`, or `protect_from_forgery with: :null_session` in a controller that renders HTML forms; Django `@csrf_exempt` on a view |
 | <a name="rule-upl001"></a>UPL001 | high | File upload accepted without type validation |
 | <a name="rule-redos001"></a>REDOS001 | medium | ReDoS — regex with nested quantifiers (C#: literal `new Regex(...)` / static `Regex.IsMatch` / `Match` / `Matches` / `Replace` / `Split` patterns, including verbatim `@"..."`) |
@@ -509,9 +509,9 @@ That writes one object per rule with `id`, `languages`, `severity`,
 | <a name="rule-ldap001"></a>LDAP001 | high | LDAP injection via unescaped input (JS, Python, PHP, Ruby, C#, Rust) |
 | <a name="rule-xpath001"></a>XPATH001 | high | XPath injection — user input concatenated into an XPath expression (Python lxml, JS `document.evaluate`, PHP `DOMXPath::query`, Ruby Nokogiri `.xpath`/`.search`/`.at_xpath`/`.at`, C# `SelectSingleNode`/`XPathNavigator`, Rust sxd-xpath `evaluate_xpath`/`Factory::build`) |
 | <a name="rule-hdr001"></a>HDR001 | medium | Missing security headers (Express/Flask/Go net/http/PHP request handlers/ASP.NET Core minimal APIs/Rust axum and actix-web; app-level heuristic, entrypoint files only except PHP — PHP fires on any request-handling file, with no entrypoint gate) |
-| <a name="rule-hdr002"></a>HDR002 | medium | Security header set with a weak value — HSTS max-age below one year or missing, CSP with 'unsafe-inline'/'unsafe-eval', X-Frame-Options other than DENY/SAMEORIGIN (Express/Flask/Go net/http/PHP header()/Rails response.headers/ASP.NET, app-level heuristic) |
+| <a name="rule-hdr002"></a>HDR002 | medium | Security header set with a weak value — HSTS max-age below one year or missing, CSP with 'unsafe-inline'/'unsafe-eval', X-Frame-Options other than DENY/SAMEORIGIN (Express/Flask/Go net/http/PHP header()/Rails response.headers/ASP.NET, Rust `insert_header`/`append_header`/`HeaderMap::insert`, app-level heuristic) |
 | <a name="rule-ssti001"></a>SSTI001 | high | Server-side template injection — input used AS the template (EJS/Pug/Jinja2/Go templates/Twig/Ruby ERB/Rust Tera/Handlebars/C# RazorLight/Scriban) |
-| <a name="rule-cookie001"></a>COOKIE001 | medium | Cookie set without HttpOnly, or HttpOnly/Secure explicitly disabled (JS/Python/PHP/Rust, Rails `cookies[...]`, Go `http.Cookie`/`http.SetCookie`) |
+| <a name="rule-cookie001"></a>COOKIE001 | medium | Cookie set without HttpOnly, or HttpOnly/Secure explicitly disabled (JS/Python/PHP/Rust, Rails `cookies[...]`, Go `http.Cookie`/`http.SetCookie`, ASP.NET `Response.Cookies.Append`/`CookieOptions`, `new Cookie`/`HttpCookie`, hand-built `Set-Cookie` header) |
 | <a name="rule-rand004"></a>RAND004 | medium | `rand()`/`mt_rand()`/`uniqid()` for tokens/secrets (PHP) |
 | <a name="rule-rand005"></a>RAND005 | medium | `rand` for tokens/secrets (Ruby; `SecureRandom` aware) |
 | <a name="rule-tls003"></a>TLS003 | high | TLS validation off via `CERT_NONE`, unverified contexts, `VERIFYHOST=0`, `NODE_TLS_REJECT_UNAUTHORIZED=0`, Ruby `verify: false` / `ssl_verify_mode: VERIFY_NONE`, Rust `set_verify(SslVerifyMode::NONE)` / accept-all `verify_server_cert` |
@@ -524,13 +524,13 @@ That writes one object per rule with `id`, `languages`, `severity`,
 | <a name="rule-cmp001"></a>CMP001 | medium | Secret/token compared with `==`/`===` (C# also `.Equals()`) instead of a constant-time compare |
 | <a name="rule-redir002"></a>REDIR002 | medium | DOM open redirect — `location` assigned from user input (JS/TS) |
 | <a name="rule-xxe002"></a>XXE002 | high | XXE — libxmljs entity expansion enabled (`noent`/`dtdload`) |
-| <a name="rule-xss005"></a>XSS005 | high | `insertAdjacentHTML`, Vue `v-html`, Angular `bypassSecurityTrust*`, Go `template.HTML()` on dynamic values, Go `text/template` executed into an HTTP response, Python `Markup()` on dynamic values, Ruby `raw()` / `.html_safe` on dynamic values, C# `Html.Raw()` on dynamic values (including Razor `.cshtml` / `.razor` views), PHP Laravel Blade `{!! !!}` on user input |
+| <a name="rule-xss005"></a>XSS005 | high | `insertAdjacentHTML`, Vue `v-html`, Angular `bypassSecurityTrust*`, Go `template.HTML()` on dynamic values, Go `text/template` executed into an HTTP response, Python `Markup()` on dynamic values, Ruby `raw()` / `.html_safe` on dynamic values, C# `Html.Raw()` on dynamic values (including Razor `.cshtml` / `.razor` views), PHP Laravel Blade `{!! !!}` on user input, Rust Tera/Askama `\| safe` filter on dynamic values in inline templates |
 | <a name="rule-deser002"></a>DESER002 | high | `jsonpickle.decode` (Python) / `v8.deserialize` (JS) on dynamic data |
 | <a name="rule-deser003"></a>DESER003 | high | `Marshal.load` / `YAML.load` / `Oj.load` on dynamic data (Ruby) — dynamic data of unknown origin is medium; `mode: :strict` / `:compat` and `Oj.strict_load` stay clean |
 | <a name="rule-deser004"></a>DESER004 | high | Unsafe .NET deserializer on user-controlled input (C#): `BinaryFormatter` / `LosFormatter` / `SoapFormatter` `.Deserialize`, `NetDataContractSerializer` `.ReadObject` — dynamic data of unknown origin is medium |
 | <a name="rule-deser005"></a>DESER005 | high | `bincode::deserialize` / `deserialize_from` / `serde::decode_from_slice`, `serde_yaml::from_str` / `from_slice` / `from_reader` and `ron::from_str` on user-controlled input (Rust) — dynamic data of unknown origin is medium; constant literals, empty input and `serde_json::from_str` stay clean |
 | <a name="rule-xss006"></a>XSS006 | high | Python `mark_safe()` / `Markup()` on dynamic values, Jinja `safe` filter on dynamic expressions, `autoescape=False` |
-| <a name="rule-mass001"></a>MASS001 | high | Rails mass assignment — `.new` / `.create` / `.update` / `.assign_attributes` / `.update_attributes` with raw `params` (Strong Parameters `.permit(...)` stays silent); Python `Model(**request.form)` / `.objects.create(**request.POST)` / `.update(request.json)` with raw request data (explicit fields and validated forms stay silent); Go gin `ShouldBindJSON` / `Bind` / `ShouldBind` and `json.Decode` / `json.Unmarshal` of the request body straight into a struct (binding into a dedicated DTO/request struct stays silent); Rust axum `Json<Model>` / actix `web::Json<Model>` and `serde_json::from_str` of the body into a model that is then persisted (a `CreateUserRequest` DTO, `#[serde(deny_unknown_fields)]`, and read-only bindings stay silent) |
+| <a name="rule-mass001"></a>MASS001 | high | Rails mass assignment — `.new` / `.create` / `.update` / `.assign_attributes` / `.update_attributes` with raw `params` (Strong Parameters `.permit(...)` stays silent); Python `Model(**request.form)` / `.objects.create(**request.POST)` / `.update(request.json)` with raw request data (explicit fields and validated forms stay silent); Laravel `Model::create($request->all())` / `->fill($request->all())` / `->update($request->all())` (`$request->only([...])` and `$request->validated()` stay silent); Go gin `ShouldBindJSON` / `Bind` / `ShouldBind` and `json.Decode` / `json.Unmarshal` of the request body straight into a struct (binding into a dedicated DTO/request struct stays silent); Rust axum `Json<Model>` / actix `web::Json<Model>` and `serde_json::from_str` of the body into a model that is then persisted (a `CreateUserRequest` DTO, `#[serde(deny_unknown_fields)]`, and read-only bindings stay silent) |
 | <a name="rule-perm001"></a>PERM001 | medium | World-writable file permissions — `chmod` with 0777/0666 (ordinary 0644/0755 stay silent); C# `FileSystemAccessRule` granting Everyone/BUILTIN\Users FullControl/Modify/Write (named account, Read-only and Deny stay silent) |
 | <a name="rule-bind001"></a>BIND001 | medium | Service bound to `0.0.0.0` (all network interfaces) instead of `127.0.0.1` |
 | <a name="rule-ssh001"></a>SSH001 | high | SSH host-key verification disabled — paramiko `AutoAddPolicy`, Go `InsecureIgnoreHostKey`, `StrictHostKeyChecking=no`, Rails `verify_host_key: false`, SSH.NET `HostKeyReceived` handler setting `CanTrust = true` |
@@ -566,8 +566,9 @@ That writes one object per rule with `id`, `languages`, `severity`,
 | <a name="rule-kub004"></a>KUB004 | medium | Kubernetes: container image unpinned or `:latest` |
 | <a name="rule-kub007"></a>KUB007 | high | Kubernetes seccomp profile is Unconfined |
 | <a name="rule-kub006"></a>KUB006 | high | Kubernetes container adds broad capabilities |
-| <a name="rule-tmo001"></a>TMO001 | medium | Go `http.ListenAndServe` / `http.Server`, and Node `http.Server`, with no timeouts (Slowloris, app-level heuristic) |
-| <a name="rule-ses001"></a>SES001 | medium | Session fixation — PHP `session_id()` called with user-controlled input; Python Django login that writes `request.session[...]` after `authenticate()` with no `cycle_key()`/`flush()`; Rails login assigning `session[:user_id]` without `reset_session` first (CWE-384) |
+| <a name="rule-kub016"></a>KUB016 | high | Kubernetes: `runAsGroup: 0` / `fsGroup: 0` runs with the root group |
+| <a name="rule-tmo001"></a>TMO001 | medium | Go `http.ListenAndServe` / `http.Server`, Node `http.Server`, Python gunicorn `--timeout 0`, and Rust `axum::serve` with no timeout layer (Slowloris, app-level heuristic) |
+| <a name="rule-ses001"></a>SES001 | medium | Session fixation — PHP `session_id()` called with user-controlled input; Python Django login that writes `request.session[...]` after `authenticate()` with no `cycle_key()`/`flush()`; Rails login assigning `session[:user_id]` without `reset_session` first; Rust login inserting `session.insert("user_id", ...)` without `cycle_id()`/`renew()` first (CWE-384) |
 
 Each finding carries: rule id, severity, `file:line`, code snippet, taint
 path (when tracked), *why it matters*, and a *fix suggestion*.
@@ -959,7 +960,7 @@ loophalt/
 ├── README.md
 └── tests/
     ├── selftest.py        # python3 tests/selftest.py
-    └── fixtures/          # 66 fixtures (30 vulnerable + 30 clean + 6 other)
+    └── fixtures/          # 78 fixtures (36 vulnerable + 35 clean + 7 other)
 ```
 
 ## Contributing

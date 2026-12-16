@@ -76,10 +76,13 @@ fn main() {
     // env::args() input is validated upstream.
 }
 
-// An axum app that sets response headers in middleware (HDR001, issue #598).
+// An axum app that sets response headers in middleware (HDR001, issue #598) and bounds requests with a timeout layer (TMO001, issue #922).
 async fn serve_app() {
     let app = Router::new()
         .route("/", get(index))
+        .layer(tower_http::timeout::TimeoutLayer::new(
+            Duration::from_secs(30),
+        ))
         .layer(SetResponseHeaderLayer::if_not_present(
             header::X_FRAME_OPTIONS,
             HeaderValue::from_static("DENY"),
@@ -397,6 +400,17 @@ mod tests {
 fn commented_and_quoted_dbg(x: u32) {
     // dbg!(x); — removed before shipping.
     let _example = "dbg!(x)";
+// Issue #856: HDR002-safe — strong header values stay silent.
+fn hdr002_strong_hsts() -> HttpResponse {
+    HttpResponse::Ok().insert_header(("Strict-Transport-Security", "max-age=31536000; includeSubDomains")).finish()
+}
+
+fn hdr002_strong_csp() -> HttpResponse {
+    HttpResponse::Ok().insert_header(("Content-Security-Policy", "default-src 'self'")).finish()
+}
+
+fn hdr002_strong_xfo() -> HttpResponse {
+    HttpResponse::Ok().append_header(("X-Frame-Options", "DENY")).finish()
 }
 
 // --- Issue #968: PATH003 Rust port — atomic creation stays silent ---
@@ -441,4 +455,46 @@ fn err001_safe(err: anyhow::Error, correlation_id: &str) {
     // .body(err.to_string())
     let example = ".body(err.to_string())";
     let _ = (_a, _b, _c, example);
+}
+
+// XSS005 clean (issue #850): plain interpolation is escaped by the
+// engine, and a literal / sanitised value marked safe is inert.
+fn xss005_tera_safe_page(xss_name: &str, xss_bio: &str) {
+    let mut tera = Tera::default();
+    let mut ctx = Context::new();
+    ctx.insert("xss_name", xss_name);
+    ctx.insert("xss_banner", "<b>Sale ends Friday</b>");
+    ctx.insert("xss_bio", &ammonia::clean(xss_bio));
+    let _a = tera.render_str("Hello {{ xss_name }}", &ctx).unwrap();
+    let _b = tera.render_str("{{ xss_banner | safe }}", &ctx).unwrap();
+    let _c = tera.render_str("{{ xss_bio | safe }}", &ctx).unwrap();
+    let _d = tera.render_str("{{ xss_name | escape | safe }}", &ctx).unwrap();
+    // A sink named only in a comment or a plain string is inert text.
+    // tera.render_str("{{ xss_name | safe }}", &ctx);
+    let _example = "{{ xss_name | safe }}";
+}
+
+// DISP001 clean (issue #1075): literal key, fixed match arms, and the
+// pattern named only in a comment or a string stay silent.
+fn disp001_safe(req: Request, handlers: &Handlers, action: &str) {
+    let handler = handlers.get("show").unwrap();
+    handler(req);
+    match action {
+        "show" => show(),
+        "list" => list(),
+        _ => {}
+    }
+    // let handler = handlers.get(action).unwrap(); handler(req);
+    let example = "handlers.get(action).unwrap()(req)";
+    let _ = example;
+}
+
+// SES001-safe (issue #1076): cycle_id() rotates the session ID
+// before the identity insert; the commented-out and string-literal
+// inserts below must also stay silent.
+async fn login_rotated(session: Session, user: User) {
+    session.cycle_id().await.unwrap();
+    session.insert("user_id", user.id).await.unwrap();
+    // session.insert("user_id", user.id)
+    let _note = "session.insert(\"user_id\", user.id)";
 }

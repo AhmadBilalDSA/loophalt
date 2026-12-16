@@ -541,3 +541,13 @@ def run_more(request):
     subprocess.check_call("ping -c1 " + request.args.get("host", ""), shell=True)  # CMD002
     subprocess.getoutput("ls " + request.args.get("dir", ""))  # CMD002
     subprocess.getstatusoutput(request.args.get("cmd", ""))  # CMD002
+
+
+# --- Issue #1078: TMO001 gunicorn worker timeout disabled ---
+def serve():
+    subprocess.run(["gunicorn", "--timeout", "0", "app:app"])  # TMO001
+
+# --- Issue #390: an allowlist guard without an exiting else is no guard ---
+def run_unguarded(user):
+    if user in ("ls", "pwd"):
+        os.system(user)  # CMD002 (value can still be anything else)

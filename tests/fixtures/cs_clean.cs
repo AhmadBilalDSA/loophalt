@@ -14,6 +14,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Web;
 using Microsoft.IdentityModel.Tokens;
+using Microsoft.CodeAnalysis.CSharp.Scripting;
 using MongoDB.Bson;
 using MongoDB.Driver;
 using Newtonsoft.Json;
@@ -143,6 +144,10 @@ public class Clean
         var http = new HttpClient();
         var health = await http.GetAsync("https://api.example.com/health");
         var status = await http.GetStringAsync("https://status.example.com/");
+        // EVAL001-safe (issue #700): constant script strings stay silent
+        var fixedResult = await CSharpScript.EvaluateAsync<int>("1+1"); // EVAL001-safe
+        var fixedScript = CSharpScript.Create("return 42;"); // EVAL001-safe
+        await fixedScript.RunAsync(); // EVAL001-safe
     }
 }
 
@@ -543,4 +548,29 @@ public void ConfigureStrongHeaders(WebApplication app)
         // ctx.Response.Headers.Add("Strict-Transport-Security", "max-age=60"); // HDR002-safe: commented out
         await next();
     });
+}
+
+// --- Issue #465: COOKIE001-safe ASP.NET cookies (must stay silent) ---
+public void SetSessionCookieSafe(HttpResponse Response, string token)
+{
+    Response.Cookies.Append("session", token, new CookieOptions { HttpOnly = true, Secure = true, SameSite = SameSiteMode.Lax }); // COOKIE001-safe: both flags
+    Response.Cookies.Append("remember", token, new CookieOptions
+    {
+        HttpOnly = true, // COOKIE001-safe: multi-line options
+        Secure = true,
+        SameSite = SameSiteMode.Lax
+    });
+    var legacy = new HttpCookie("legacy", token) { HttpOnly = true, Secure = true }; // COOKIE001-safe: both flags
+    var plain = new Cookie("plain", token); // COOKIE001-safe: flags assigned below
+    plain.HttpOnly = true;
+    plain.Secure = true;
+    Response.Headers.Append("Set-Cookie", "handbuilt=abc; HttpOnly; Secure; SameSite=Lax"); // COOKIE001-safe: both flags in header
+    // Response.Cookies.Append("commented", token); // COOKIE001-safe: commented out
+}
+
+// --- Issue #564: an explicit CORS origin list is not a wildcard ---
+public void ConfigureCorsAllowlist(CorsPolicyBuilder policy)
+{
+    policy.WithOrigins("https://app.example.com").AllowAnyHeader(); // CORS001-safe
+    policy.AllowAnyMethod(); // CORS001-safe: no wildcard origin
 }

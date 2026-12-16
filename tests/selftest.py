@@ -337,13 +337,18 @@ EXPECTED = {
                    "CRY005", "LOG001", "LOG002", "LDAP001", "HDR001", "XSS006",
                    "CRY003", "CRY004", "XPATH001", "CRY006", "EXTRACT001", "SSH001", "ASSERT001",
                    "CLEAR001", "CRY007", "SEC007", "EXC001", "MASS001", "LIB001", "DISP001", "XSS005",
-                   "DOS001", "SES001", "CRY008", "CRY009", "CRY010", "CRY011", "TLS006"},
+                   "DOS001", "SES001", "CRY008", "CRY009", "CRY010", "CRY011", "TLS006", "TMO001"},
     "py_suppress_next.py": {"EVAL001", "SEC001"},
     # Django @csrf_exempt lives in its own fixture: naming a CSRF
     # defence anywhere in py_vuln.py would silence CSRF001's
     # app-level heuristic there (issue #971). The view also formats
     # SQL, which keeps the file above the critical/high gate.
     "py_django_csrf_vuln.py": {"CSRF002", "SQLI002"},
+    # Same reason as the Django fixture above: ruby_vuln.rb names a
+    # token check for CSRF002, which would silence CSRF001 there
+    # (issue #1074). The route also interpolates SQL, keeping the
+    # file above the critical/high gate.
+    "ruby_sinatra_csrf_vuln.rb": {"CSRF001", "SQLI005"},
     "deser_torch_vuln.py": {"DESER001"},
     "mktemp_vuln.py": {"PATH003"},
     # PATH001 also fires on the inline concatenation below: any dynamic
@@ -351,7 +356,7 @@ EXPECTED = {
     "mktemp_vuln.js": {"PATH003", "PATH001"},
     "mktemp_vuln.php": {"PATH003", "PATH001"},
     "tf_vuln.tf": {"SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", "TF001", "TF002", "TF003", "TF004", "TF007", "TF012", "TF011", "TF016", },
-    "k8s_vuln.yaml": {"KUB006", "KUB007", "KUB001", "KUB002", "KUB003", "KUB004", "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", },
+    "k8s_vuln.yaml": {"KUB016", "KUB006", "KUB007", "KUB001", "KUB002", "KUB003", "KUB004", "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", },
     "go_vuln.go": {"SEC006", "SEC001", "SEC002", "SEC005", "SQLI003", "CMD003", "CRY003", "CRY004", "RAND003",
                    "TLS004", "TLS002", "REDOS001", "LOG001", "LOG002", "XSS005", "AUTH001",
                    "HDR001", "UPL001", "CRY005", "ERR001", "CORS001", "JWT002",
@@ -366,7 +371,7 @@ EXPECTED = {
                      "REDOS001", "REDOS002", "TLS002", "CRY005", "LOG001", "LOG002", "LDAP001",
                      "RAND004", "JWT001", "JWT002", "NOSQL001", "ERR001", "CORS001", "DBG001",
                      "CRY003", "CRY004", "SEC003", "SEC004", "PATH002", "XPATH001", "CRY006",
-                     "DISP001", "ASSERT001", "HDR001", "CLEAR001", "AUTH001", "EXC001", "CSRF001", "SES001", "XSS005", "LIB001", "CRY008", "CRY009", "CRY010", "CRY011", "SEC007", "TIMEOUT001"},
+                     "DISP001", "ASSERT001", "HDR001", "CLEAR001", "AUTH001", "EXC001", "CSRF001", "SES001", "XSS005", "LIB001", "CRY008", "CRY009", "CRY010", "CRY011", "SEC007", "TIMEOUT001", "MASS001"},
     "blade_vuln.blade.php": {"XSS005"},
     "mail_php.php": {"CRLF002"},
     "hdr002_vuln.php": {"HDR002", "SEC002"},
@@ -382,16 +387,17 @@ EXPECTED = {
     "v2_vuln.go": {"SSTI001", "CORS002", "CMP001", "XSS005", "HDR002", "CRLF001"},
     "ruby_vuln.rb": {"SEC006", "CMD005", "EVAL004", "EVAL007", "SQLI005", "DESER003", "RAND005", "CRY001", "CRY002", "CRY003", "MASS001",
                      "DISP001", "REDIR001", "CLEAR001", "TLS001", "JWT002", "PATH001", "ERR001", "LDAP001", "TLS002", "TLS003", "CRLF001",
-                     "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "CRY004", "CRY006", "CRY007", "REDOS001", "ZIP001", "LOG001", "LOG002", "SSRF001", "XPATH001", "XSS007", "REDOS002", "TIMEOUT001", "UPL001", "BIND001", "SSTI001", "CORS002", "CSRF002", "DBG001", "AUTH001", "CMP001", "SEC007", "COOKIE001", "XSS005", "HDR002", "CRY008", "CRY009", "CRY010", "CRY011", "SES001"},
+                     "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "CRY004", "CRY006", "CRY007", "REDOS001", "ZIP001", "LOG001", "LOG002", "SSRF001", "XPATH001", "XSS007", "REDOS002", "TIMEOUT001", "UPL001", "BIND001", "SSTI001", "CORS001", "CORS002", "CSRF002", "DBG001", "AUTH001", "CMP001", "SEC007", "COOKIE001", "XSS005", "HDR002", "CRY008", "CRY009", "CRY010", "CRY011", "SES001", "XXE001", "JWT001"},
     "ruby_vuln.erb": {"CMD005", "SQLI005", "EVAL004", "DESER003", "RAND005", "XSS007", "SSTI001", "MASS001", "XSS005"},    "cs_vuln.cs": {"CRY004", "CRY005", "SEC006", "CMD006", "SQLI006", "XSS008", "DESER004", "TLS005", "LOG001",
                    "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "CRY001", "CRY002", "CRY003",
-                   "CRY006", "CRY007", "AUTH001", "NOSQL001", "EXC001", "LDAP001", "UPL001", "PATH002", "REDIR001", "JWT001", "SSRF001", "BIND001", "JWT002", "TIMEOUT001", "XPATH001", "XXE001", "TLS002", "CLEAR001", "LOG002", "CMP001", "DBG001", "CRLF001", "ZIP001", "PERM001", "DESER001", "ASSERT001", "DISP001", "XSS005", "DOS001", "SSH001", "CORS002", "SSTI001", "SEC007", "ERR001", "CRY008", "CRY009", "CRY010", "CRY011", "REDOS001", "CSRF001", "REDOS002", "HDR002", "REDOS003"},
+                   "CRY006", "CRY007", "AUTH001", "NOSQL001", "EXC001", "LDAP001", "UPL001", "PATH002", "REDIR001", "JWT001", "SSRF001", "BIND001", "JWT002", "TIMEOUT001", "XPATH001", "XXE001", "TLS002", "CLEAR001", "LOG002", "CMP001", "DBG001", "CRLF001", "ZIP001", "PERM001", "DESER001", "ASSERT001", "DISP001", "XSS005", "DOS001", "SSH001", "CORS002", "SSTI001", "SEC007", "ERR001", "CRY008", "CRY009", "CRY010", "CRY011", "REDOS001", "CSRF001", "REDOS002", "HDR002", "REDOS003", "EVAL001", "COOKIE001", "CORS001"},
     "cs_razor_vuln.cshtml": {"XSS005"},
     "cs_bare_vuln.cs": {"HDR001", "SEC002"},
     "rs_vuln.rs": {"SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006",
                    "SQLI007", "CMD007", "TLS001", "TLS003", "CRY001", "CRY002", "CRY006",
                    "PATH001", "PATH002", "REDOS001", "PERM001", "BIND001", "HDR001", "CORS001", "CORS002", "JWT002", "COOKIE001", "JWT001", "NOSQL001", "SSRF001", "TIMEOUT001", "CRY007", "CRY004",
-                   "SSTI001", "SSH001", "LDAP001", "AUTH001", "CSRF001", "CRY005", "TLS002", "CLEAR001", "XPATH001", "MASS001", "LIB002", "DBG001", "CRY003", "LOG001", "CRY008", "CRY009", "CRY010", "CRY011", "PATH003", "LOG002", "ERR001", "REDIR001"},
+                   "SSTI001", "SSH001", "LDAP001", "AUTH001", "CSRF001", "CRY005", "TLS002", "CLEAR001", "XPATH001", "MASS001", "LIB002", "DBG001", "CRY003", "LOG001", "CRY008", "CRY009", "CRY010", "CRY011", "PATH003", "LOG002", "ERR001", "REDIR001", "XSS005", "DISP001", "TMO001", "SES001"},
+    "rs_hdr002_vuln.rs": {"HDR002", "SEC002"},
     "Dockerfile_vuln": {"DOCK001", "DOCK002", "DOCK003", "DOCK004", "DOCK005",
                         "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006"},
     "vue_vuln.vue": {"EVAL001"},
@@ -409,8 +415,9 @@ CLEAN = ["py_concat_clean.py", "php_concat_clean.php",
          "go_text_template_clean.go", "ruby_clean.rb", "ruby_clean.erb",
          "ruby_redirect_clean.rb", "tf_clean.tf", "k8s_clean.yaml",
          "cs_clean.cs", "cs_razor_clean.cshtml",
-         "rs_clean.rs", "Dockerfile_clean", "vue_clean.vue",
+         "rs_clean.rs", "Dockerfile_clean", "Dockerfile_root_switch_clean", "vue_clean.vue",
          "svelte_clean.svelte", "py_django_csrf_clean.py",
+         "ruby_sinatra_csrf_clean.rb",
          "deser_torch_clean.py"]
 
 # Rule x language firing matrix (issue #99). The EXPECTED lists above
@@ -444,9 +451,9 @@ PINNED_MATRIX = {
     ("CLEAR001", "py"), ("CLEAR001", "rb"), ("CLEAR001", "cs"), ("CLEAR001", "rs"), ("CMD001", "js"), ("CMD002", "py"),
     ("CMD003", "go"), ("CMD004", "php"), ("CMD005", "rb"), ("CMD006", "cs"),
     ("CMD007", "rs"), ("CMD008", "rb"), ("CMP001", "go"), ("CMP001", "js"), ("CMP001", "php"),
-    ("CMP001", "py"), ("CMP001", "rb"), ("CMP001", "cs"), ("COOKIE001", "js"), ("COOKIE001", "php"), ("COOKIE001", "py"), ("COOKIE001", "rb"), ("COOKIE001", "rs"), ("COOKIE001", "go"),
+    ("CMP001", "py"), ("CMP001", "rb"), ("CMP001", "cs"), ("COOKIE001", "js"), ("COOKIE001", "php"), ("COOKIE001", "py"), ("COOKIE001", "rb"), ("COOKIE001", "rs"), ("COOKIE001", "go"), ("COOKIE001", "cs"),
     ("CORS001", "go"), ("CORS001", "js"), ("CORS001", "php"), ("CORS001", "py"),
-    ("CORS001", "rs"),
+    ("CORS001", "rb"), ("CORS001", "rs"), ("CORS001", "cs"),
     ("CORS002", "go"), ("CORS002", "js"), ("CORS002", "php"), ("CORS002", "py"),
     ("CORS002", "rb"), ("CORS002", "rs"), ("CORS002", "cs"),
     ("CRLF001", "js"), ("CRLF001", "php"), ("CRLF001", "py"), ("CRLF001", "rb"),
@@ -465,25 +472,25 @@ PINNED_MATRIX = {
     ("CRY006", "go"), ("CRY006", "js"), ("CRY006", "php"), ("CRY006", "py"),
     ("CRY006", "rb"), ("CRY006", "rs"), ("CRY007", "cs"), ("CRY007", "go"), ("CRY007", "js"),
     ("CRY007", "php"), ("CRY007", "py"), ("CRY007", "rb"), ("CRY007", "rs"), ("CRY008", "js"), ("CRY008", "py"), ("CRY008", "go"), ("CRY008", "php"), ("CRY008", "cs"), ("CRY008", "rb"), ("CRY008", "rs"), ("CRY009", "js"), ("CRY009", "py"), ("CRY009", "go"), ("CRY009", "php"), ("CRY009", "cs"), ("CRY009", "rb"), ("CRY009", "rs"), ("CRY010", "js"), ("CRY010", "py"), ("CRY010", "go"), ("CRY010", "php"), ("CRY010", "cs"), ("CRY010", "rb"), ("CRY010", "rs"), ("CRY011", "js"), ("CRY011", "py"), ("CRY011", "go"), ("CRY011", "php"), ("CRY011", "cs"), ("CRY011", "rb"), ("CRY011", "rs"), ("CSRF001", "go"), ("CSRF001", "js"),
-    ("CSRF001", "php"), ("CSRF001", "py"), ("CSRF001", "rs"), ("CSRF001", "cs"), ("CSRF002", "rb"), ("CSRF002", "py"), ("DBG001", "go"), ("DBG001", "js"),    ("DBG001", "php"), ("DBG001", "py"), ("DBG001", "rb"), ("DBG001", "cs"), ("DBG001", "rs"), ("DESER001", "js"), ("DESER001", "php"), ("DESER001", "py"), ("DESER001", "cs"),
+    ("CSRF001", "php"), ("CSRF001", "py"), ("CSRF001", "rs"), ("CSRF001", "cs"), ("CSRF001", "rb"), ("CSRF002", "rb"), ("CSRF002", "py"), ("DBG001", "go"), ("DBG001", "js"),    ("DBG001", "php"), ("DBG001", "py"), ("DBG001", "rb"), ("DBG001", "cs"), ("DBG001", "rs"), ("DESER001", "js"), ("DESER001", "php"), ("DESER001", "py"), ("DESER001", "cs"),
     ("DESER002", "js"), ("DESER002", "py"), ("DESER003", "rb"), ("DESER004", "cs"),
-    ("DISP001", "cs"), ("DISP001", "go"), ("DISP001", "php"), ("DISP001", "py"), ("DISP001", "rb"), ("DOCK001", "docker"), ("DOCK002", "docker"),
+    ("DISP001", "cs"), ("DISP001", "go"), ("DISP001", "php"), ("DISP001", "py"), ("DISP001", "rb"), ("DISP001", "rs"), ("DOCK001", "docker"), ("DOCK002", "docker"),
     ("DOCK003", "docker"), ("DOCK004", "docker"), ("DOCK005", "docker"), ("DOS001", "go"), ("DOS001", "py"), ("DOS001", "cs"), ("DOS001", "js"), ("PLG001", "go"), ("LIB002", "rs"), ("DESER005", "rs"),
     ("ERR001", "go"), ("ERR001", "js"), ("ERR001", "php"), ("ERR001", "py"), ("ERR001", "rb"),
     ("ERR001", "cs"), ("ERR001", "rs"),
-    ("EVAL001", "go"), ("EVAL001", "js"), ("EVAL001", "php"), ("EVAL001", "py"),
+    ("EVAL001", "cs"), ("EVAL001", "go"), ("EVAL001", "js"), ("EVAL001", "php"), ("EVAL001", "py"),
     ("EVAL002", "js"), ("EVAL003", "php"), ("EVAL004", "rb"), ("EVAL005", "js"),
     ("EVAL006", "py"), ("EVAL007", "rb"), ("EVAL008", "js"), ("EVAL009", "php"), ("LIB001", "py"), ("LIB001", "php"), ("LIB001", "js"), ("EXC001", "cs"), ("EXC001", "go"), ("EXC001", "js"), ("EXC001", "php"), ("EXC001", "py"), ("EXTRACT001", "js"), ("EXTRACT001", "py"),
     ("HDR001", "go"), ("HDR001", "js"), ("HDR001", "php"), ("HDR001", "py"),
     ("HDR001", "cs"), ("HDR001", "rs"),
-    ("HDR002", "go"), ("HDR002", "js"), ("HDR002", "py"), ("HDR002", "php"), ("HDR002", "rb"), ("HDR002", "cs"), ("JWT001", "cs"), ("JWT001", "go"), ("JWT001", "js"), ("JWT001", "php"), ("JWT001", "py"),
-     ("JWT001", "rs"),
+    ("HDR002", "go"), ("HDR002", "js"), ("HDR002", "py"), ("HDR002", "php"), ("HDR002", "rb"), ("HDR002", "cs"), ("HDR002", "rs"), ("JWT001", "cs"), ("JWT001", "go"), ("JWT001", "js"), ("JWT001", "php"), ("JWT001", "py"),
+     ("JWT001", "rb"), ("JWT001", "rs"),
     ("JWT002", "go"), ("JWT002", "js"), ("JWT002", "php"), ("JWT002", "py"),
     ("JWT002", "rb"), ("KUB001", "yaml"), ("KUB002", "yaml"), ("KUB003", "yaml"),
-    ("KUB004", "yaml"), ("KUB007", "yaml"), ("KUB006", "yaml"), ("LDAP001", "js"), ("LDAP001", "php"), ("LDAP001", "py"),
+    ("KUB004", "yaml"), ("KUB007", "yaml"), ("KUB006", "yaml"), ("KUB016", "yaml"), ("LDAP001", "js"), ("LDAP001", "php"), ("LDAP001", "py"),
     ("LDAP001", "rb"), ("LDAP001", "cs"), ("LDAP001", "rs"), ("LOG001", "go"), ("LOG001", "js"), ("LOG001", "php"),
     ("LOG001", "py"), ("LOG001", "rb"), ("LOG001", "cs"), ("LOG001", "rs"), ("LOG002", "go"), ("LOG002", "js"), ("LOG002", "php"),
-    ("LOG002", "py"), ("LOG002", "rb"), ("LOG002", "cs"), ("LOG002", "rs"), ("LS001", "js"), ("MASS001", "go"), ("MASS001", "py"), ("MASS001", "rb"), ("MASS001", "rs"), ("MSG001", "js"),
+    ("LOG002", "py"), ("LOG002", "rb"), ("LOG002", "cs"), ("LOG002", "rs"), ("LS001", "js"), ("MASS001", "go"), ("MASS001", "php"), ("MASS001", "py"), ("MASS001", "rb"), ("MASS001", "rs"), ("MSG001", "js"),
     ("NOSQL001", "cs"), ("NOSQL001", "go"), ("NOSQL001", "js"), ("NOSQL001", "php"), ("NOSQL001", "py"),
     ("PATH001", "go"), ("PATH001", "js"), ("PATH001", "php"), ("PATH001", "py"), ("PATH001", "rb"),
     ("PATH001", "rs"), ("PATH002", "go"), ("PATH002", "js"), ("PATH002", "php"),
@@ -505,7 +512,7 @@ PINNED_MATRIX = {
     ("SEC006", "cs"), ("SEC006", "go"), ("SEC006", "js"), ("SEC006", "php"),
     ("SEC006", "py"), ("SEC006", "rb"), ("SEC006", "rs"),
     ("SEC007", "cs"), ("SEC007", "go"), ("SEC007", "js"), ("SEC007", "py"), ("SEC007", "rb"), ("SEC007", "php"),
-    ("SES001", "php"), ("SES001", "py"), ("SES001", "rb"),
+    ("SES001", "php"), ("SES001", "py"), ("SES001", "rb"), ("SES001", "rs"),
     ("SQLI001", "js"), ("SQLI002", "py"), ("SQLI003", "go"), ("SQLI004", "php"),
     ("SQLI005", "rb"), ("SQLI006", "cs"), ("SQLI007", "rs"), ("SSH001", "py"),
     ("SSH001", "rs"), ("SSH001", "cs"),
@@ -517,11 +524,11 @@ PINNED_MATRIX = {
     ("TLS002", "php"), ("TLS002", "py"), ("TLS002", "rb"), ("TLS002", "rs"), ("TLS003", "js"),
     ("TLS003", "php"), ("TLS003", "py"), ("TLS003", "rb"), ("TLS003", "rs"),
     ("TLS004", "go"),
-    ("TLS005", "cs"), ("TLS006", "js"), ("TLS006", "py"), ("TMO001", "go"), ("TMO001", "js"), ("UPL001", "cs"), ("UPL001", "go"), ("UPL001", "js"),
+    ("TLS005", "cs"), ("TLS006", "js"), ("TLS006", "py"), ("TMO001", "go"), ("TMO001", "js"), ("TMO001", "py"), ("TMO001", "rs"), ("UPL001", "cs"), ("UPL001", "go"), ("UPL001", "js"),
     ("UPL001", "php"), ("UPL001", "py"), ("UPL001", "rb"), ("XPATH001", "js"), ("XPATH001", "php"),
     ("XPATH001", "py"), ("XPATH001", "rb"), ("XSS001", "js"), ("XSS002", "js"), ("XSS003", "js"),
-    ("XSS004", "php"), ("XSS005", "cs"), ("XSS005", "go"), ("XSS005", "js"), ("XSS005", "php"), ("XSS005", "py"), ("XSS005", "rb"), ("XSS006", "py"),
-    ("XSS007", "rb"), ("XSS008", "cs"), ("XXE001", "php"), ("XXE001", "py"), ("XXE002", "js"),
+    ("XSS004", "php"), ("XSS005", "cs"), ("XSS005", "go"), ("XSS005", "js"), ("XSS005", "php"), ("XSS005", "py"), ("XSS005", "rb"), ("XSS005", "rs"), ("XSS006", "py"),
+    ("XSS007", "rb"), ("XSS008", "cs"), ("XXE001", "php"), ("XXE001", "py"), ("XXE001", "rb"), ("XXE002", "js"),
     ("ZIP001", "go"), ("ZIP001", "js"), ("ZIP001", "php"), ("ZIP001", "py"),
     ("ZIP001", "rb"), ("ZIP001", "cs"),
     ("JWT002", "rs"),
@@ -1390,6 +1397,51 @@ class TestFixtures(unittest.TestCase):
         self.assertEqual({f["severity"] for f in findings
                           if f["rule_id"] == "CLEAR001"}, {"medium"})
 
+    def test_msg001_wildcard_origin_behind_comma_message(self):
+        """MSG001: the '*' target origin fires even when the message
+        itself contains commas (object literal, builder call), when a
+        transfer list follows it, in the {targetOrigin: '*'} options
+        spelling, and when the call wraps across lines. An exact
+        origin, a '*' that is only message data, and the Worker form
+        (transfer list / {transfer: [...]}, no target origin) stay
+        silent, as do a commented-out call and one named in a string."""
+        code = (
+            "window.postMessage({ token: token }, '*');\n"                       # 1 MSG001
+            "window.postMessage({ type: 'auth', token: token }, '*');\n"         # 2 MSG001
+            "frame.contentWindow.postMessage(buildMessage('auth', token), '*');\n"  # 3 MSG001
+            "frame.contentWindow.postMessage({ type: 'auth', token: token }, '*', [port]);\n"  # 4 MSG001
+            "window.postMessage({ type: 'auth', token: token }, { targetOrigin: '*' });\n"  # 5 MSG001
+            "window.postMessage(\n"                                              # 6 MSG001
+            "  { type: 'auth', token: token },\n"                                # 7
+            "  '*'\n"                                                            # 8
+            ");\n"                                                               # 9
+            "window.postMessage({ type: 'auth', token: token }, 'https://app.example.com');\n"  # 10 silent
+            "window.postMessage(['auth', '*', 'extra'], 'https://app.example.com');\n"  # 11 silent
+            "window.postMessage({ type: 'auth', token: token }, { targetOrigin: 'https://app.example.com' });\n"  # 12 silent
+            "worker.postMessage({ type: 'auth', token: token }, [port]);\n"       # 13 silent
+            "worker.postMessage({ type: 'auth', token: token }, { transfer: [port] });\n"  # 14 silent
+            "// window.postMessage({ type: 'auth', token: token }, '*');\n"       # 15 silent
+            "const example = \"window.postMessage(data, '*')\";\n"                # 16 silent
+        )
+        findings = self._scan_source(code, ".js")
+        msg = [f for f in findings if f["rule_id"] == "MSG001"]
+        self.assertEqual(sorted(f["line"] for f in msg), [1, 2, 3, 4, 5, 6])
+        self.assertEqual({f["severity"] for f in msg}, {"medium"})
+        # Fixture lines marked MSG001 must fire on their own line, and
+        # the clean fixture's MSG001-safe lines must not fire at all.
+        _code, findings = scan(os.path.join(FIX, "js_vuln.js"))
+        hits = {f["line"] for f in findings if f["rule_id"] == "MSG001"}
+        with open(os.path.join(FIX, "js_vuln.js"), encoding="utf-8") as fh:
+            lines = fh.readlines()
+        expected_lines = {
+            i for i, line in enumerate(lines, 1)
+            if line.rstrip().endswith("// MSG001")
+        }
+        self.assertTrue(expected_lines.issubset(hits),
+                        f"MSG001 missing from fixture lines {sorted(expected_lines - hits)}")
+        _code, findings = scan(os.path.join(FIX, "js_clean.js"))
+        self.assertEqual([f for f in findings if f["rule_id"] == "MSG001"], [])
+
     def test_ruby_path001(self):
         """PATH001 (issue #206): Ruby file sinks fire on a tainted path
         (variable, direct source, interpolation, concat, command-style
@@ -1665,6 +1717,65 @@ class TestFixtures(unittest.TestCase):
         self.assertEqual({f["line"] for f in findings}, path_lines,
                          "the snippet must produce no other findings")
 
+    def test_ruby_xxe001(self):
+        """XXE001 (issue #292): Ruby Nokogiri parses fire only with an
+        explicit entity-expansion opt-in (NOENT / DTDLOAD, single-line,
+        block or multi-line), and REXML::Document.new fires only on
+        untrusted input; a bare parse, NONET / STRICT options, a
+        noblanks block, REXML on a literal or an untainted variable,
+        and sink-shaped text in comments or strings stay silent."""
+        code = (
+            "xml = params[:xml]\n"                                # 1
+            "Nokogiri::XML(xml, nil, nil, Nokogiri::XML::ParseOptions::NOENT)\n"  # 2 XXE001 high
+            "Nokogiri::XML::Document.parse(xml, nil, nil, Nokogiri::XML::ParseOptions::DTDLOAD)\n"  # 3 XXE001 high
+            "Nokogiri::XML(xml) { |c| c.noent }\n"                # 4 XXE001 high
+            "Nokogiri::XML(xml, nil, nil, Nokogiri::XML::ParseOptions::NOENT | Nokogiri::XML::ParseOptions::DTDLOAD)\n"  # 5 XXE001 high
+            "Nokogiri::XML(xml) do |c|\n"                         # 6 XXE001 high
+            "  c.dtdload\n"                                       # 7
+            "end\n"                                               # 8
+            "REXML::Document.new(params[:xml])\n"                 # 9 XXE001 high
+            "REXML::Document.new(xml)\n"                          # 10 XXE001 high
+            "REXML::Document.new(\"<root>#{params[:x]}</root>\")\n"  # 11 XXE001 high
+            "Nokogiri::XML(xml)\n"                                # 12 silent (defaults)
+            "Nokogiri::XML(xml, nil, nil, Nokogiri::XML::ParseOptions::NONET)\n"  # 13 silent (NONET)
+            "Nokogiri::XML(xml, nil, nil, Nokogiri::XML::ParseOptions::STRICT)\n"  # 14 silent (STRICT)
+            "Nokogiri::XML(xml) { |c| c.noblanks }\n"            # 15 silent (noblanks)
+            "REXML::Document.new(\"<root/>\")\n"                   # 16 silent (literal)
+            "REXML::Document.new(xml_data)\n"                     # 17 silent (untainted)
+            "# Nokogiri::XML(xml, nil, nil, Nokogiri::XML::ParseOptions::NOENT)\n"  # 18 silent (comment)
+            "example = \"Nokogiri::XML(xml, nil, nil, Nokogiri::XML::ParseOptions::NOENT)\"\n"  # 19 silent (in string)
+            "REXML::Document.new(\n"                             # 20 XXE001 high
+            "  params[:xml]\n"                                    # 21
+            ")\n"                                                 # 22
+            "Nokogiri::XML(\n"                                   # 23 XXE001 high
+            "  xml, nil, nil, Nokogiri::XML::ParseOptions::DTDLOAD\n"  # 24
+            ")\n"                                                 # 25
+        )
+        findings = self._scan_source(code, ".rb")
+        xxe_lines = {f["line"] for f in findings
+                     if f["rule_id"] == "XXE001"}
+        self.assertEqual(xxe_lines, {2, 3, 4, 5, 6, 9, 10, 11, 20, 23},
+                         "only opt-in Nokogiri parses and untrusted REXML fire")
+        self.assertEqual({f["severity"] for f in findings
+                          if f["rule_id"] == "XXE001"}, {"high"})
+        self.assertEqual({f["line"] for f in findings}, xxe_lines,
+                         "the snippet must produce no other findings")
+        # Each XXE001-marked line in the Ruby vulnerable fixture must
+        # fire on its own line.
+        _code, findings = scan(os.path.join(FIX, "ruby_vuln.rb"))
+        fixture_lines = {f["line"] for f in findings
+                         if f["rule_id"] == "XXE001"}
+        with open(os.path.join(FIX, "ruby_vuln.rb"), encoding="utf-8") as fh:
+            lines = fh.readlines()
+        expected_lines = {
+            i for i, line in enumerate(lines, 1)
+            if "# XXE001" in line
+        }
+        self.assertTrue(expected_lines.issubset(fixture_lines),
+                        f"XXE001 missing from fixture lines {sorted(expected_lines - fixture_lines)}")
+        self.assertGreaterEqual(len(fixture_lines), 10,
+                                "Ruby XXE001 checks should catch each risky form")
+
     def test_ruby_jwt002_interpolation_and_command_calls(self):
         code = (
             'plain = "JWT.decode(token, nil, false)"\n'
@@ -1809,7 +1920,9 @@ class TestFixtures(unittest.TestCase):
     def test_ruby_jwt002_disabled_verify_with_nested_token_expression(self):
         findings = self._scan_source(
             "JWT.decode(token.strip(), nil, false)\n", ".rb")
-        self.assertEqual([f["rule_id"] for f in findings], ["JWT002"])
+        # JWT001 fires too: nil key and verify=false (issue #211).
+        self.assertEqual(
+            sorted(f["rule_id"] for f in findings), ["JWT001", "JWT002"])
 
     def test_ruby_jwt002_does_not_scan_unbalanced_heredoc_or_regex_quotes(self):
         samples = (
@@ -1823,7 +1936,9 @@ class TestFixtures(unittest.TestCase):
         for code, expected_line in samples:
             with self.subTest(expected_line=expected_line):
                 findings = self._scan_source(code, ".rb")
-                self.assertEqual([f["rule_id"] for f in findings], ["JWT002"])
+                self.assertEqual(
+                    sorted(f["rule_id"] for f in findings),
+                    ["JWT001", "JWT002"])
                 self.assertEqual(findings[0]["line"], expected_line)
 
     def test_ruby_jwt002_masks_complete_heredoc_bodies(self):
@@ -1894,8 +2009,8 @@ class TestFixtures(unittest.TestCase):
         self.assertTrue(results, "SARIF has no results")
         self.assertTrue(all("ruleId" in r for r in results))
         # every rule carries full metadata, not just the ones that fired
-        self.assertEqual(len(rules), 139, "SARIF should list all 139 rules")
-        self.assertEqual(len({r["id"] for r in rules}), 139,
+        self.assertEqual(len(rules), 140, "SARIF should list all 140 rules")
+        self.assertEqual(len({r["id"] for r in rules}), 140,
                          "SARIF rule IDs must be unique")
         for rule in rules:
             with self.subTest(rule=rule["id"]):
@@ -1953,12 +2068,15 @@ class TestFixtures(unittest.TestCase):
         # trailing "(no SafeLoader)" comment used to hide it, plus
         # the one medium TLS006 finding the issue #369 fixture line
         # adds, plus the three critical CMD002 findings from the
-        # check_call/getoutput/getstatusoutput fixture lines.
-        self.assertEqual(len(lines), 129)
+        # check_call/getoutput/getstatusoutput fixture lines, plus
+        # the one medium TMO001 finding the issue #1078 gunicorn
+        # fixture line adds, plus the one critical CMD002 finding from
+        # the issue #390 unguarded-command fixture line.
+        self.assertEqual(len(lines), 131)
         errors = [l for l in lines if l.startswith("::error ")]
         warnings = [l for l in lines if l.startswith("::warning ")]
-        self.assertEqual(len(errors), 86)
-        self.assertEqual(len(warnings), 43)
+        self.assertEqual(len(errors), 87)
+        self.assertEqual(len(warnings), 44)
         for line in lines:
             self.assertRegex(
                 line,
@@ -2003,8 +2121,9 @@ class TestFixtures(unittest.TestCase):
         # plus the high DESER001 on line 110 that comment-stripped
         # matching (issue #224) now reports, plus the three critical
         # CMD002 findings from the check_call/getoutput/
-        # getstatusoutput fixture lines.
-        self.assertEqual(len(lines), 86)
+        # getstatusoutput fixture lines, plus the one critical CMD002
+        # finding from the issue #390 unguarded-command fixture line.
+        self.assertEqual(len(lines), 87)
         self.assertFalse(any(l.startswith("::warning ") for l in lines))
 
     def test_severity_filters_whole_run(self):
@@ -2213,7 +2332,7 @@ class TestFixtures(unittest.TestCase):
         validate_sarif(doc, self)
 
     def test_sarif_zero_findings_full_rules(self):
-        """A clean scan (0 results) still lists all 139 rules with full        descriptions and help links (issue #7), and the empty document
+        """A clean scan (0 results) still lists all 140 rules with full        descriptions and help links (issue #7), and the empty document
         validates — zero results is a valid SARIF document, not a
         defect (Sourcery follow-up to PRs #65/#67)."""
         code, sarif = scan_sarif(os.path.join(FIX, "py_clean.py"))
@@ -2221,7 +2340,7 @@ class TestFixtures(unittest.TestCase):
         rules = sarif["runs"][0]["tool"]["driver"]["rules"]
         self.assertEqual(sarif["runs"][0]["results"], [])
         validate_sarif(sarif, self)
-        self.assertEqual(len(rules), 139)
+        self.assertEqual(len(rules), 140)
         self.assertTrue(all(
             r.get("fullDescription", {}).get("text", "").strip()
             and r.get("help", {}).get("text", "").strip()
@@ -2632,7 +2751,7 @@ class TestFixtures(unittest.TestCase):
             [sys.executable, SCANNER, "scan", "--rules", "."],
             capture_output=True, text=True, cwd=ROOT)
         self.assertEqual(proc.returncode, 0)
-        self.assertIn("139 rules total", proc.stdout)
+        self.assertIn("140 rules total", proc.stdout)
         total = re.search(r"\b(\d+) rules total\b", proc.stdout)
         self.assertIsNotNone(total, "--rules output has no rule count")
         with open(os.path.join(ROOT, "action.yml"), encoding="utf-8") as fh:
@@ -2973,8 +3092,8 @@ class TestFixtures(unittest.TestCase):
             capture_output=True, text=True, cwd=ROOT)
         self.assertEqual(proc.returncode, 0)
         ids = sorted(set(re.findall(r"\b[A-Z]+\d{3}\b", proc.stdout)))
-        self.assertEqual(len(ids), 139,
-                         "--rules should list 139 rule IDs")
+        self.assertEqual(len(ids), 140,
+                         "--rules should list 140 rule IDs")
         for rid in ids:
             with self.subTest(rule=rid):
                 proc = subprocess.run(
@@ -3759,6 +3878,89 @@ class TestFixtures(unittest.TestCase):
             "strong headers in an ActionController::API controller "
             "must stay silent")
 
+    def test_issue856_hdr002_rust(self):
+        """Issue #856: HDR002 — a Rust actix/axum app setting a security
+        header with a weak value fires (medium): insert_header /
+        append_header / HeaderMap::insert with an HSTS max-age below one
+        year, a CSP containing 'unsafe-inline', or an X-Frame-Options
+        value other than DENY/SAMEORIGIN. Strong values, a weak value
+        named only in a comment, a variable value, and a file that is
+        not a served app stay silent. Same served-app gating as
+        HDR001's Rust branch."""
+        sys.path.insert(0, ROOT)
+        import loophalt
+
+        def hdr002_rs(source):
+            with tempfile.NamedTemporaryFile(
+                    suffix=".rs", mode="w", delete=False) as tmp:
+                tmp.write(source)
+                path = tmp.name
+            try:
+                return [f for f in loophalt.scan_file(path)
+                        if f.rule_id == "HDR002"]
+            finally:
+                os.unlink(path)
+
+        gate = ("async fn main() {\n"
+                "    HttpServer::new(|| App::new())"
+                ".bind(\"127.0.0.1:8080\").unwrap().run().await;\n"
+                "}\n")
+        # The issue's acceptance fixture: a served actix app setting a
+        # weak HSTS max-age fires once, on the header line.
+        hits = hdr002_rs(
+            "use actix_web::{App, HttpResponse, HttpServer};\n\n"
+            "fn h() -> HttpResponse {\n"
+            "    HttpResponse::Ok().insert_header((\"Strict-Transport-Security\", \"max-age=60\")).finish()\n"
+            "}\n\n" + gate)
+        self.assertEqual(len(hits), 1,
+                         "the issue fixture must fire HDR002 once")
+        self.assertEqual(hits[0].line, 4,
+                         "HDR002 must report on the weak-header line")
+        self.assertEqual(hits[0].severity, "medium")
+        # CSP, X-Frame-Options and HeaderMap::insert fire the same way.
+        self.assertEqual(len(hdr002_rs(
+            "use actix_web::{App, HttpResponse, HttpServer};\n"
+            "use actix_web::http::header::HeaderMap;\n\n"
+            "fn h() -> HttpResponse {\n"
+            "    HttpResponse::Ok().insert_header((\"Content-Security-Policy\", \"default-src 'self' 'unsafe-inline'\")).finish()\n"
+            "}\n\n"
+            "fn g() -> HttpResponse {\n"
+            "    HttpResponse::Ok().append_header((\"X-Frame-Options\", \"ALLOWALL\")).finish()\n"
+            "}\n\n"
+            "fn k(headers: &mut HeaderMap) {\n"
+            "    HeaderMap::insert(headers, \"Strict-Transport-Security\", \"max-age=60\".parse().unwrap());\n"
+            "}\n\n" + gate)), 3,
+            "CSP, X-Frame-Options and HeaderMap::insert must each fire HDR002")
+        # Strong values stay silent.
+        self.assertEqual(hdr002_rs(
+            "use actix_web::{App, HttpResponse, HttpServer};\n\n"
+            "fn h() -> HttpResponse {\n"
+            "    HttpResponse::Ok().insert_header((\"Strict-Transport-Security\", \"max-age=31536000; includeSubDomains\")).finish()\n"
+            "}\n\n"
+            "fn g() -> HttpResponse {\n"
+            "    HttpResponse::Ok().insert_header((\"Content-Security-Policy\", \"default-src 'self'\")).finish()\n"
+            "}\n\n"
+            "fn k() -> HttpResponse {\n"
+            "    HttpResponse::Ok().append_header((\"X-Frame-Options\", \"DENY\")).finish()\n"
+            "}\n\n" + gate), [],
+            "strong header values must stay silent")
+        # A commented-out weak value, a variable value, and a file that
+        # never serves stay silent.
+        self.assertEqual(hdr002_rs(
+            "use actix_web::{App, HttpResponse, HttpServer};\n\n"
+            "fn h() -> HttpResponse {\n"
+            "    // HttpResponse::Ok().insert_header((\"Strict-Transport-Security\", \"max-age=60\")).finish()\n"
+            "    HttpResponse::Ok().insert_header((\"Strict-Transport-Security\", hsts)).finish()\n"
+            "}\n\n" + gate), [],
+            "a commented-out weak value and a variable value must "
+            "stay silent")
+        self.assertEqual(hdr002_rs(
+            "use actix_web::{App, HttpResponse, HttpServer};\n\n"
+            "fn h() -> HttpResponse {\n"
+            "    HttpResponse::Ok().insert_header((\"Strict-Transport-Security\", \"max-age=60\")).finish()\n"
+            "}\n"), [],
+            "a Rust file that never serves must stay silent")
+
     def test_issue368_dos001_unbounded_body_read(self):
         """Issue #368: DOS001 — io.ReadAll / ioutil.ReadAll on a
         request body (r.Body, req.Body, c.Request.Body) fires, while
@@ -4363,6 +4565,106 @@ class TestFixtures(unittest.TestCase):
         self.assertEqual([f for f in findings if f["rule_id"] == "CSRF001"],
                          [],
                          "CSRF001 must stay silent on rs_clean.rs")
+
+    def test_csrf001_rb(self):
+        """Issue #1074: CSRF001 Ruby port — a Sinatra app with a
+        state-changing route and no token defence fires once, at the
+        first such route (classic and modular styles); Rack
+        protection middleware, a token helper, GET-only routes, a
+        route named only in a comment or a string, a Rails-shaped
+        file (CSRF002 territory), and a client POST call stay
+        silent, while protection named only in a comment or a
+        string does not silence the finding."""
+        classic = "require 'sinatra'\nenable :sessions\n\n"
+        cases = [
+            (classic + "post '/transfer' do\n"
+             "  transfer(session[:user_id], params[:amount])\nend\n",
+             "post '/transfer'"),
+            # modular style, first state-changing route wins, once
+            ("require 'sinatra/base'\n\n"
+             "class App < Sinatra::Base\n"
+             "  get '/balance' do\n    'ok'\n  end\n\n"
+             "  put '/settings' do\n    update_settings\n  end\n\n"
+             "  delete '/account' do\n    delete_account\n  end\n"
+             "end\n",
+             "put '/settings'"),
+            (classic + "patch('/profile') { update_profile }\n",
+             "patch('/profile')"),
+            # protection named only in a comment is not a defence
+            (classic + "# use Rack::Protection::AuthenticityToken\n"
+             "post '/transfer' do\n  transfer\nend\n",
+             "post '/transfer'"),
+            # protection named only in a string is not a defence
+            (classic + "note = 'Rack::Protection::AuthenticityToken'\n"
+             "post '/transfer' do\n  transfer\nend\n",
+             "post '/transfer'"),
+            # token middleware covers the whole file
+            (classic + "use Rack::Protection::AuthenticityToken\n\n"
+             "post '/transfer' do\n  transfer\nend\n",
+             None),
+            (classic + "use Rack::Protection\n\n"
+             "post '/transfer' do\n  transfer\nend\n",
+             None),
+            # a token helper covers the whole file
+            (classic + "post '/transfer' do\n"
+             "  halt 403 unless valid_csrf_token?(params[:token])\n"
+             "  transfer\nend\n",
+             None),
+            # GET-only apps stay silent
+            (classic + "get '/balance' do\n  'ok'\nend\n",
+             None),
+            # a route named only in a comment or a string is inert
+            (classic + "# post '/transfer' do\n"
+             "note = \"post '/also-not-a-route' do\"\n"
+             "get '/balance' do\n  'ok'\nend\n",
+             None),
+            # Rails shapes are CSRF002 territory, never double-fire
+            ("class TransfersController < ApplicationController\n"
+             "  def create\n    transfer\n  end\nend\n",
+             None),
+            ("Rails.application.routes.draw do\n"
+             "  post 'transfer', to: 'transfers#create'\nend\n",
+             None),
+            # a client POST call is not a route registration
+            (classic + "get '/sync' do\n"
+             "  RestClient.post('https://example.com/hook', {})\n"
+             "end\n",
+             None),
+        ]
+        for source, want in cases:
+            findings = self._scan_source(source, ".rb")
+            hits = [f for f in findings if f["rule_id"] == "CSRF001"]
+            lines = source.splitlines()
+            if want is None:
+                self.assertEqual(
+                    hits, [],
+                    "CSRF001 must stay silent, got "
+                    f"{[(f['rule_id'], f['line']) for f in hits]}:\n{source}")
+            else:
+                self.assertEqual(
+                    len(hits), 1,
+                    "CSRF001 must fire exactly once, got "
+                    f"{[(f['rule_id'], f['line']) for f in hits]}:\n{source}")
+                hit_line = lines[hits[0]["line"] - 1]
+                self.assertIn(
+                    want, hit_line,
+                    "CSRF001 hit the wrong line "
+                    f"(want {want!r} on {hit_line!r}):\n{source}")
+        # Fixture lines: CSRF001 fires exactly once on the Sinatra
+        # vulnerable fixture, at the POST route, and never on the
+        # clean counterpart.
+        _code, findings = scan(os.path.join(
+            FIX, "ruby_sinatra_csrf_vuln.rb"))
+        hits = [f for f in findings if f["rule_id"] == "CSRF001"]
+        self.assertEqual([f["line"] for f in hits], [15],
+                         "CSRF001 must fire exactly once on "
+                         "ruby_sinatra_csrf_vuln.rb")
+        _code, findings = scan(os.path.join(
+            FIX, "ruby_sinatra_csrf_clean.rb"))
+        self.assertEqual([f for f in findings if f["rule_id"] == "CSRF001"],
+                         [],
+                         "CSRF001 must stay silent on "
+                         "ruby_sinatra_csrf_clean.rb")
 
     def test_csrf001_php(self):
         """Issue #165: CSRF001 PHP port — a PHP POST handler with no
@@ -8404,6 +8706,200 @@ class TestFixtures(unittest.TestCase):
                          "a timeout anywhere in the file silences "
                          "the file-level check")
 
+    def test_tmo001_rs(self):
+        """Issue #922: TMO001 ported to Rust — a bare axum::serve
+        fires exactly once at the serve call, and a TimeoutLayer /
+        tower::timeout / header_read_timeout signal anywhere in the
+        file stays silent, as do a serve call named only in a
+        comment, a string or a #[cfg(test)] module, and another
+        crate's serve. A zero-duration layer is no timeout and
+        still fires, and a timeout layer named only in a comment
+        does not silence a bare serve."""
+        sys.path.insert(0, ROOT)
+        import loophalt
+
+        def tmo_findings(src):
+            with tempfile.NamedTemporaryFile(
+                    suffix=".rs", mode="w", delete=False) as tmp:
+                tmp.write(src)
+                path = tmp.name
+            try:
+                return [f for f in loophalt.scan_file(path)
+                        if f.rule_id == "TMO001"]
+            finally:
+                os.unlink(path)
+
+        # The issue's vulnerable snippet.
+        bare = tmo_findings(
+            "#[tokio::main]\n"
+            "async fn main() {\n"
+            "    let listener = tokio::net::TcpListener::bind("
+            "\"0.0.0.0:3000\").await.unwrap();\n"
+            "    axum::serve(listener, app()).await.unwrap();\n"
+            "}\n")
+        self.assertEqual(len(bare), 1,
+                         "bare axum::serve must fire exactly once")
+        self.assertEqual(bare[0].line, 4,
+                         "bare axum::serve must report at its "
+                         "serve call")
+        self.assertEqual(bare[0].severity, "medium",
+                         "TMO001 must be medium")
+
+        # A timeout layer on the router stays silent, imported or
+        # fully qualified, as does hyper's header_read_timeout.
+        for layer in (
+                "TimeoutLayer::new(Duration::from_secs(30))",
+                "tower_http::timeout::TimeoutLayer::new("
+                "Duration::from_secs(30))",
+                "tower::timeout::TimeoutLayer::new("
+                "Duration::from_secs(30))"):
+            self.assertEqual(tmo_findings(
+                "async fn main() {\n"
+                "    let app = Router::new().layer(" + layer + ");\n"
+                "    axum::serve(listener, app).await.unwrap();\n"
+                "}\n"), [], layer)
+        self.assertEqual(tmo_findings(
+            "async fn main() {\n"
+            "    let mut server = hyper::server::conn::http1::"
+            "Builder::new();\n"
+            "    server.header_read_timeout("
+            "Duration::from_secs(10));\n"
+            "    axum::serve(listener, app()).await.unwrap();\n"
+            "}\n"), [], "header_read_timeout must stay silent")
+
+        # A zero-duration layer means no timeout at all.
+        for layer in ("TimeoutLayer::new(Duration::ZERO)",
+                      "tower_http::timeout::TimeoutLayer::new("
+                      "Duration::from_secs(0))"):
+            self.assertEqual(len(tmo_findings(
+                "async fn main() {\n"
+                "    let app = Router::new().layer(" + layer + ");\n"
+                "    axum::serve(listener, app).await.unwrap();\n"
+                "}\n")), 1, layer)
+
+        # A timeout layer named only in a comment does not silence
+        # a bare serve; a serve named only in a comment, a string
+        # or a test module is not a served app.
+        self.assertEqual(len(tmo_findings(
+            "// TODO: add TimeoutLayer::new(Duration::from_secs(30))\n"
+            "async fn main() { axum::serve(l, app()).await; }\n")), 1,
+            "a commented-out TimeoutLayer must not silence the rule")
+        for source in (
+                "// axum::serve(listener, app) starts the server\n",
+                "const HELP: &str = \"call axum::serve(l, app)\";\n",
+                "#[cfg(test)]\n"
+                "mod tests {\n"
+                "    async fn spawn() { axum::serve(l, app()).await; }\n"
+                "}\n",
+                "async fn main() { other::serve(l, app()).await; }\n",
+                "async fn main() { app.serve(l).await; }\n"):
+            self.assertEqual(tmo_findings(source), [], source)
+
+        # serve imported from axum counts under its bare name.
+        imported = tmo_findings(
+            "use axum::serve;\n"
+            "async fn main() { serve(listener, app()).await; }\n")
+        self.assertEqual(len(imported), 1,
+                         "use axum::serve + serve(...) must fire")
+        self.assertEqual(imported[0].line, 2)
+
+    def test_tmo001_py(self):
+        """Issue #1078: TMO001 ported to Python — gunicorn started
+        with --timeout 0 (list, = and shell forms, a command list,
+        GUNICORN_CMD_ARGS) or timeout = 0 in a gunicorn config
+        context fires; a finite timeout, a later finite --timeout
+        overriding an earlier zero, an unrelated timeout = 0, and
+        the pattern in a comment or a plain string stay silent."""
+        sys.path.insert(0, ROOT)
+        import loophalt
+
+        def tmo_findings(src, name="app.py"):
+            with tempfile.TemporaryDirectory() as tmp:
+                path = os.path.join(tmp, name)
+                with open(path, "w") as fh:
+                    fh.write(src)
+                return [f for f in loophalt.scan_file(path)
+                        if f.rule_id == "TMO001"]
+
+        # The issue's vulnerable snippet.
+        bare = tmo_findings(
+            "import subprocess\n"
+            "subprocess.run([\"gunicorn\", \"--timeout\", \"0\", "
+            "\"app:app\"])\n")
+        self.assertEqual(len(bare), 1,
+                         "gunicorn --timeout 0 must fire exactly once")
+        self.assertEqual(bare[0].line, 2)
+        self.assertEqual(bare[0].severity, "medium",
+                         "TMO001 must be medium")
+
+        # The = form, the shell-string form and os.system.
+        for src in (
+                "import subprocess\n"
+                "subprocess.run([\"gunicorn\", \"--timeout=0\", "
+                "\"app:app\"])\n",
+                "import subprocess\n"
+                "subprocess.run(\"gunicorn --timeout 0 app:app\", "
+                "shell=True)\n",
+                "import os\n"
+                "os.system(\"gunicorn --timeout=0 app:app\")\n",
+                "CMD = [\"gunicorn\",\n"
+                "       \"--timeout\", \"0\",\n"
+                "       \"app:app\"]\n",
+                "GUNICORN_CMD_ARGS = \"--timeout 0\"\n",
+                "import os\n"
+                "os.environ[\"GUNICORN_CMD_ARGS\"] = \"--timeout=0\"\n"):
+            self.assertEqual(len(tmo_findings(src)), 1,
+                             f"must fire: {src!r}")
+
+        # timeout = 0 in a gunicorn config context: other config
+        # keys alongside it, or a gunicorn-named config file.
+        config = tmo_findings(
+            "bind = \"127.0.0.1:8000\"\n"
+            "workers = 4\n"
+            "timeout = 0\n")
+        self.assertEqual(len(config), 1,
+                         "config timeout = 0 must fire")
+        self.assertEqual(config[0].line, 3)
+        named = tmo_findings("timeout = 0\n", name="gunicorn.conf.py")
+        self.assertEqual(len(named), 1,
+                         "gunicorn.conf.py timeout = 0 must fire")
+
+        # The last value wins, as in gunicorn's own parsing.
+        self.assertEqual(len(tmo_findings(
+            "import subprocess\n"
+            "subprocess.run([\"gunicorn\", \"--timeout\", \"30\", "
+            "\"--timeout\", \"0\", \"app:app\"])\n")), 1)
+        self.assertEqual(tmo_findings(
+            "import subprocess\n"
+            "subprocess.run([\"gunicorn\", \"--timeout\", \"0\", "
+            "\"--timeout\", \"30\", \"app:app\"])\n"), [],
+            "a later finite --timeout overrides the zero")
+
+        # Silent: finite timeouts, unrelated timeout = 0, the
+        # pattern named only in a string or a comment, and other
+        # servers'/knobs' zeroes.
+        for src in (
+                "import subprocess\n"
+                "subprocess.run([\"gunicorn\", \"--timeout\", \"30\", "
+                "\"app:app\"])\n",
+                "timeout = 0\n",
+                "bind = \"127.0.0.1:8000\"\n"
+                "workers = 4\n"
+                "timeout = 30\n",
+                "NOTE = \"gunicorn --timeout 0 disables the "
+                "worker timeout\"\n",
+                "# subprocess.run([\"gunicorn\", \"--timeout\", "
+                "\"0\", \"app:app\"])\n",
+                "print(\"gunicorn --timeout 0\")\n",
+                "import subprocess\n"
+                "subprocess.run([\"uvicorn\", "
+                "\"--timeout-keep-alive\", \"0\", \"app:app\"])\n",
+                "import subprocess\n"
+                "subprocess.run([\"gunicorn\", "
+                "\"--graceful-timeout\", \"0\", \"app:app\"])\n"):
+            self.assertEqual(tmo_findings(src), [],
+                             f"must stay silent: {src!r}")
+
     def test_issue302_timeout001_js(self):
         """Issue #302: TIMEOUT001 ported to JavaScript — a bare
         fetch() / axios call fires, the same call with an explicit
@@ -10032,6 +10528,55 @@ class TestFixtures(unittest.TestCase):
                  "+ Number(req.query.n));\n", ".js"),
             set(),
             "inline Number() cast must stay silent")
+
+    def test_mass001_php_mass_assignment(self):
+        """MASS001 (issue #713): Laravel/Eloquent create/fill/update
+        with $request->all() fires, including through a variable;
+        only()/validated()/explicit arrays stay silent, a raw
+        variable reassigned to validated data is cleared, and a sink
+        named only in a comment or a string stays silent."""
+        sys.path.insert(0, ROOT)
+        import loophalt
+        src = (
+            "<?php\n"                                                # 1
+            "$user = User::create($request->all());\n"               # 2 MASS001
+            "$profile->fill($request->all());\n"                     # 3 MASS001
+            "$account->update(request()->all());\n"                  # 4 MASS001
+            "$raw = $request->all();\n"                              # 5
+            "$member = Member::create($raw);\n"                      # 6 MASS001
+            "$copy = $raw;\n"                                        # 7
+            "$team->update($copy);\n"                                # 8 MASS001
+            "$safe = User::create($request->only(['name']));\n"      # 9 silent
+            "$profile->fill($request->validated());\n"               # 10 silent
+            "$account->update(['name' => $request->input('name')]);\n"
+            # 11 silent
+            "$validated = $request->validated();\n"                  # 12
+            "$member2 = Member::create($validated);\n"               # 13 silent
+            "$raw = $request->validated();\n"                        # 14
+            "$member3 = Member::create($raw);\n"                     # 15 silent
+            "// User::create($request->all());\n"                    # 16 silent
+            "$example = 'User::create($request->all())';\n"          # 17 silent
+            "$user2 = User::create(\n"                               # 18 MASS001
+            "    $request->all());\n"                                # 19
+        )
+        with tempfile.NamedTemporaryFile(
+                suffix=".php", mode="w", delete=False) as tmp:
+            tmp.write(src)
+            path = tmp.name
+        try:
+            findings = loophalt.scan_file(path)
+            by_key = {(f.rule_id, f.line): f for f in findings}
+            for ln in (2, 3, 4, 6, 8, 18):
+                self.assertIn(("MASS001", ln), by_key,
+                              f"MASS001 line {ln} missing")
+                self.assertEqual(by_key[("MASS001", ln)].severity, "high")
+            self.assertIn("$request->all()", by_key[("MASS001", 2)].taint)
+            self.assertIn("$raw", by_key[("MASS001", 6)].taint)
+            for ln in (9, 10, 11, 13, 15, 16, 17):
+                self.assertNotIn(("MASS001", ln), by_key,
+                                 f"line {ln}: safe counterpart flagged")
+        finally:
+            os.unlink(path)
 
     def test_disp001_ruby_dynamic_dispatch(self):
         """DISP001 (issue #215): send / public_send / __send__ with a
@@ -16202,6 +16747,43 @@ class TestSSRFHttpClients(unittest.TestCase):
                          f"TLS002 must fire on the Tls/Tls10/Tls11 pins "
                          f"only, got lines {lines}")
 
+    def test_eval001_csharp_scripting(self):
+        """Issue #700: EVAL001 ported to C# — CSharpScript.EvaluateAsync /
+        Create on a tainted, concatenated or interpolated code argument
+        fire, as does RunAsync() on a script built from such code;
+        constant script strings stay silent."""
+        sample = (
+            "using Microsoft.CodeAnalysis.CSharp.Scripting;\n"
+            "\n"
+            "public class Eval\n"
+            "{\n"
+            "    public async Task Run(HttpRequest Request)\n"
+            "    {\n"
+            "        var code = Request.Query[\"code\"];\n"
+            "        var r1 = await CSharpScript.EvaluateAsync<int>(code);\n"
+            "        var r2 = await CSharpScript.EvaluateAsync(Request.Query[\"x\"]);\n"
+            "        var r3 = await CSharpScript.EvaluateAsync<int>(\"1+1\");\n"
+            "        var s1 = CSharpScript.Create(\"return 1 + \" + code);\n"
+            "        await s1.RunAsync();\n"
+            "        var s2 = CSharpScript.Create($\"return {code};\");\n"
+            "        await s2.RunAsync();\n"
+            "        var s3 = CSharpScript.Create(\"return 42;\");\n"
+            "        await s3.RunAsync();\n"
+            "        var r4 = await CSharpScript.EvaluateAsync<int>(code + \" + 1\");\n"
+            "    }\n"
+            "}\n"
+        )
+        with tempfile.TemporaryDirectory() as tmpdir:
+            target = os.path.join(tmpdir, "sample.cs")
+            with open(target, "w", encoding="utf-8") as fh:
+                fh.write(sample)
+            _, findings = scan(target)
+        lines = sorted(f["line"] for f in findings
+                       if f["rule_id"] == "EVAL001")
+        self.assertEqual(lines, [8, 9, 11, 12, 13, 14, 17],
+                         f"EVAL001 must fire on the dynamic CSharpScript "
+                         f"calls only, got lines {lines}")
+
 
 class TestRuleExceptionDiagnostics(unittest.TestCase):
     """A crashing rule must not kill a scan, but must not be silent
@@ -19384,6 +19966,94 @@ class TestCookie001Go(unittest.TestCase):
         self.assertEqual(self._scan_go(clean), [])
 
 
+
+class TestCookie001Cs(unittest.TestCase):
+    """Issue #465: COOKIE001 ASP.NET Response.Cookies.Append /
+    CookieOptions, new Cookie/HttpCookie, hand-built Set-Cookie."""
+
+    def _scan_cs(self, src):
+        sys.path.insert(0, ROOT)
+        import loophalt
+        with tempfile.NamedTemporaryFile(
+                suffix=".cs", mode="w", delete=False) as tmp:
+            tmp.write(src)
+            path = tmp.name
+        try:
+            return [f for f in loophalt.scan_file(path)
+                    if f.rule_id == "COOKIE001"]
+        finally:
+            os.unlink(path)
+
+    def test_append_and_cookie_without_both_flags_flag_medium(self):
+        cases = [
+            # Bare Append: no CookieOptions at all.
+            'Response.Cookies.Append("session", token);\n',
+            # Secure set but HttpOnly missing.
+            'Response.Cookies.Append("session", token, '
+            'new CookieOptions { Secure = true });\n',
+            # HttpOnly explicitly off.
+            'Response.Cookies.Append("session", token, '
+            'new CookieOptions { HttpOnly = false });\n',
+            # Secure explicitly off.
+            'Response.Cookies.Append("session", token, '
+            'new CookieOptions { HttpOnly = true, Secure = false });\n',
+            # HttpOnly set but Secure missing.
+            'Response.Cookies.Append("session", token, '
+            'new CookieOptions { HttpOnly = true });\n',
+            # Options variable built just above, missing HttpOnly.
+            'var opts = new CookieOptions { Secure = true };\n'
+            'Response.Cookies.Append("session", token, opts);\n',
+            # new HttpCookie / Cookie without both flags true.
+            'var c = new HttpCookie("session", token);\n',
+            'var c = new Cookie("session", token) { HttpOnly = true };\n',
+            # Hand-built Set-Cookie header without the flags.
+            'Response.Headers.Append("Set-Cookie", "session=" + token);\n',
+            'Response.Headers.Append("Set-Cookie", '
+            '"session=abc; HttpOnly");\n',
+            # Explicit-off assignment on an existing cookie.
+            'cookie.HttpOnly = false;\n',
+        ]
+        for src in cases:
+            hits = self._scan_cs(src)
+            self.assertEqual(len(hits), 1, f"expected 1 COOKIE001 for:\n{src}")
+            self.assertEqual(hits[0].severity, "medium")
+
+    def test_explicit_off_cwe_matches_the_flag(self):
+        hits = self._scan_cs(
+            'Response.Cookies.Append("session", token, '
+            'new CookieOptions { HttpOnly = false, Secure = true });\n')
+        self.assertEqual([h.cwe for h in hits], ["CWE-1004"])
+        hits = self._scan_cs(
+            'Response.Cookies.Append("session", token, '
+            'new CookieOptions { HttpOnly = true, Secure = false });\n')
+        self.assertEqual([h.cwe for h in hits], ["CWE-614"])
+
+    def test_hardened_aspnet_cookies_and_comments_stay_silent(self):
+        clean = (
+            '// Response.Cookies.Append("session", token);\n'
+            'Response.Cookies.Append("session", token, '
+            'new CookieOptions { HttpOnly = true, Secure = true, '
+            'SameSite = SameSiteMode.Lax });\n'
+            'Response.Cookies.Append("remember", token, '
+            'new CookieOptions\n'
+            '{\n'
+            '    HttpOnly = true,\n'
+            '    Secure = true,\n'
+            '    SameSite = SameSiteMode.Lax\n'
+            '});\n'
+            'var opts = new CookieOptions '
+            '{ HttpOnly = true, Secure = true };\n'
+            'Response.Cookies.Append("prefs", token, opts);\n'
+            'var legacy = new HttpCookie("legacy", token) '
+            '{ HttpOnly = true, Secure = true };\n'
+            'var plain = new Cookie("plain", token);\n'
+            'plain.HttpOnly = true;\n'
+            'plain.Secure = true;\n'
+            'Response.Headers.Append("Set-Cookie", '
+            '"session=abc; HttpOnly; Secure; SameSite=Lax");\n'
+        )
+        self.assertEqual(self._scan_cs(clean), [])
+
 class TestRedir001Cs(unittest.TestCase):
     """Issue #595: REDIR001 C# Response.Redirect / Redirect / RedirectPermanent."""
 
@@ -19422,6 +20092,156 @@ class TestRedir001Cs(unittest.TestCase):
             '}\n'
         )
         self.assertEqual(self._scan_cs(clean), [])
+
+class TestIssue574MultilineSinkCalls(unittest.TestCase):
+    """Issue #574: a sink call whose opening paren is the last thing
+    on its line was silently missed — call_args() extracted arguments
+    from a single line only, so ``os.system(\\n x)`` saw empty
+    arguments. The command/eval/SQL sink rules now collect arguments
+    across lines, and a multi-line source assignment
+    (``x = (\\n input())``) taints its target. Clean multi-line calls
+    stay silent, and sink-shaped text in strings/comments never
+    fires."""
+
+    def _hits(self, lang, src, rule):
+        sys.path.insert(0, ROOT)
+        import loophalt
+        ctx = loophalt.Ctx(f"t.{lang}", lang, src.splitlines())
+        return rule(loophalt, ctx)
+
+    def test_python_os_system_multiline(self):
+        hits = self._hits(
+            "py",
+            'import os\nx = input("c: ")\nos.system(\n    x)\n',
+            lambda m, ctx: m.rule_CMD002(ctx))
+        self.assertEqual([(f.rule_id, f.line) for f in hits],
+                         [("CMD002", 3)])
+        self.assertTrue(hits[0].taint)
+
+    def test_python_subprocess_multiline(self):
+        hits = self._hits(
+            "py",
+            "import subprocess, sys\nsubprocess.run(\n"
+            "    sys.argv[1], shell=True)\n",
+            lambda m, ctx: m.rule_CMD002(ctx))
+        self.assertEqual([(f.rule_id, f.line) for f in hits],
+                         [("CMD002", 2)])
+        self.assertTrue(hits[0].taint)
+
+    def test_python_sql_multiline(self):
+        hits = self._hits(
+            "py",
+            'import sys\nq = sys.argv[1]\nconn.execute(\n'
+            '    "SELECT * FROM t WHERE x=" + q)\n',
+            lambda m, ctx: m._sqli_py(ctx))
+        self.assertEqual([(f.rule_id, f.line) for f in hits],
+                         [("SQLI002", 3)])
+        self.assertTrue(hits[0].taint)
+
+    def test_js_eval_multiline(self):
+        hits = self._hits(
+            "js",
+            "const q = process.argv[2];\neval(\n  q);\n",
+            lambda m, ctx: m.rule_EVAL001(ctx))
+        self.assertEqual([(f.rule_id, f.line) for f in hits],
+                         [("EVAL001", 2)])
+        self.assertTrue(hits[0].taint)
+
+    def test_js_exec_multiline(self):
+        hits = self._hits(
+            "js",
+            'const { exec } = require("child_process");\n'
+            "const q = process.argv[2];\nexec(\n  q);\n",
+            lambda m, ctx: m.rule_CMD001(ctx))
+        self.assertEqual([(f.rule_id, f.line) for f in hits],
+                         [("CMD001", 3)])
+        self.assertTrue(hits[0].taint)
+
+    def test_go_sql_multiline(self):
+        hits = self._hits(
+            "go",
+            'package main\nimport "os"\nfunc main() {\n'
+            "\tq := os.Args[1]\n\tdb.Query(\n"
+            '\t\t"SELECT * FROM t WHERE x=" + q)\n}\n',
+            lambda m, ctx: m._sqli_go(ctx))
+        self.assertEqual([(f.rule_id, f.line) for f in hits],
+                         [("SQLI003", 5)])
+        self.assertTrue(hits[0].taint)
+
+    def test_multiline_assignment_source_taints(self):
+        hits = self._hits(
+            "py",
+            'import os\nx = (\n    input("c: ")\n)\nos.system(x)\n',
+            lambda m, ctx: m.rule_CMD002(ctx))
+        self.assertEqual([(f.rule_id, f.line) for f in hits],
+                         [("CMD002", 5)])
+        self.assertTrue(hits[0].taint)
+        # JS: value on the next line after a bare ``=``.
+        hits = self._hits(
+            "js",
+            "const z =\n  process.argv[3];\neval(z);\n",
+            lambda m, ctx: m.rule_EVAL001(ctx))
+        self.assertEqual([(f.rule_id, f.line) for f in hits],
+                         [("EVAL001", 3)])
+        self.assertTrue(hits[0].taint)
+
+    def test_clean_multiline_calls_stay_silent(self):
+        cases = [
+            ("py", 'import os\nos.system(\n    "ls")\n',
+             lambda m, ctx: m.rule_CMD002(ctx)),
+            ("py", 'import os, sys, shlex\nos.system(\n'
+                   '    "ls " + shlex.quote(sys.argv[1]))\n',
+             lambda m, ctx: m.rule_CMD002(ctx)),
+            ("py", 'conn.execute(\n    "SELECT * FROM t WHERE x=?",'
+                   " (q,))\n",
+             lambda m, ctx: m._sqli_py(ctx)),
+            ("js", 'eval(\n  "1+1");\n',
+             lambda m, ctx: m.rule_EVAL001(ctx)),
+            # A clean multi-line assignment clears taint like a
+            # single-line one: y is a literal, so the sink is silent.
+            ("py", 'import os\ny = (\n    "ls"\n)\nos.system(y)\n',
+             lambda m, ctx: m.rule_CMD002(ctx)),
+        ]
+        for lang, src, rule in cases:
+            self.assertEqual(self._hits(lang, src, rule), [],
+                             f"expected silence for:\n{src}")
+
+    def test_joining_does_not_swallow_following_statements(self):
+        # A JS regex literal makes the bracket count lie
+        # (``const re = /\(/;``): joining on it would swallow the
+        # tainted assignment below and lose the taint note.
+        hits = self._hits(
+            "js",
+            "const re = /\\(/;\nconst q = process.argv[2];\neval(q);\n",
+            lambda m, ctx: m.rule_EVAL001(ctx))
+        self.assertEqual([(f.rule_id, f.line) for f in hits],
+                         [("EVAL001", 3)])
+        self.assertTrue(hits[0].taint)
+        # Ruby %Q(...) assignments are not joined at all: the
+        # interpolation #{...} would otherwise look like a comment
+        # after an unbalanced paren and swallow the rest of the
+        # file, losing every later tainted assignment.
+        sys.path.insert(0, ROOT)
+        import loophalt
+        lines = ["q3 = %Q(SELECT * FROM t WHERE id = #{id})",
+                 "name = params[:name]"]
+        self.assertIn("name", loophalt.find_tainted_vars(lines, "rb"))
+
+    def test_sink_in_comment_or_string_stays_silent(self):
+        hits = self._hits(
+            "py",
+            "import os, sys\n# os.system(\n#     sys.argv[1])\n"
+            'x = "os.system(sys.argv[1])"\n',
+            lambda m, ctx: m.rule_CMD002(ctx))
+        self.assertEqual(hits, [])
+        # A comment after the opening paren neither ends the call
+        # early nor lets the tainted name it mentions flow in.
+        hits = self._hits(
+            "py",
+            "import os, sys\nos.system(  # sys.argv[9] goes here )\n"
+            '    "ls")\n',
+            lambda m, ctx: m.rule_CMD002(ctx))
+        self.assertEqual(hits, [])
 
 
 class TestRedir001Rs(unittest.TestCase):
@@ -21275,6 +22095,85 @@ class TestIssue926Ses001Ruby(unittest.TestCase):
             [])
 
 
+class TestIssue1076Ses001Rust(unittest.TestCase):
+    """SES001 ported to Rust (issue #1076): a tower-sessions /
+    actix-session login handler that inserts "user_id" without
+    cycle_id()/renew() first."""
+
+    @staticmethod
+    def _scan_rs(code):
+        sys.path.insert(0, ROOT)
+        import loophalt
+        with tempfile.NamedTemporaryFile(suffix=".rs", mode="w",
+                                         delete=False) as tmp:
+            tmp.write(code)
+            path = tmp.name
+        try:
+            return [f for f in loophalt.scan_file(path)
+                    if f.rule_id == "SES001"]
+        finally:
+            os.unlink(path)
+
+    def test_login_without_rotation_fires(self):
+        cases = [
+            # The issue example.
+            ("async fn login(session: Session, user: User) {\n"
+             "    session.insert(\"user_id\", user.id)"
+             ".await.unwrap();\n"
+             "}\n"),
+            # actix-session shape, similar identity key, auth evidence
+            # in a differently named handler.
+            ("async fn create(form: Form, session: Session) {\n"
+             "    let user = verify_password(&form).await.unwrap();\n"
+             "    session.insert(\"current_user_id\", user.id)"
+             ".unwrap();\n"
+             "}\n"),
+            # A rotation only after the insert is too late.
+            ("async fn login(session: Session, user: User) {\n"
+             "    session.insert(\"user_id\", user.id)"
+             ".await.unwrap();\n"
+             "    session.cycle_id().await.unwrap();\n"
+             "}\n"),
+        ]
+        for src in cases:
+            hits = self._scan_rs(src)
+            self.assertEqual(len(hits), 1, src)
+            self.assertEqual(hits[0].severity, "medium")
+            self.assertEqual(hits[0].cwe, "CWE-384")
+
+    def test_safe_forms_stay_silent(self):
+        clean = (
+            "async fn login(session: Session, user: User) {\n"
+            "    session.cycle_id().await.unwrap();\n"
+            "    session.insert(\"user_id\", user.id)"
+            ".await.unwrap();\n"
+            "}\n"
+            "async fn sign_in(session: Session, user: User) {\n"
+            "    session.renew();\n"
+            "    session.insert(\"user_id\", user.id).unwrap();\n"
+            "}\n"
+            "// session.insert(\"user_id\", user.id) (commented out)\n"
+            "fn note() { let _n = "
+            "\"session.insert(\\\"user_id\\\", user.id)\"; }\n"
+        )
+        self.assertEqual(self._scan_rs(clean), [])
+        # No login evidence in the function: not flagged without it.
+        self.assertEqual(
+            self._scan_rs(
+                "async fn show(session: Session, user: User) {\n"
+                "    session.insert(\"user_id\", user.id)"
+                ".await.unwrap();\n"
+                "}\n"),
+            [])
+        # Non-identity keys stay silent even in a login handler.
+        self.assertEqual(
+            self._scan_rs(
+                "async fn login(session: Session) {\n"
+                "    session.insert(\"cart_id\", 7).await.unwrap();\n"
+                "}\n"),
+            [])
+
+
 class TestXss005Ruby(unittest.TestCase):
     """Issue #847: XSS005 Ruby raw() / html_safe marking user input
     as safe HTML."""
@@ -21558,6 +22457,95 @@ class TestIssue913Xss005PhpBlade(unittest.TestCase):
              if f["rule_id"] == "XSS005"}, {"high"})
 
 
+class TestIssue850Xss005Rust(unittest.TestCase):
+    """Issue #850: XSS005 Rust Tera/Askama `| safe` filter."""
+
+    def _scan_rs(self, src):
+        sys.path.insert(0, ROOT)
+        import loophalt
+        with tempfile.NamedTemporaryFile(
+                suffix=".rs", mode="w", delete=False) as tmp:
+            tmp.write(src)
+            path = tmp.name
+        try:
+            return [f for f in loophalt.scan_file(path)
+                    if f.rule_id == "XSS005"]
+        finally:
+            os.unlink(path)
+
+    def test_inline_template_safe_filter_fires_high(self):
+        cases = [
+            # The issue snippet.
+            "fn page(name: &str) -> String {\n"
+            "    let mut tera = Tera::default();\n"
+            "    tera.render_str(\"Hello {{ name | safe }}\",\n"
+            "        &Context::from_serialize(&ctx).unwrap()).unwrap()\n"
+            "}\n",
+            "fn p() { let name = std::env::args().nth(1).unwrap();\n"
+            "    let mut c = Context::new(); c.insert(\"name\", &name);\n"
+            "    tera.render_str(\"{{ name | safe }}\", &c); }\n",
+            "#[template(source = \"<h1>{{ title | safe }}</h1>\","
+            " ext = \"html\")]\nstruct Page { title: String }\n",
+            "let s = Tera::one_off(\"{{ bio | safe }}\", &ctx, true);\n",
+            "tera.add_template(\"page\", \"{{ bio|safe }}\");\n",
+            "tera.add_raw_template(\"page\", \"{{ bio | safe }}\");\n",
+            "let tmpl = \"{{ bio | safe }}\";\n"
+            "tera.render_str(tmpl, &ctx);\n",
+            "tera.render_str(r#\"<div>{{ bio | safe }}</div>\"#, &ctx);\n",
+            "tera.render_str(\"{{ user.bio | upper | safe }}\", &ctx);\n",
+        ]
+        for src in cases:
+            hits = self._scan_rs(src)
+            self.assertEqual(len(hits), 1,
+                             f"expected 1 XSS005 for:\n{src}")
+            self.assertEqual(hits[0].severity, "high")
+
+    def test_escaped_literal_and_sanitised_forms_stay_silent(self):
+        clean = (
+            "fn p(name: &str, bio: &str) {\n"
+            "    let mut ctx = Context::new();\n"
+            "    ctx.insert(\"name\", name);\n"
+            "    ctx.insert(\"banner\", \"<b>Sale</b>\");\n"
+            "    ctx.insert(\"bio\", &ammonia::clean(bio));\n"
+            "    let badge = match name { \"a\" => \"<b>A</b>\","
+            " _ => \"<b>B</b>\" };\n"
+            "    ctx.insert(\"badge\", badge);\n"
+            "    tera.render_str(\"Hello {{ name }}\", &ctx);\n"
+            "    tera.render_str(\"{{ name | escape | safe }}\", &ctx);\n"
+            "    tera.render_str(\"{{ banner | safe }}\", &ctx);\n"
+            "    tera.render_str(\"{{ bio | safe }}\", &ctx);\n"
+            "    tera.render_str(\"{{ badge | safe }}\", &ctx);\n"
+            "    tera.render_str(\"{{ '<b>hi</b>' | safe }}\", &ctx);\n"
+            "    // tera.render_str(\"{{ name | safe }}\", &ctx);\n"
+            "    let example = \"{{ name | safe }}\";\n"
+            "}\n"
+        )
+        self.assertEqual(self._scan_rs(clean), [],
+                         "escaped/literal/sanitised Rust forms "
+                         "stay silent")
+
+    def test_rs_fixture_lines(self):
+        """Every XSS005-marked line in rs_vuln.rs fires XSS005, and
+        no other line in it does."""
+        name = "rs_vuln.rs"
+        _code, findings = scan(os.path.join(FIX, name))
+        hit_lines = {f["line"] for f in findings
+                     if f["rule_id"] == "XSS005"}
+        with open(os.path.join(FIX, name), encoding="utf-8") as fh:
+            lines = fh.readlines()
+        expected_lines = {
+            i for i, line in enumerate(lines, 1)
+            if line.rstrip().endswith("// XSS005")
+        }
+        self.assertEqual(
+            hit_lines, expected_lines,
+            f"{name}: XSS005 fixture lines mismatch: "
+            f"missing {sorted(expected_lines - hit_lines)}, "
+            f"extra {sorted(hit_lines - expected_lines)}")
+        self.assertEqual(
+            {f["severity"] for f in findings
+             if f["rule_id"] == "XSS005"}, {"high"})
+
 
 class TestDock005PackageManagers(unittest.TestCase):
     """DOCK005: sudo installed via any mainstream package manager,
@@ -21668,6 +22656,75 @@ class TestTf007(unittest.TestCase):
             'resource "aws_lambda_function_url" "c" {\n'
             '  # authorization_type = "NONE"\n'
             '  description = "authorization_type = \\"NONE\\""\n'
+            '}\n')), 0)
+
+
+class TestDisp001Rs(unittest.TestCase):
+    """Issue #1075: DISP001 in Rust — a dispatch-table lookup keyed
+    by user input whose result is called fires; literal keys, fixed
+    match arms, comments and strings stay silent."""
+
+    def test_issue1075_disp001_rs(self):
+        sys.path.insert(0, ROOT)
+        import loophalt
+
+        def disp(src):
+            with tempfile.NamedTemporaryFile(
+                    suffix=".rs", mode="w", delete=False) as tmp:
+                tmp.write(src)
+                path = tmp.name
+            try:
+                return [f for f in loophalt.scan_file(path)
+                        if f.rule_id == "DISP001"]
+            finally:
+                os.unlink(path)
+
+        # The issue's snippet: request key, lookup, result called.
+        self.assertEqual(len(disp(
+            'fn handle(req: Request, handlers: &Handlers) {\n'
+            '    let action = req.query.get("action").unwrap();\n'
+            '    let handler = handlers.get(action).unwrap();\n'
+            '    handler(req);\n'
+            '}\n')), 1)
+        # Tainted argv key, lookup result called directly.
+        self.assertEqual(len(disp(
+            'fn main() {\n'
+            '    let action = std::env::args().nth(1).unwrap();\n'
+            '    handlers.get(&action).unwrap()(req);\n'
+            '}\n')), 1)
+        # if-let binding of the lookup, then called.
+        self.assertEqual(len(disp(
+            'fn handle(req: Request, handlers: &Handlers) {\n'
+            '    let action = req.query.get("action").unwrap();\n'
+            '    if let Some(handler) = handlers.get(action) {\n'
+            '        handler(req);\n'
+            '    }\n'
+            '}\n')), 1)
+        # Literal key and fixed match arms stay silent.
+        self.assertEqual(len(disp(
+            'fn handle(req: Request, handlers: &Handlers, action: &str) {\n'
+            '    let handler = handlers.get("show").unwrap();\n'
+            '    handler(req);\n'
+            '    match action {\n'
+            '        "show" => show(),\n'
+            '        _ => {}\n'
+            '    }\n'
+            '}\n')), 0)
+        # Commented-out and string-only forms stay silent.
+        self.assertEqual(len(disp(
+            'fn handle(req: Request, handlers: &Handlers) {\n'
+            '    let action = req.query.get("action").unwrap();\n'
+            '    // let handler = handlers.get(action).unwrap();\n'
+            '    // handler(req);\n'
+            '    let example = "handlers.get(action).unwrap()(req)";\n'
+            '    let _ = example;\n'
+            '}\n')), 0)
+        # A lookup whose result is never called stays silent.
+        self.assertEqual(len(disp(
+            'fn handle(req: Request, cache: &Cache) {\n'
+            '    let action = req.query.get("action").unwrap();\n'
+            '    let value = cache.get(action);\n'
+            '    let _ = value;\n'
             '}\n')), 0)
 
 
@@ -21947,6 +23004,112 @@ class TestKubernetesCapabilities(unittest.TestCase):
                 self.assertEqual(len(hits), expected)
 
 
+class TestKubernetesRootGroup(unittest.TestCase):
+    """Issue #1062: KUB016 — runAsGroup: 0 / fsGroup: 0 is the root
+    group, even when runAsUser is unprivileged."""
+
+    def test_block_settings(self):
+        cases = [
+            ('securityContext:\n  runAsUser: 1000\n  runAsGroup: 0\n', 1),
+            ('securityContext:\n  fsGroup: 0\n', 1),
+            ('securityContext:\n  runAsGroup: 0\n  fsGroup: 0\n', 2),
+            # Quoted zero: decided to fire — the intent is unambiguous
+            # and templating layers often quote numbers.
+            ('securityContext:\n  runAsGroup: "0"\n', 1),
+            ("securityContext:\n  fsGroup: '0'\n", 1),
+            ('securityContext: {runAsGroup: 0}\n', 1),
+            ('securityContext: {fsGroup: 0, runAsUser: 1000}\n', 1),
+            ('securityContext:\n  runAsGroup: 1000\n  fsGroup: 2000\n', 0),
+            ('securityContext: {runAsGroup: 1000}\n', 0),
+            ('# securityContext:\n#   runAsGroup: 0\n', 0),
+            ('note: "runAsGroup: 0"\n', 0),
+            ('note: |\n  securityContext:\n    runAsGroup: 0\n', 0),
+            ('data:\n  pod.yaml: |\n    securityContext:\n'
+             '      fsGroup: 0\n', 0),
+        ]
+        for source, expected in cases:
+            with self.subTest(source=source), \
+                    tempfile.TemporaryDirectory() as directory:
+                path = os.path.join(directory, "pod.yaml")
+                with open(path, "w", encoding="utf-8") as stream:
+                    stream.write(source)
+                _, findings = scan(path)
+                hits = [f for f in findings if f["rule_id"] == "KUB016"]
+                self.assertEqual(len(hits), expected)
+                for hit in hits:
+                    self.assertEqual(hit["severity"], "high")
+
+
+class TestKubernetesBooleanSettings(unittest.TestCase):
+    """KUB001-KUB003 judge the parsed YAML value, not the raw line:
+    the unsafe pair in a trailing comment, quoted as a string, or
+    inside a text block stays silent (as KUB006/KUB007/KUB016
+    already behaved), while block, flow and wrapped-flow settings
+    still fire."""
+
+    def _kub_hits(self, source):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "pod.yaml")
+            with open(path, "w", encoding="utf-8") as stream:
+                stream.write(source)
+            _, findings = scan(path)
+        return sorted((f["rule_id"], f["line"]) for f in findings
+                      if f["rule_id"] in ("KUB001", "KUB002", "KUB003"))
+
+    def test_real_settings_fire(self):
+        cases = [
+            ("securityContext:\n  privileged: true\n",
+             [("KUB001", 2)]),
+            ("securityContext:\n  allowPrivilegeEscalation: true\n",
+             [("KUB002", 2)]),
+            ("hostNetwork: true\nhostPID: true\nhostIPC: true\n",
+             [("KUB003", 1), ("KUB003", 2), ("KUB003", 3)]),
+            # Flow form, including nested and wrapped across lines.
+            ("securityContext: {privileged: true, "
+             "allowPrivilegeEscalation: true}\n",
+             [("KUB001", 1), ("KUB002", 1)]),
+            ("spec: {template: {spec: {hostNetwork: true}}}\n",
+             [("KUB003", 1)]),
+            ("securityContext: {\n  privileged: true,\n"
+             "  allowPrivilegeEscalation: true\n}\n",
+             [("KUB001", 2), ("KUB002", 3)]),
+            # YAML boolean spellings and anchor/tag prefixes.
+            ("securityContext:\n  privileged: True\n"
+             "  allowPrivilegeEscalation: TRUE\n",
+             [("KUB001", 2), ("KUB002", 3)]),
+            ("securityContext:\n  privileged: &p true\n",
+             [("KUB001", 2)]),
+            ("securityContext:\n  privileged: !!bool true\n",
+             [("KUB001", 2)]),
+            # A real setting with a trailing comment still fires.
+            ("securityContext:\n  privileged: true # needed\n",
+             [("KUB001", 2)]),
+        ]
+        for source, expected in cases:
+            with self.subTest(source=source):
+                self.assertEqual(self._kub_hits(source), expected)
+
+    def test_mentions_stay_silent(self):
+        cases = [
+            "securityContext:\n  privileged: false # privileged: true\n",
+            "securityContext:\n"
+            "  allowPrivilegeEscalation: false"
+            " # allowPrivilegeEscalation: true\n",
+            "hostNetwork: false # hostNetwork: true was removed\n",
+            "# privileged: true\n# hostPID: true\n",
+            'note: "privileged: true"\n',
+            "other: 'hostPID: true'\n",
+            'note: {text: "privileged: true"}\n',
+            "data:\n  script: |\n    privileged: true\n"
+            "    hostNetwork: true\n",
+            "securityContext:\n  privileged: false\n"
+            "  allowPrivilegeEscalation: false\nhostNetwork: false\n",
+        ]
+        for source in cases:
+            with self.subTest(source=source):
+                self.assertEqual(self._kub_hits(source), [])
+
+
 class TestIssue912Redos001CSharp(unittest.TestCase):
     """Issue #912: REDOS001 nested-quantifier regex literals in C#."""
 
@@ -22165,6 +23328,215 @@ class TestHdr002Cs(unittest.TestCase):
         self.assertEqual(self._scan_cs(
             'class Plain { void M(HttpResponse Response) { '
             'Response.Headers.Add("Strict-Transport-Security", "max-age=60"); } }\n'), [])
+
+
+class TestIssue390Cmd002Allowlist(unittest.TestCase):
+    """CMD002 (Python): a literal allowlist guard clears the taint."""
+
+    @staticmethod
+    def _hits(src):
+        sys.path.insert(0, ROOT)
+        import loophalt
+        ctx = loophalt.Ctx("case.py", "py", src.splitlines())
+        return [f for f in loophalt.rule_CMD002(ctx)
+                if f.rule_id == "CMD002"]
+
+    SOURCE = (
+        "import os, sys\n"
+        "user = sys.argv[1]\n"
+    )
+
+    def test_validated_not_in_guard_is_silent(self):
+        # Issue #390: the rejection branch exits, so only the two literals
+        # can reach the sink.
+        code = (self.SOURCE
+                + "if user not in ('ls', 'pwd'):\n"
+                  "    raise SystemExit('nope')\n"
+                  "os.system(user)\n")
+        self.assertEqual(self._hits(code), [],
+                         "a validated command must stay silent")
+
+    def test_in_without_exiting_else_still_fires(self):
+        # A positive check with no else proves nothing: any other value
+        # still reaches the sink.
+        code = (self.SOURCE
+                + "if user in ('ls', 'pwd'):\n"
+                  "    os.system(user)\n")
+        self.assertEqual(len(self._hits(code)), 1,
+                         "an unguarded membership check must still fire")
+
+    def test_in_guard_with_exiting_else_is_silent(self):
+        code = (self.SOURCE
+                + "if user in ('ls', 'pwd'):\n"
+                  "    os.system(user)\n"
+                  "else:\n"
+                  "    raise SystemExit('nope')\n")
+        self.assertEqual(self._hits(code), [],
+                         "an in-guard whose else exits must stay silent")
+
+    def test_non_literal_collection_does_not_silence(self):
+        # A variable (or f-string) member is not a literal allowlist.
+        code = (self.SOURCE
+                + "allowed = get_allowed()\n"
+                  "if user not in allowed:\n"
+                  "    raise SystemExit('nope')\n"
+                  "os.system(user)\n")
+        self.assertEqual(len(self._hits(code)), 1,
+                         "a non-literal allowlist must not silence the sink")
+
+    def test_reassignment_after_the_guard_does_not_silence(self):
+        # The value is replaced after the guard, so the guard says nothing
+        # about the value that reaches the sink.
+        code = (self.SOURCE
+                + "if user not in ('ls', 'pwd'):\n"
+                  "    raise SystemExit('nope')\n"
+                  "user = sys.argv[2]\n"
+                  "os.system(user)\n")
+        self.assertEqual(len(self._hits(code)), 1,
+                         "a reassignment after the guard must keep the finding")
+
+
+class TestIssue1022Dock001(unittest.TestCase):
+    """DOCK001 (issue #1022): explicit final USER root / 0 must fire."""
+
+    def _scan_dockerfile(self, source):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "Dockerfile")
+            with open(path, "w", encoding="utf-8") as stream:
+                stream.write(source)
+            _, findings = scan(path)
+            return [f for f in findings if f["rule_id"] == "DOCK001"]
+
+    def test_explicit_root_variants_fire_at_user_line(self):
+        for user_line in (
+            "USER root",
+            "USER 0",
+            "USER root:root",
+            "USER 0:0",
+            "USER root:app",
+            "user ROOT",
+        ):
+            with self.subTest(user_line=user_line):
+                src = f'FROM python:3.12-slim\n{user_line}\nCMD ["python", "app.py"]\n'
+                hits = self._scan_dockerfile(src)
+                self.assertEqual(len(hits), 1)
+                self.assertEqual(hits[0]["line"], 2)
+                self.assertEqual(hits[0]["severity"], "medium")
+
+    def test_build_as_root_then_switch_to_non_root_stays_silent(self):
+        src = (
+            "FROM python:3.12-slim\n"
+            "USER root\n"
+            "RUN apt-get update\n"
+            "USER app\n"
+            'CMD ["python", "app.py"]\n'
+        )
+        self.assertEqual(self._scan_dockerfile(src), [])
+
+    def test_no_user_behavior_unchanged(self):
+        src = 'FROM python:3.12-slim\nCMD ["python", "app.py"]\n'
+        hits = self._scan_dockerfile(src)
+        self.assertEqual(len(hits), 1)
+        self.assertEqual(hits[0]["line"], 1)
+
+    def test_comments_strings_continuations_and_heredocs_stay_silent(self):
+        src = (
+            "FROM python:3.12-slim\n"
+            "USER app\n"
+            "# USER root\n"
+            'RUN echo "USER root"\n'
+            "RUN echo \\\n"
+            "    USER root\n"
+            "RUN <<EOF\n"
+            "USER root\n"
+            "EOF\n"
+            'CMD ["python", "app.py"]\n'
+        )
+        self.assertEqual(self._scan_dockerfile(src), [])
+
+    def test_user_root_fixture_fires_dock001(self):
+        _, findings = scan(os.path.join(FIX, "Dockerfile_user_root"))
+        hits = [f for f in findings if f["rule_id"] == "DOCK001"]
+        self.assertEqual(len(hits), 1)
+        self.assertEqual(hits[0]["line"], 3)
+
+
+
+class TestIssue211Jwt001Ruby(unittest.TestCase):
+    """JWT001 (Ruby): JWT.decode with a nil key or a false verify arg."""
+
+    def _jwt001(self, src):
+        sys.path.insert(0, ROOT)
+        import loophalt
+        ctx = loophalt.Ctx("case.rb", "rb", src.splitlines())
+        return [f for f in loophalt.rule_JWT001(ctx)
+                if f.rule_id == "JWT001"]
+
+    def test_nil_key_is_flagged(self):
+        for code in (
+            "JWT.decode(token, nil, false)\n",
+            "JWT.decode(token, nil, true, algorithm: 'HS256')\n",
+            "JWT.decode(token, nil)\n",
+        ):
+            with self.subTest(code=code):
+                self.assertEqual(len(self._jwt001(code)), 1)
+
+    def test_false_verify_argument_is_flagged(self):
+        self.assertEqual(
+            len(self._jwt001("JWT.decode(token, key, false)\n")), 1)
+
+    def test_verified_decode_stays_silent(self):
+        for code in (
+            "JWT.decode(token, key)\n",
+            "JWT.decode(token, key, true, algorithm: 'HS256')\n",
+            "JWT.decode(token, ENV['JWT_SECRET'], true)\n",
+        ):
+            with self.subTest(code=code):
+                self.assertEqual(self._jwt001(code), [])
+
+    def test_comments_strings_and_heredocs_are_not_flagged(self):
+        code = (
+            "# JWT.decode(token, nil, false)\n"
+            "example = \"JWT.decode(token, nil, false)\"\n"
+            "message = <<~TXT\n"
+            "  JWT.decode(token, nil, false)\n"
+            "TXT\n"
+        )
+        self.assertEqual(self._jwt001(code), [])
+
+    def test_line_number_of_a_flagged_call(self):
+        code = "token = params[:token]\nJWT.decode(token, key, false)\n"
+        hits = self._jwt001(code)
+        self.assertEqual([h.line for h in hits], [2])
+
+
+class TestIssue564Cors001CSharp(unittest.TestCase):
+    """CORS001 (C#): AllowAnyOrigin / WithOrigins wildcard."""
+
+    def _cors001(self, src):
+        sys.path.insert(0, ROOT)
+        import loophalt
+        ctx = loophalt.Ctx("case.cs", "cs", src.splitlines())
+        return [f for f in loophalt.rule_CORS001(ctx)
+                if f.rule_id == "CORS001"]
+
+    def test_wildcard_origin_is_flagged(self):
+        for code in (
+            "builder.Services.AddCors(o => o.AddPolicy(\"p\", p => p.AllowAnyOrigin()));\n",
+            "policy.WithOrigins(\"*\").AllowAnyHeader();\n",
+            "policy.WithOrigins(\"https://a.example\", \"*\");\n",
+        ):
+            with self.subTest(code=code):
+                self.assertEqual(len(self._cors001(code)), 1)
+
+    def test_explicit_origins_and_other_methods_stay_silent(self):
+        for code in (
+            "policy.WithOrigins(\"https://app.example\").AllowAnyHeader();\n",
+            "policy.AllowAnyHeader().AllowAnyMethod();\n",
+            "// policy.AllowAnyOrigin();\n",
+        ):
+            with self.subTest(code=code):
+                self.assertEqual(self._cors001(code), [])
 
 
 if __name__ == "__main__":
