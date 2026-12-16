@@ -26995,6 +26995,39 @@ def rule_DOCK013(ctx):
     return out
 
 
+_DOCK006_TLS_RE = re.compile(
+    r"(?i)(?:^\s*RUN\s+.*(?:"
+    r"\bcurl\b[^#\n]*?(?:\s-[A-Za-z]*k\b|\s--insecure\b)|"
+    r"\bwget\b[^#\n]*?\s--no-check-certificate\b)"
+    r"|^\s*ENV\s+(?:NODE_TLS_REJECT_UNAUTHORIZED|PYTHONHTTPSVERIFY)\s*[=\s]\s*0\b)"
+)
+
+
+def rule_DOCK006(ctx):
+    """Dockerfile downloads or runtime TLS verification disabled."""
+    if ctx.lang != "docker":
+        return []
+    out = []
+    why = ("Disabling TLS certificate verification (`curl -k/--insecure`, "
+           "`wget --no-check-certificate`, or `NODE_TLS_REJECT_UNAUTHORIZED=0` / "
+           "`PYTHONHTTPSVERIFY=0`) accepts any MITM certificate, leaving "
+           "downloaded build artifacts unauthenticated (CWE-295).")
+    fix = ("Remove `-k`/`--insecure`/`--no-check-certificate` and the TLS "
+           "override env vars; install the required CA bundle or verify the "
+           "artifact's published checksum.")
+    for i, raw in enumerate(ctx.lines, 1):
+        stripped = raw.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        unquoted = re.sub(r'"[^"\\]*(?:\\.[^"\\]*)*"|\'[^\'\\]*(?:\\.[^\'\\]*)*\'', '""', raw)
+        if _DOCK006_TLS_RE.search(unquoted):
+            out.append(ctx.hit(
+                "DOCK006", "high",
+                "TLS verification disabled in Dockerfile", i,
+                why, fix))
+    return out
+
+
 # ---------------------------------------------------------------------------
 # IaC wave (giants study 2026-12-01): the Snyk IaC / Checkmarx KICS /
 # Sonar IaC lesson — misconfiguration scanning is pattern work a
@@ -28283,6 +28316,7 @@ RULES = [
     ("DOCK005", ("docker",), rule_DOCK005),
     ("DOCK013", ("docker",), rule_DOCK013),
     ("TMO001", ("go", "js", "py", "rs"), rule_TMO001),
+    ("DOCK006", ("docker",), rule_DOCK006),
     ("XSS007", ("rb",), rule_XSS007),
     ("XSS008", ("cs",), rule_XSS008),
     ("LS001", ("js",), rule_LS001),
@@ -28355,7 +28389,7 @@ RULE_CWE = {
     # baked-in secrets (CWE-798).
     "ASSERT001": "CWE-617", "CLEAR001": "CWE-319",
     "DOCK001": "CWE-250", "DOCK002": "CWE-829", "DOCK003": "CWE-798",
-    "DOCK004": "CWE-829", "DOCK005": "CWE-250", "DOCK013": "CWE-200",
+    "DOCK004": "CWE-829", "DOCK005": "CWE-250", "DOCK013": "CWE-200", "DOCK006": "CWE-295",
     # wave 3: Rails XSS (CWE-79), web-storage tokens (CWE-922),
     # postMessage origin (CWE-707), pprof exposure (CWE-489 family —
     # debug code in production), zip-slip extraction (CWE-22).
