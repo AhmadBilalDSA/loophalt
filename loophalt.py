@@ -12491,6 +12491,44 @@ def _jwt001_cs(ctx):
     return out
 
 
+_JWT001_RB_CALL_RE = re.compile(r"\bJWT\s*\.\s*decode(?:\s*(\()|[ \t]+)")
+
+
+def _jwt001_rb(ctx):
+    """Ruby (jwt gem): JWT.decode(token, key, verify = true, options)
+    verifies only when a key is given and the third argument is not false.
+
+    A nil key leaves nothing to verify with, and a false third argument
+    turns verification off (issue #211). A verified decode with a real
+    key stays silent; algorithm: 'none' is JWT002's case.
+    """
+    code = _rb_mask_heredoc_bodies("\n".join(ctx.lines))
+    code = _rb_mask_regex_literals(code)
+    masked = _rb_mask_string_contents(code)
+    out = []
+    for match in _JWT001_RB_CALL_RE.finditer(masked):
+        parenthesized = match.group(1) == "("
+        args, _masked_args, _end = _rb_split_call_args(
+            code, masked, match.end(), parenthesized)
+        if not args:
+            continue
+        key_nil = len(args) >= 2 and re.fullmatch(
+            r"\s*nil\s*", args[1]) is not None
+        verify_off = len(args) >= 3 and re.fullmatch(
+            r"\s*false\s*", args[2]) is not None
+        if not (key_nil or verify_off):
+            continue
+        line = masked.count("\n", 0, match.start()) + 1
+        out.append(ctx.hit(
+            "JWT001", "high", "JWT decoded without verification", line,
+            "JWT.decode() with a nil key or the third argument false does "
+            "not verify the token's signature, so anyone can forge claims "
+            "(e.g. admin=true) and be trusted as that user.",
+            "Pass the verification key and keep verification on: "
+            "JWT.decode(token, key, true, algorithms: ['HS256'])."))
+    return out
+
+
 _JWT001_PATS = {
     "js": [re.compile(r"(?i)\bjwt\.decode\s*\(")],
     "py": [re.compile(r"(?i)\bjwt\.decode\s*\(")],
@@ -12512,6 +12550,8 @@ def rule_JWT001(ctx):
         return _jwt001_go(ctx)
     if ctx.lang == "cs":
         return _jwt001_cs(ctx)
+    if ctx.lang == "rb":
+        return _jwt001_rb(ctx)
     pats = _JWT001_PATS
     if ctx.lang == "rs":
         why = ("dangerous_insecure_decode() / Validation::new("  # loophalt: skip=JWT001
@@ -16227,6 +16267,43 @@ _JWT002_RB_WEAK_VALUE_RE = re.compile(
     r"(?i)^\s*(['\"])(?:secret|changeme|password|123456|key)\1\s*$")
 
 
+def _rb_split_call_args(code, masked, start, parenthesized):
+    """Top-level comma split of a Ruby call's arguments.
+
+    `code` keeps string text for value checks, `masked` blanks it so a
+    comma or bracket inside a literal does not split or close the call.
+    """
+    args, masked_args, arg_start = [], [], start
+    stack = []
+    pairs = {"(": ")", "[": "]", "{": "}"}
+    for pos in range(start, len(masked)):
+        ch = masked[pos]
+        if ch in pairs:
+            stack.append(pairs[ch])
+        elif ch in ")]}":
+            if parenthesized and ch == ")" and not stack:
+                args.append(code[arg_start:pos].strip())
+                masked_args.append(masked[arg_start:pos].strip())
+                return args, masked_args, pos
+            if stack and stack[-1] == ch:
+                stack.pop()
+        elif ch == "," and not stack:
+            args.append(code[arg_start:pos].strip())
+            masked_args.append(masked[arg_start:pos].strip())
+            arg_start = pos + 1
+        elif (not parenthesized and ch in "\n;" and not stack
+              and not (ch == "\n"
+                       and masked[start:pos].rstrip().endswith(","))):
+            args.append(code[arg_start:pos].strip())
+            masked_args.append(masked[arg_start:pos].strip())
+            return args, masked_args, pos
+    if not parenthesized:
+        args.append(code[arg_start:].strip())
+        masked_args.append(masked[arg_start:].strip())
+        return args, masked_args, len(masked)
+    return [], [], len(masked)
+
+
 def rule_JWT002(ctx):
     """JWT verification weakened: alg=none allowed or a trivial secret."""
     out = []
@@ -16263,37 +16340,6 @@ def rule_JWT002(ctx):
         masked = _rb_mask_string_contents(code)
         call = _JWT002_RB_CALL_RE
         literal_none = _JWT002_RB_LITERAL_NONE_RE
-
-        def split_args(start, parenthesized):
-            args, masked_args, arg_start = [], [], start
-            stack = []
-            pairs = {"(": ")", "[": "]", "{": "}"}
-            for pos in range(start, len(masked)):
-                ch = masked[pos]
-                if ch in pairs:
-                    stack.append(pairs[ch])
-                elif ch in ")]}":
-                    if parenthesized and ch == ")" and not stack:
-                        args.append(code[arg_start:pos].strip())
-                        masked_args.append(masked[arg_start:pos].strip())
-                        return args, masked_args, pos
-                    if stack and stack[-1] == ch:
-                        stack.pop()
-                elif ch == "," and not stack:
-                    args.append(code[arg_start:pos].strip())
-                    masked_args.append(masked[arg_start:pos].strip())
-                    arg_start = pos + 1
-                elif (not parenthesized and ch in "\n;" and not stack
-                      and not (ch == "\n"
-                               and masked[start:pos].rstrip().endswith(","))):
-                    args.append(code[arg_start:pos].strip())
-                    masked_args.append(masked[arg_start:pos].strip())
-                    return args, masked_args, pos
-            if not parenthesized:
-                args.append(code[arg_start:].strip())
-                masked_args.append(masked[arg_start:].strip())
-                return args, masked_args, len(masked)
-            return [], [], len(masked)
 
         def algorithm_is_none(options, masked_options):
             # Only inspect each algorithms option's value, never neighboring
@@ -16337,7 +16383,8 @@ def rule_JWT002(ctx):
         weak = _JWT002_RB_WEAK_VALUE_RE
         for match in call.finditer(masked):
             parenthesized = match.group(2) == "("
-            args, masked_args, _end = split_args(match.end(), parenthesized)
+            args, masked_args, _end = _rb_split_call_args(
+                code, masked, match.end(), parenthesized)
             if not args:
                 continue
             if not parenthesized:
@@ -25913,7 +25960,7 @@ RULES = [
     ("SSRF001", ("js", "py", "go", "php", "rb", "cs", "rs"), rule_SSRF001),
     ("AUTH001", ("js", "py", "go", "php", "rb", "cs", "rs"), rule_AUTH001),
     ("CORS001", ("js", "py", "go", "php", "rb", "rs"), rule_CORS001),
-    ("JWT001", ("js", "py", "php", "go", "rs", "cs"), rule_JWT001),
+    ("JWT001", ("js", "py", "php", "go", "rs", "cs", "rb"), rule_JWT001),
     ("TLS001", ("js", "py", "php", "rb", "rs"), rule_TLS001),
     ("DBG001", ("js", "py", "go", "php", "rb", "cs", "rs"), rule_DBG001),
     ("ERR001", ("js", "py", "go", "php", "rb", "cs", "rs"), rule_ERR001),

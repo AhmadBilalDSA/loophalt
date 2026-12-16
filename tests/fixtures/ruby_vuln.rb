@@ -535,3 +535,8 @@ rexml_doc3 = REXML::Document.new("<root>#{params[:x]}</root>") # XXE001 (interpo
 rexml_doc4 = REXML::Document.new( # XXE001 (multi-line)
   params[:xml]
 )
+
+# --- Issue #211: JWT.decode without verification ---
+JWT.decode(token, nil, false) # JWT001 (nil key, verification off)
+JWT.decode(token, key, false) # JWT001 (third argument false)
+JWT.decode(token, nil, true) # JWT001 (nil key leaves nothing to verify)

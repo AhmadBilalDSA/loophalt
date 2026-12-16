@@ -422,3 +422,7 @@ rexml_doc = REXML::Document.new("<root><item>ok</item></root>")
 rexml_doc2 = REXML::Document.new(xml_data)
 # Nokogiri::XML(xml, nil, nil, Nokogiri::XML::ParseOptions::NOENT) in a comment must stay silent
 example = "Nokogiri::XML(xml, nil, nil, Nokogiri::XML::ParseOptions::NOENT)" # safe: sink in a string
+
+# --- Issue #211: JWT.decode with a key verifies the signature ---
+JWT.decode(token, key) # JWT001-safe: key given, verification on
+JWT.decode(token, key, true, algorithm: 'HS256') # JWT001-safe
