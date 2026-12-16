@@ -30443,6 +30443,249 @@ def rule_KUB010(ctx):
 
 
 # ---------------------------------------------------------------------------
+# GitHub Actions workflows (issue #931): the two canonical Actions
+# holes. Workflow YAML is otherwise generic YAML here (the KUB rules
+# above), so these checks gate on the path -- only
+# .github/workflows/*.yml|yaml is a workflow -- and stay narrow: no
+# other workflow checks (unpinned actions etc.) are in scope.
+# Commented-out YAML never fires; values passed via env: and read as
+# shell variables stay silent, as does a plain pull_request trigger
+# for the checkout check.
+# ---------------------------------------------------------------------------
+
+def _is_github_workflow(ctx):
+    """True for .github/workflows/*.yml|yaml, at any scan root."""
+    parts = re.split(r"[\\/]+", ctx.path or "")
+    return (len(parts) >= 3 and parts[-3] == ".github"
+            and parts[-2] == "workflows"
+            and parts[-1].lower().endswith((".yml", ".yaml")))
+
+
+def _gha_indent(line):
+    return len(line) - len(line.lstrip())
+
+
+def _gha_pull_request_target(ctx):
+    """True if the workflow's top-level `on:` includes
+    pull_request_target, in scalar, flow or block form."""
+    lines = ctx.lines
+    base = None
+    for i, line in enumerate(lines):
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#") \
+                or stripped in ("---", "..."):
+            continue
+        indent = _gha_indent(line)
+        if base is None:
+            base = indent
+        if indent != base:
+            continue
+        # YAML 1.1 reads a bare `on` key as boolean true, so the
+        # quoted spellings (and a literal `true:`) are the same key.
+        m = re.match(r"\s*(?:on|\"on\"|'on'|true)\s*:\s*(.*)$", line)
+        if not m:
+            continue
+        value, _quote = _yaml_scalar_text(m.group(1))
+        if value:
+            if re.search(r"(?<![\w-])pull_request_target(?![\w-])",
+                         value):
+                return True
+            if value[:1] in "[{" and value[-1:] not in "]}":
+                # Flow collection spanning lines: on: [\n ... ]
+                for later in lines[i + 1:]:
+                    text, _q = _yaml_scalar_text(later.strip())
+                    if re.search(
+                            r"(?<![\w-])pull_request_target(?![\w-])",
+                            text):
+                        return True
+                    if "]" in text or "}" in text:
+                        break
+            continue
+        # Block form: the trigger names are the first child level,
+        # as mapping keys or sequence items. Deeper lines (types:,
+        # branches:) are options of a trigger, not triggers.
+        child = None
+        for later in lines[i + 1:]:
+            text = later.strip()
+            if not text or text.startswith("#"):
+                continue
+            indent = _gha_indent(later)
+            if indent <= base:
+                break
+            if child is None:
+                child = indent
+            if indent != child:
+                continue
+            if re.match(r"(?:-\s+)?[\"']?pull_request_target[\"']?"
+                        r"\s*(?::|$)", text):
+                return True
+    return False
+
+
+_GHA_HEAD_REF = re.compile(
+    r"\$\{\{[^}]*\bgithub\s*(?:"
+    r"\.\s*event\s*\.\s*pull_request\s*\.\s*head\s*"
+    r"(?:\.\s*(?:sha|ref)\b|\[\s*['\"](?:sha|ref)['\"]\s*\])"
+    r"|\.\s*head_ref\b"
+    r"|\[\s*['\"]head_ref['\"]\s*\])")
+
+_GHA_BLOCK_SCALAR = re.compile(r"[|>](?:[+-]?[1-9]?|[1-9][+-]?)$")
+
+
+def _gha_block_key(line):
+    """Key column if `line` opens a YAML block scalar, else None."""
+    m = re.match(r"(\s*)(?:-\s+)?[\"']?[\w-]+[\"']?\s*:\s*(\S+)\s*$",
+                 _yaml_scalar_text(line)[0])
+    if m and _GHA_BLOCK_SCALAR.match(m.group(2)):
+        return _gha_indent(line)
+    return None
+
+
+def rule_GHA001(ctx):
+    """pull_request_target workflow checking out the PR head."""
+    if not _is_github_workflow(ctx) \
+            or not _gha_pull_request_target(ctx):
+        return []
+    out = []
+    block_indent = None       # inside a block scalar: content, not YAML
+    step_dash = None          # dash column of the checkout step
+    key_indent = None         # column of the step's keys
+    for i, line in enumerate(ctx.lines, 1):
+        stripped = line.strip()
+        if block_indent is not None:
+            if not stripped or _gha_indent(line) > block_indent:
+                continue
+            block_indent = None
+        if not stripped or stripped.startswith("#"):
+            continue
+        indent = _gha_indent(line)
+        dash = re.match(r"(\s*)-\s+", line)
+        if step_dash is not None and (
+                (dash and indent <= step_dash)
+                or indent < key_indent):
+            step_dash = key_indent = None
+        uses = re.match(r"(\s*)(-\s+)?uses\s*:\s*(.*)$", line)
+        if uses:
+            value, _q = _yaml_scalar_text(uses.group(3))
+            if value.strip("\"'").startswith("actions/checkout@") \
+                    or value.strip("\"'") == "actions/checkout":
+                if uses.group(2):
+                    step_dash = indent
+                    key_indent = indent + len(uses.group(2))
+                else:
+                    key_indent = indent
+                    step_dash = indent - 2
+            continue
+        if step_dash is not None and indent > key_indent:
+            ref = re.match(r"\s*ref\s*:\s*(.*)$", line)
+            flow = re.match(r"\s*with\s*:\s*\{(.*)\}\s*$",
+                            _yaml_scalar_text(line)[0])
+            value = None
+            if ref:
+                value, _q = _yaml_scalar_text(ref.group(1))
+            elif flow:
+                inner = re.search(r"\bref\s*:\s*([^,}]+)", flow.group(1))
+                if inner:
+                    value = inner.group(1)
+            if value and _GHA_HEAD_REF.search(value):
+                out.append(ctx.hit(
+                    "GHA001", "high",
+                    "pull_request_target workflow checks out the "
+                    "pull request head", i,
+                    "pull_request_target runs in the base repository's "
+                    "context, with a write-capable GITHUB_TOKEN and "
+                    "access to secrets. Checking out the pull "
+                    "request head there means code from a fork -- "
+                    "which anyone can open -- runs with those "
+                    "privileges as soon as a later step builds, "
+                    "tests or otherwise executes it.",
+                    "Do not check out the PR head in a "
+                    "pull_request_target workflow. Run untrusted PR "
+                    "code under pull_request (read-only token, no "
+                    "secrets), and keep pull_request_target for "
+                    "trusted base-repo code that only reads PR "
+                    "metadata."))
+                continue
+        block_indent = _gha_block_key(line)
+    return out
+
+
+_GHA_UNTRUSTED = re.compile(
+    r"\bgithub\s*(?:\.\s*event\s*(?:\.|\[)"
+    r"|\.\s*head_ref\b|\[\s*['\"]head_ref['\"]\s*\])")
+
+
+def _gha_run_injection(text):
+    """True if a run: script interpolates untrusted context."""
+    return any(_GHA_UNTRUSTED.search(expr)
+               for expr in re.findall(r"\$\{\{(.*?)\}\}", text))
+
+
+def rule_GHA002(ctx):
+    """Untrusted github.event / head_ref interpolated into run:."""
+    if not _is_github_workflow(ctx):
+        return []
+    out = []
+    block_indent = None       # block scalar that is not a run: script
+    run_indent = None         # inside a run: | block script
+    for i, line in enumerate(ctx.lines, 1):
+        stripped = line.strip()
+        if run_indent is not None:
+            if not stripped or _gha_indent(line) > run_indent:
+                # Script text: Actions substitutes ${{ }} before the
+                # shell runs, so even a shell comment line counts.
+                if _gha_run_injection(line):
+                    out.append(ctx.hit(
+                        "GHA002", "high",
+                        "Untrusted GitHub context interpolated "
+                        "into run: script", i,
+                        "Actions substitutes ${{ }} expressions into "
+                        "the run: script before the shell sees it, so "
+                        "an attacker-controlled value (issue or PR "
+                        "title/body, comment body, branch name) can "
+                        "break out of its quotes and inject shell "
+                        "commands that run with the workflow's token "
+                        "and secrets.",
+                        "Pass the value through env: and reference it "
+                        "as a quoted shell variable (\"$TITLE\") "
+                        "instead of interpolating ${{ }} directly "
+                        "into run:."))
+                continue
+            run_indent = None
+        if block_indent is not None:
+            if not stripped or _gha_indent(line) > block_indent:
+                continue
+            block_indent = None
+        if not stripped or stripped.startswith("#"):
+            continue
+        run = re.match(r"(\s*)(-\s+)?run\s*:\s*(.*)$", line)
+        if run:
+            key_indent = _gha_indent(line) + len(run.group(2) or "")
+            value, _q = _yaml_scalar_text(run.group(3))
+            if _GHA_BLOCK_SCALAR.match(value):
+                run_indent = key_indent
+            elif _gha_run_injection(value):
+                out.append(ctx.hit(
+                    "GHA002", "high",
+                    "Untrusted GitHub context interpolated "
+                    "into run: script", i,
+                    "Actions substitutes ${{ }} expressions into "
+                    "the run: script before the shell sees it, so "
+                    "an attacker-controlled value (issue or PR "
+                    "title/body, comment body, branch name) can "
+                    "break out of its quotes and inject shell "
+                    "commands that run with the workflow's token "
+                    "and secrets.",
+                    "Pass the value through env: and reference it "
+                    "as a quoted shell variable (\"$TITLE\") "
+                    "instead of interpolating ${{ }} directly "
+                    "into run:."))
+            continue
+        block_indent = _gha_block_key(line)
+    return out
+
+
+# ---------------------------------------------------------------------------
 # Wave 3 (competitor study §3 remainder): Brakeman's Rails XSS idiom,
 # Bearer-style browser-storage / postMessage checks, Gosec's pprof
 # exposure, and archive extraction without a path filter.
@@ -30895,6 +31138,8 @@ RULES = [
     ("KUB013", ("yaml",), rule_KUB013),
     ("KUB014", ("yaml",), rule_KUB014),
     ("WS001", ("go",), rule_WS001),
+    ("GHA001", ("yaml",), rule_GHA001),
+    ("GHA002", ("yaml",), rule_GHA002),
 
 ]
 
@@ -30955,6 +31200,9 @@ RULE_CWE = {
     "KUB015": "CWE-250",
     "KUB013": "CWE-200",
     "KUB014": "CWE-693",
+    # GitHub Actions (issue #931): untrusted PR code run with a write
+    # token (CWE-829), script injection into run: (CWE-78).
+    "GHA001": "CWE-829", "GHA002": "CWE-78",
     # SQL injection (CWE-89).
     "SQLI001": "CWE-89", "SQLI002": "CWE-89", "SQLI003": "CWE-89",
     "SQLI004": "CWE-89", "SQLI005": "CWE-89", "SQLI006": "CWE-89", "SQLI007": "CWE-89",
