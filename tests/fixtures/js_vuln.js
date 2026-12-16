@@ -399,3 +399,13 @@ app.get('/admin', (req, res) => {
   console.assert(session.role === 'admin'); // ASSERT001
   res.send(secret);
 });
+
+// --- Issue #845: DISP001 JS dynamic dispatch ---
+const dispHandlers = { a: () => {}, b: () => {} };
+app.get('/run', (req, res) => {
+  const op = req.query.op;
+  dispHandlers[op](); // DISP001 (tainted index)
+  dispHandlers[req.query.op](); // DISP001 (direct source)
+  dispHandlers[op].call(null); // DISP001 (.call)
+  res.send('ok');
+});

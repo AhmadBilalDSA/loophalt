@@ -279,3 +279,19 @@ assert.ok(req.user && req.user.isAdmin, 'admin only'); // ASSERT001-safe: node:a
 if (!req.user || !req.user.isAdmin) { throw new Error('admin only'); } // ASSERT001-safe: real check
 // console.assert(req.user.isAdmin); // ASSERT001-safe: commented out
 const assertNote = "console.assert(req.user.isAdmin)"; // ASSERT001-safe: in a string
+
+// --- Issue #845: DISP001 safe counterparts (must stay silent) ---
+const dispHandlers = { a: () => {}, b: () => {} };
+const DISP_ALLOWED = ['a', 'b'];
+dispHandlers['a'](); // DISP001-safe: literal index
+function dispatchAllowed(req) {
+  const op = req.query.op;
+  if (DISP_ALLOWED.includes(op)) {
+    dispHandlers[op](); // DISP001-safe: allowlisted
+  }
+}
+function dispatchGuarded(req) {
+  const op = req.query.op;
+  if (!DISP_ALLOWED.includes(op)) return;
+  dispHandlers[op](); // DISP001-safe: exit guard
+}
