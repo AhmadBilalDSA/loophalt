@@ -426,3 +426,9 @@ example = "Nokogiri::XML(xml, nil, nil, Nokogiri::XML::ParseOptions::NOENT)" # s
 # --- Issue #211: JWT.decode with a key verifies the signature ---
 JWT.decode(token, key) # JWT001-safe: key given, verification on
 JWT.decode(token, key, true, algorithm: 'HS256') # JWT001-safe
+
+# --- Issue #1137: a finite Unicorn timeout stays silent (TMO001-safe) ---
+worker_processes 4
+timeout 30 # TMO001-safe: finite worker timeout
+preload_app true
+# timeout 0 in a comment must stay silent (TMO001-safe)

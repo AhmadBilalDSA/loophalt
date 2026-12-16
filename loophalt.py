@@ -19114,16 +19114,71 @@ def _tmo001_rs(ctx):
         "request.")]
 
 
+# Ruby branch (issue #1137): Unicorn's worker timeout. Like the
+# gunicorn branch, the shape is an explicit opt-out: Unicorn's
+# `timeout` defaults to 60s and `timeout 0` disables the worker-kill
+# timeout entirely, so a hung or slow-loris worker is never
+# recycled. The directive is judged only in a Unicorn config context
+# (a unicorn-named config file, a Unicorn reference, or other
+# Unicorn config directives alongside it), so a bare `timeout 0`
+# call in ordinary application code stays silent.
+_TMO_RB_CONFIG_KEYS = (
+    "worker_processes", "preload_app", "listen", "working_directory",
+    "pid", "stderr_path", "stdout_path", "check_client_connection",
+    "before_fork", "after_fork", "before_exec")
+_TMO_RB_CONFIG_KEY = re.compile(
+    r"(?m)^[ \t]*(" + "|".join(_TMO_RB_CONFIG_KEYS) + r")\b")
+_TMO_RB_TIMEOUT = re.compile(
+    r"(?m)^[ \t]*timeout[ \t]*\(?[ \t]*(\d+(?:\.\d+)?)"
+    r"[ \t]*\)?[ \t]*;?[ \t]*$")
+
+
+def _tmo001_rb(ctx):
+    """Unicorn config with timeout 0 (issue #1137).
+
+    One finding, at the timeout directive. The last directive wins,
+    as it does for Unicorn's own config evaluation, so a later
+    finite timeout overrides an earlier zero (and vice versa). A
+    finite timeout, a timeout call with no Unicorn config context,
+    and the directive named only in a comment, string or heredoc
+    all stay silent.
+    """
+    code = _rb_mask_heredoc_bodies("\n".join(ctx.lines))
+    masked = _rb_mask_string_contents(code)
+    if "timeout" not in masked:
+        return []
+    directives = list(_TMO_RB_TIMEOUT.finditer(masked))
+    if not directives or float(directives[-1].group(1)) != 0:
+        return []
+    basename = os.path.basename(ctx.path or "").lower()
+    if ("unicorn" not in basename
+            and not re.search(r"\bUnicorn\b", masked)
+            and not _TMO_RB_CONFIG_KEY.search(masked)):
+        return []
+    line = masked.count("\n", 0, directives[-1].start()) + 1
+    return [ctx.hit(
+        "TMO001", "medium",
+        "Unicorn worker timeout disabled (Slowloris)", line,
+        "timeout 0 in a Unicorn config disables the worker-kill "
+        "timeout entirely, so a hung or slow-loris worker is never "
+        "recycled and a handful of slow clients exhausts the "
+        "server. (Heuristic.)",
+        "Set a finite worker timeout, e.g. timeout 30 (Unicorn's "
+        "default is 60), sized to the slowest legitimate request.")]
+
+
 def rule_TMO001(ctx):
     """HTTP server started with no timeouts (Slowloris) — Go
     http.ListenAndServe / http.Server, Node http.Server, gunicorn
-    --timeout 0, and Rust axum::serve."""
+    --timeout 0, Rust axum::serve, and Unicorn timeout 0."""
     if ctx.lang == "js":
         return _tmo001_js(ctx)
     if ctx.lang == "py":
         return _tmo001_py(ctx)
     if ctx.lang == "rs":
         return _tmo001_rs(ctx)
+    if ctx.lang == "rb":
+        return _tmo001_rb(ctx)
     raw = "\n".join(ctx.lines)
     # Blank multi-line /* */ comments and backtick raw strings first:
     # the per-line // strip and string blanking below cannot see
@@ -26090,7 +26145,7 @@ RULES = [
     ("DOCK003", ("docker",), rule_DOCK003),
     ("DOCK004", ("docker",), rule_DOCK004),
     ("DOCK005", ("docker",), rule_DOCK005),
-    ("TMO001", ("go", "js", "py", "rs"), rule_TMO001),
+    ("TMO001", ("go", "js", "py", "rs", "rb"), rule_TMO001),
     ("XSS007", ("rb",), rule_XSS007),
     ("XSS008", ("cs",), rule_XSS008),
     ("LS001", ("js",), rule_LS001),
