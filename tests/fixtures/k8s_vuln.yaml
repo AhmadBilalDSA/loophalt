@@ -39,3 +39,6 @@ securityContext:
 # KUB001-KUB003 flow form must keep firing.
 securityContext: {privileged: true, allowPrivilegeEscalation: true}
 spec: {hostIPC: true}
+# KUB019: hostUsers opts out of user-namespace isolation (block + flow).
+hostUsers: true
+spec: {hostUsers: true}

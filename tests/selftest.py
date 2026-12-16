@@ -356,7 +356,7 @@ EXPECTED = {
     "mktemp_vuln.js": {"PATH003", "PATH001"},
     "mktemp_vuln.php": {"PATH003", "PATH001"},
     "tf_vuln.tf": {"SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", "TF001", "TF002", "TF003", "TF004", "TF007", "TF012", "TF011", "TF016", "TF020", "TF021"},
-    "k8s_vuln.yaml": {"KUB016", "KUB006", "KUB007", "KUB001", "KUB002", "KUB003", "KUB004", "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", "KUB018"},
+    "k8s_vuln.yaml": {"KUB016", "KUB006", "KUB007", "KUB001", "KUB002", "KUB003", "KUB004", "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", "KUB018", "KUB019"},
     "go_vuln.go": {"SEC006", "SEC001", "SEC002", "SEC005", "SQLI003", "CMD003", "CRY003", "CRY004", "RAND003",
                    "TLS004", "TLS002", "REDOS001", "LOG001", "LOG002", "XSS005", "AUTH001",
                    "HDR001", "UPL001", "CRY005", "ERR001", "CORS001", "JWT002",
@@ -487,7 +487,7 @@ PINNED_MATRIX = {
      ("JWT001", "rb"), ("JWT001", "rs"),
     ("JWT002", "go"), ("JWT002", "js"), ("JWT002", "php"), ("JWT002", "py"),
     ("JWT002", "rb"), ("KUB001", "yaml"), ("KUB002", "yaml"), ("KUB003", "yaml"),
-    ("KUB004", "yaml"), ("KUB007", "yaml"), ("KUB006", "yaml"), ("KUB016", "yaml"), ("KUB018", "yaml"), ("LDAP001", "js"), ("LDAP001", "php"), ("LDAP001", "py"),
+    ("KUB004", "yaml"), ("KUB007", "yaml"), ("KUB006", "yaml"), ("KUB016", "yaml"), ("KUB018", "yaml"), ("LDAP001", "js"), ("LDAP001", "php"), ("LDAP001", "py"), ("KUB019", "yaml"),
     ("LDAP001", "rb"), ("LDAP001", "cs"), ("LDAP001", "rs"), ("LOG001", "go"), ("LOG001", "js"), ("LOG001", "php"),
     ("LOG001", "py"), ("LOG001", "rb"), ("LOG001", "cs"), ("LOG001", "rs"), ("LOG002", "go"), ("LOG002", "js"), ("LOG002", "php"),
     ("LOG002", "py"), ("LOG002", "rb"), ("LOG002", "cs"), ("LOG002", "rs"), ("LS001", "js"), ("MASS001", "go"), ("MASS001", "php"), ("MASS001", "py"), ("MASS001", "rb"), ("MASS001", "rs"), ("MASS001", "js"), ("MSG001", "js"),
@@ -23249,6 +23249,42 @@ class TestKubernetesWindowsAdmin(unittest.TestCase):
                     stream.write(source)
                 _, findings = scan(path)
                 hits = [f for f in findings if f["rule_id"] == "KUB018"]
+                self.assertEqual(len(hits), expected)
+                for hit in hits:
+                    self.assertEqual(hit["severity"], "high")
+
+
+class TestKubernetesHostUsers(unittest.TestCase):
+    """Issue #1131: KUB019 — hostUsers: true disables user-namespace
+    isolation, so container UID 0 is node UID 0."""
+
+    def test_block_settings(self):
+        cases = [
+            ('apiVersion: v1\nkind: Pod\nspec:\n  hostUsers: true\n'
+             '  containers:\n    - name: app\n'
+             '      image: example/app:1.2.3\n', 1),
+            ('spec:\n  hostUsers: True\n', 1),
+            ('spec: {hostUsers: true}\n', 1),
+            ('spec: {template: {spec: {hostUsers: true}}}\n', 1),
+            ('spec:\n  hostUsers: true # needed\n', 1),
+            ('spec:\n  hostUsers: false\n', 0),
+            ('spec:\n  containers: []\n', 0),
+            ('spec: {hostUsers: false}\n', 0),
+            ('# hostUsers: true\n', 0),
+            ('hostUsers: false # hostUsers: true was removed\n', 0),
+            ('note: "hostUsers: true"\n', 0),
+            ("other: 'hostUsers: true'\n", 0),
+            ('data:\n  pod.yaml: |\n    hostUsers: true\n', 0),
+            ('data:\n  note: "hostUsers: true"\n', 0),
+        ]
+        for source, expected in cases:
+            with self.subTest(source=source), \
+                    tempfile.TemporaryDirectory() as directory:
+                path = os.path.join(directory, "pod.yaml")
+                with open(path, "w", encoding="utf-8") as stream:
+                    stream.write(source)
+                _, findings = scan(path)
+                hits = [f for f in findings if f["rule_id"] == "KUB019"]
                 self.assertEqual(len(hits), expected)
                 for hit in hits:
                     self.assertEqual(hit["severity"], "high")

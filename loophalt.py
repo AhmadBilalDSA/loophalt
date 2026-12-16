@@ -25994,6 +25994,22 @@ def rule_KUB003(ctx):
             "Service instead of the host network."))
     return out
 
+def rule_KUB019(ctx):
+    """Pod opts out of user-namespace isolation (hostUsers: true)."""
+    out = []
+    for i in _kub_true_lines(ctx, ("hostUsers",)):
+        out.append(ctx.hit(
+            "KUB019", "high",
+            "Kubernetes hostUsers: true disables user-namespace "
+            "isolation", i,
+            "hostUsers: true opts the pod out of user-namespace "
+            "isolation, so UID 0 in the container is UID 0 on the "
+            "node and a container escape lands as real root instead "
+            "of an unmapped, unprivileged host UID.",
+            "Set hostUsers: false (or omit it) so container UIDs "
+            "are remapped to unprivileged host UIDs."))
+    return out
+
 
 def rule_KUB004(ctx):
     """Container image unpinned or :latest (the DOCK002 lesson, for
@@ -26442,6 +26458,7 @@ RULES = [
     ("KUB006", ("yaml",), rule_KUB006),
     ("KUB016", ("yaml",), rule_KUB016),
     ("KUB018", ("yaml",), rule_KUB018),
+    ("KUB019", ("yaml",), rule_KUB019),
     ("XPATH001", ("js", "py", "php", "rb", "cs", "rs"), rule_XPATH001),
     ("SES001", ("php", "py", "rb", "rs"), rule_SES001),
 
@@ -26496,7 +26513,7 @@ RULE_CWE = {
     "TF001": "CWE-732", "TF002": "CWE-200", "TF003": "CWE-311",
     "TF004": "CWE-284", "TF007": "CWE-306", "TF012": "CWE-200", "TF011": "CWE-284", "TF016": "CWE-311", "KUB001": "CWE-250", "KUB002": "CWE-250", "TF020": "CWE-200", "TF021": "CWE-319",
     "KUB003": "CWE-200", "KUB004": "CWE-829", "KUB007": "CWE-693", "KUB006": "CWE-250",
-    "KUB016": "CWE-250", "KUB018": "CWE-250",
+    "KUB016": "CWE-250", "KUB018": "CWE-250", "KUB019": "CWE-250",
     # SQL injection (CWE-89).
     "SQLI001": "CWE-89", "SQLI002": "CWE-89", "SQLI003": "CWE-89",
     "SQLI004": "CWE-89", "SQLI005": "CWE-89", "SQLI006": "CWE-89", "SQLI007": "CWE-89",
