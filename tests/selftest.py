@@ -394,7 +394,7 @@ EXPECTED = {
                      "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "CRY004", "CRY006", "CRY007", "REDOS001", "ZIP001", "LOG001", "LOG002", "SSRF001", "XPATH001", "XSS007", "REDOS002", "TIMEOUT001", "UPL001", "BIND001", "SSTI001", "CORS001", "CORS002", "CSRF002", "DBG001", "AUTH001", "CMP001", "SEC007", "COOKIE001", "XSS005", "HDR002", "CRY008", "CRY009", "CRY010", "CRY011", "SES001", "XXE001", "JWT001", "PATH002", "CRY005", "SSH001"},
     "ruby_vuln.erb": {"CMD005", "SQLI005", "EVAL004", "DESER003", "RAND005", "XSS007", "SSTI001", "MASS001", "XSS005"},    "cs_vuln.cs": {"CRY004", "CRY005", "SEC006", "CMD006", "SQLI006", "XSS008", "DESER004", "TLS005", "LOG001",
                    "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "CRY001", "CRY002", "CRY003",
-                   "CRY006", "CRY007", "AUTH001", "NOSQL001", "EXC001", "LDAP001", "UPL001", "PATH002", "REDIR001", "JWT001", "SSRF001", "BIND001", "JWT002", "TIMEOUT001", "XPATH001", "XXE001", "TLS002", "CLEAR001", "LOG002", "CMP001", "DBG001", "CRLF001", "ZIP001", "PERM001", "DESER001", "ASSERT001", "DISP001", "XSS005", "DOS001", "SSH001", "CORS002", "SSTI001", "SEC007", "ERR001", "CRY008", "CRY009", "CRY010", "CRY011", "REDOS001", "CSRF001", "REDOS002", "HDR002", "REDOS003", "EVAL001", "COOKIE001", "CORS001"},
+                   "CRY006", "CRY007", "AUTH001", "NOSQL001", "EXC001", "LDAP001", "UPL001", "PATH002", "REDIR001", "JWT001", "SSRF001", "BIND001", "JWT002", "TIMEOUT001", "XPATH001", "XXE001", "TLS002", "CLEAR001", "LOG002", "CMP001", "DBG001", "CRLF001", "ZIP001", "PERM001", "DESER001", "ASSERT001", "DISP001", "XSS005", "DOS001", "SSH001", "CORS002", "SSTI001", "SEC007", "ERR001", "CRY008", "CRY009", "CRY010", "CRY011", "REDOS001", "CSRF001", "REDOS002", "HDR002", "REDOS003", "EVAL001", "COOKIE001", "CORS001", "MASS001"},
     "cs_razor_vuln.cshtml": {"XSS005"},
     "cs_bare_vuln.cs": {"HDR001", "SEC002"},
     "rs_vuln.rs": {"SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006",
@@ -495,7 +495,7 @@ PINNED_MATRIX = {
     ("KUB004", "yaml"), ("KUB007", "yaml"), ("KUB006", "yaml"), ("KUB016", "yaml"), ("KUB018", "yaml"), ("LDAP001", "js"), ("LDAP001", "php"), ("LDAP001", "py"), ("KUB019", "yaml"), ("KUB020", "yaml"),
     ("LDAP001", "rb"), ("LDAP001", "cs"), ("LDAP001", "rs"), ("LOG001", "go"), ("LOG001", "js"), ("LOG001", "php"),
     ("LOG001", "py"), ("LOG001", "rb"), ("LOG001", "cs"), ("LOG001", "rs"), ("LOG002", "go"), ("LOG002", "js"), ("LOG002", "php"),
-    ("LOG002", "py"), ("LOG002", "rb"), ("LOG002", "cs"), ("LOG002", "rs"), ("LS001", "js"), ("MASS001", "go"), ("MASS001", "php"), ("MASS001", "py"), ("MASS001", "rb"), ("MASS001", "rs"), ("MASS001", "js"), ("MSG001", "js"),
+    ("LOG002", "py"), ("LOG002", "rb"), ("LOG002", "cs"), ("LOG002", "rs"), ("LS001", "js"), ("MASS001", "go"), ("MASS001", "php"), ("MASS001", "py"), ("MASS001", "rb"), ("MASS001", "rs"), ("MASS001", "js"), ("MSG001", "js"), ("MASS001", "cs"),
     ("NOSQL001", "cs"), ("NOSQL001", "go"), ("NOSQL001", "js"), ("NOSQL001", "php"), ("NOSQL001", "py"),
     ("PATH001", "go"), ("PATH001", "js"), ("PATH001", "php"), ("PATH001", "py"), ("PATH001", "rb"),
     ("PATH001", "rs"), ("PATH002", "go"), ("PATH002", "js"), ("PATH002", "php"),
@@ -10706,6 +10706,149 @@ class TestFixtures(unittest.TestCase):
                                  f"line {ln}: safe counterpart flagged")
         finally:
             os.unlink(path)
+
+    def test_mass001_csharp_mass_assignment(self):
+        """MASS001 (issue #844): a controller action taking an entity
+        type and passing it straight to an EF Add / Update / AddRange /
+        Attach fires; a dedicated DTO / input-model parameter, a
+        [Bind(Include = ...)] parameter, explicit-field construction,
+        a sink named only in a comment, an expression-bodied action
+        and a non-action method in a plain class stay silent; a sink
+        call split across lines still counts."""
+        code = (
+            "using Microsoft.AspNetCore.Mvc;\n"                     # 1
+            "[Route(\"api/users\")]\n"                               # 2
+            "public class UsersController : ControllerBase\n"       # 3
+            "{\n"                                                    # 4
+            "    private readonly AppDbContext _db;\n"              # 5
+            "    public UsersController(AppDbContext db) { _db = db; }\n"  # 6
+            "\n"                                                     # 7
+            "    [HttpPost]\n"                                       # 8
+            "    public IActionResult Create(User user)\n"           # 9
+            "    {\n"                                                # 10
+            "        _db.Users.Add(user);\n"                         # 11 MASS001
+            "        _db.SaveChanges();\n"                           # 12
+            "        return Ok(user);\n"                             # 13
+            "    }\n"                                                # 14
+            "\n"                                                     # 15
+            "    [HttpPut(\"{id}\")]\n"                              # 16
+            "    public IActionResult Replace(int id, User user)\n"  # 17
+            "    {\n"                                                # 18
+            "        _db.Users.Update(user);\n"                      # 19 MASS001
+            "        _db.SaveChanges();\n"                           # 20
+            "        return Ok(user);\n"                             # 21
+            "    }\n"                                                # 22
+            "\n"                                                     # 23
+            "    [HttpPost(\"bulk\")]\n"                             # 24
+            "    public IActionResult CreateMany(List<User> users)\n"  # 25
+            "    {\n"                                                # 26
+            "        _db.Users.AddRange(users);\n"                   # 27 MASS001
+            "        _db.SaveChanges();\n"                           # 28
+            "        return Ok();\n"                                 # 29
+            "    }\n"                                                # 30
+            "\n"                                                     # 31
+            "    [HttpPost]\n"                                       # 32
+            "    public IActionResult CreateDto(CreateUserDto dto)\n"  # 33
+            "    {\n"                                                # 34
+            "        var user = new User { Name = dto.Name };\n"     # 35
+            "        _db.Users.Add(user);\n"                         # 36 silent
+            "        _db.SaveChanges();\n"                           # 37
+            "        return Ok(user);\n"                             # 38
+            "    }\n"                                                # 39
+            "\n"                                                     # 40
+            "    [HttpPost]\n"                                       # 41
+            "    public IActionResult CreateBound([Bind(Include = \"Name,Email\")] User user)\n"  # 42
+            "    {\n"                                                # 43
+            "        _db.Users.Add(user);\n"                         # 44 silent
+            "        _db.SaveChanges();\n"                           # 45
+            "        return Ok(user);\n"                             # 46
+            "    }\n"                                                # 47
+            "\n"                                                     # 48
+            "    [HttpPost]\n"                                       # 49
+            "    public IActionResult CreateExplicit(User user)\n"   # 50
+            "    {\n"                                                # 51
+            "        var entity = new User { Name = user.Name };\n"  # 52
+            "        _db.Users.Add(entity);\n"                       # 53 silent
+            "        _db.SaveChanges();\n"                           # 54
+            "        return Ok(entity);\n"                            # 55
+            "    }\n"                                                # 56
+            "\n"                                                     # 57
+            "    [HttpPost]\n"                                       # 58
+            "    public IActionResult CreateRequest(CreateUserRequest req)\n"  # 59
+            "    {\n"                                                # 60
+            "        var user = new User { Name = req.Name };\n"     # 61
+            "        _db.Users.Add(user);\n"                         # 62 silent
+            "        _db.SaveChanges();\n"                           # 63
+            "        return Ok(user);\n"                             # 64
+            "    }\n"                                                # 65
+            "\n"                                                     # 66
+            "    [HttpPost]\n"                                       # 67
+            "    public IActionResult CreateSplit(User user)\n"      # 68
+            "    {\n"                                                # 69
+            "        _db.Users.Add(\n"                               # 70 MASS001
+            "            user);\n"                                    # 71
+            "        _db.SaveChanges();\n"                           # 72
+            "        return Ok(user);\n"                             # 73
+            "    }\n"                                                # 74
+            "\n"                                                     # 75
+            "    [HttpPost]\n"                                       # 76
+            "    public IActionResult CreateCommented(User user)\n"  # 77
+            "    {\n"                                                # 78
+            "        // _db.Users.Add(user);\n"                      # 79 silent
+            "        _db.SaveChanges();\n"                           # 80
+            "        return Ok(user);\n"                             # 81
+            "    }\n"                                                # 82
+            "\n"                                                     # 83
+            "    [HttpPost]\n"                                       # 84
+            "    public IActionResult CreateExpr(User user) => Ok(user);\n"  # 85 silent
+            "}\n"                                                    # 86
+            "\n"                                                     # 87
+            "public class UserService\n"                            # 88
+            "{\n"                                                    # 89
+            "    public void SaveUser(User user)\n"                  # 90
+            "    {\n"                                                # 91
+            "        _db.Users.Add(user);\n"                         # 92 silent
+            "        _db.SaveChanges();\n"                           # 93
+            "    }\n"                                                # 94
+            "}\n"                                                    # 95
+        )
+        findings = self._scan_source(code, ".cs")
+        by_key = {(f["rule_id"], f["line"]): f for f in findings}
+        for ln in (11, 19, 27, 70):
+            self.assertIn(("MASS001", ln), by_key,
+                          f"MASS001 line {ln} missing")
+            self.assertEqual(by_key[("MASS001", ln)]["severity"], "high")
+        self.assertIn("user", by_key[("MASS001", 11)]["taint_flow"])
+        self.assertIn("Add", by_key[("MASS001", 11)]["taint_flow"])
+        for ln in (36, 44, 53, 62, 79, 85, 92):
+            self.assertNotIn(ln, {f["line"] for f in findings},
+                             f"line {ln}: safe counterpart flagged")
+        self.assertEqual(
+            [f["rule_id"] for f in findings if f["line"] == 36], [])
+        self.assertEqual(
+            [f["rule_id"] for f in findings if f["line"] == 92], [])
+
+    def test_csharp_mass001_fixture_lines(self):
+        """Issue #844: every MASS001-marked line in cs_vuln.cs fires
+        MASS001 (high), and no other line in the fixture does."""
+        _code, findings = scan(os.path.join(FIX, "cs_vuln.cs"))
+        mass_lines = {f["line"] for f in findings
+                      if f["rule_id"] == "MASS001"}
+        with open(os.path.join(FIX, "cs_vuln.cs"),
+                  encoding="utf-8") as fh:
+            lines = fh.readlines()
+        expected_lines = {
+            i for i, line in enumerate(lines, 1)
+            if "// MASS001" in line
+        }
+        self.assertEqual(
+            mass_lines, expected_lines,
+            "MASS001 fixture lines mismatch: "
+            f"missing {sorted(expected_lines - mass_lines)}, "
+            f"extra {sorted(mass_lines - expected_lines)}")
+        self.assertEqual(
+            {f["severity"] for f in findings
+             if f["rule_id"] == "MASS001"}, {"high"})
 
     def test_disp001_ruby_dynamic_dispatch(self):
         """DISP001 (issue #215): send / public_send / __send__ with a
