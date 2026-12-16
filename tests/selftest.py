@@ -400,7 +400,7 @@ EXPECTED = {
     "rs_vuln.rs": {"SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006",
                    "SQLI007", "CMD007", "TLS001", "TLS003", "CRY001", "CRY002", "CRY006",
                    "PATH001", "PATH002", "REDOS001", "PERM001", "BIND001", "HDR001", "CORS001", "CORS002", "JWT002", "COOKIE001", "JWT001", "NOSQL001", "SSRF001", "TIMEOUT001", "CRY007", "CRY004",
-                   "SSTI001", "SSH001", "LDAP001", "AUTH001", "CSRF001", "CRY005", "TLS002", "CLEAR001", "XPATH001", "MASS001", "LIB002", "DBG001", "CRY003", "LOG001", "CRY008", "CRY009", "CRY010", "CRY011", "PATH003", "LOG002", "ERR001", "REDIR001", "XSS005", "DISP001", "TMO001", "SES001"},
+                   "SSTI001", "SSH001", "LDAP001", "AUTH001", "CSRF001", "CRY005", "TLS002", "CLEAR001", "XPATH001", "MASS001", "LIB002", "DBG001", "CRY003", "LOG001", "CRY008", "CRY009", "CRY010", "CRY011", "PATH003", "LOG002", "ERR001", "REDIR001", "XSS005", "DISP001", "TMO001", "SES001", "UPL001"},
     "rs_hdr002_vuln.rs": {"HDR002", "SEC002"},
     "Dockerfile_vuln": {"DOCK001", "DOCK002", "DOCK003", "DOCK004", "DOCK005", "DOCK013",
                         "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006"},
@@ -530,7 +530,7 @@ PINNED_MATRIX = {
     ("TLS003", "php"), ("TLS003", "py"), ("TLS003", "rb"), ("TLS003", "rs"),
     ("TLS004", "go"),
     ("TLS005", "cs"), ("TLS006", "js"), ("TLS006", "py"), ("TMO001", "go"), ("TMO001", "js"), ("TMO001", "py"), ("TMO001", "rs"), ("UPL001", "cs"), ("UPL001", "go"), ("UPL001", "js"),
-    ("UPL001", "php"), ("UPL001", "py"), ("UPL001", "rb"), ("XPATH001", "js"), ("XPATH001", "php"),
+    ("UPL001", "php"), ("UPL001", "py"), ("UPL001", "rb"), ("XPATH001", "js"), ("XPATH001", "php"), ("UPL001", "rs"),
     ("XPATH001", "py"), ("XPATH001", "rb"), ("XSS001", "js"), ("XSS002", "js"), ("XSS003", "js"),
     ("XSS004", "php"), ("XSS005", "cs"), ("XSS005", "go"), ("XSS005", "js"), ("XSS005", "php"), ("XSS005", "py"), ("XSS005", "rb"), ("XSS005", "rs"), ("XSS006", "py"),
     ("XSS007", "rb"), ("XSS008", "cs"), ("XXE001", "php"), ("XXE001", "py"), ("XXE001", "rb"), ("XXE002", "js"),
@@ -19932,6 +19932,121 @@ class TestUpl001Cs(unittest.TestCase):
         )
         self.assertEqual(self._scan_cs(with_ext), [])
         self.assertEqual(self._scan_cs(with_ct), [])
+
+
+class TestUpl001Rust(unittest.TestCase):
+    """Issue #710: UPL001 Rust axum / actix-web multipart upload
+    without type validation."""
+
+    def _scan_rs(self, src):
+        sys.path.insert(0, ROOT)
+        import loophalt
+        with tempfile.NamedTemporaryFile(
+                suffix=".rs", mode="w", delete=False) as tmp:
+            tmp.write(src)
+            path = tmp.name
+        try:
+            return [f for f in loophalt.scan_file(path)
+                    if f.rule_id == "UPL001"]
+        finally:
+            os.unlink(path)
+
+    def test_unvalidated_upload_flags_high(self):
+        axum = (
+            "use axum::extract::Multipart;\n"
+            "async fn upload(mut multipart: Multipart) {\n"
+            "    while let Some(field) = multipart.next_field().await.unwrap() {\n"
+            "        let bytes = field.bytes().await.unwrap();\n"
+            "        tokio::fs::write(format!(\"uploads/{}\", field.file_name().unwrap()), bytes).await.unwrap();\n"
+            "    }\n"
+            "}\n"
+        )
+        actix = (
+            "use actix_multipart::Multipart;\n"
+            "async fn upload(mut payload: Multipart) {\n"
+            "    while let Some(item) = payload.next().await {\n"
+            "        let mut field = item.unwrap();\n"
+            "        let filename = field.content_disposition().get_filename().unwrap_or(\"upload\").to_string();\n"
+            "        let mut f = tokio::fs::File::create(format!(\"uploads/{filename}\")).await.unwrap();\n"
+            "        while let Some(chunk) = field.next().await {\n"
+            "            f.write_all(&chunk.unwrap()).await.unwrap();\n"
+            "        }\n"
+            "    }\n"
+            "}\n"
+        )
+        for src, line in ((axum, 5), (actix, 6)):
+            hits = self._scan_rs(src)
+            self.assertEqual(len(hits), 1,
+                             f"expected 1 UPL001 for:\n{src}")
+            self.assertEqual(hits[0].line, line)
+            self.assertEqual(hits[0].severity, "high")
+
+    def test_validated_upload_stays_silent(self):
+        with_ext = (
+            "use axum::extract::Multipart;\n"
+            "async fn upload(mut multipart: Multipart) {\n"
+            "    while let Some(field) = multipart.next_field().await.unwrap() {\n"
+            "        let fname = field.file_name().unwrap_or(\"upload\").to_string();\n"
+            "        let ext = std::path::Path::new(&fname).extension().and_then(|e| e.to_str()).unwrap_or(\"\");\n"
+            "        if ![\"jpg\", \"png\"].contains(&ext) { continue; }\n"
+            "        let bytes = field.bytes().await.unwrap();\n"
+            "        tokio::fs::write(format!(\"uploads/{fname}\"), bytes).await.unwrap();\n"
+            "    }\n"
+            "}\n"
+        )
+        with_ct = (
+            "use actix_multipart::Multipart;\n"
+            "async fn upload(mut payload: Multipart) {\n"
+            "    while let Some(item) = payload.next().await {\n"
+            "        let mut field = item.unwrap();\n"
+            "        if field.content_type() != mime::IMAGE_PNG { continue; }\n"
+            "        let mut f = tokio::fs::File::create(\"uploads/out.png\").await.unwrap();\n"
+            "        while let Some(chunk) = field.next().await {\n"
+            "            f.write_all(&chunk.unwrap()).await.unwrap();\n"
+            "        }\n"
+            "    }\n"
+            "}\n"
+        )
+        self.assertEqual(self._scan_rs(with_ext), [])
+        self.assertEqual(self._scan_rs(with_ct), [])
+
+    def test_comment_and_unrelated_write_stay_silent(self):
+        commented = (
+            "use axum::extract::Multipart;\n"
+            "async fn upload(mut multipart: Multipart) {\n"
+            "    while let Some(field) = multipart.next_field().await.unwrap() {\n"
+            "        let _b = field.bytes().await.unwrap();\n"
+            "    }\n"
+            "    // tokio::fs::write(format!(\"uploads/{}\", field.file_name().unwrap()), bytes).await.unwrap();\n"
+            "}\n"
+        )
+        unrelated = (
+            "use axum::extract::Multipart;\n"
+            "async fn upload(mut multipart: Multipart) {\n"
+            "    while let Some(field) = multipart.next_field().await.unwrap() {\n"
+            "        let _b = field.bytes().await.unwrap();\n"
+            "    }\n"
+            "}\n"
+            "fn save() {\n"
+            "    std::fs::write(\"tmp/out.txt\", b\"hello\").unwrap();\n"
+            "}\n"
+        )
+        self.assertEqual(self._scan_rs(commented), [])
+        self.assertEqual(self._scan_rs(unrelated), [])
+
+    def test_fixture_lines_fire(self):
+        _code, findings = scan(os.path.join(FIX, "rs_vuln.rs"))
+        hits = {f["line"] for f in findings if f["rule_id"] == "UPL001"}
+        with open(os.path.join(FIX, "rs_vuln.rs"), encoding="utf-8") as fh:
+            lines = fh.readlines()
+        expected_lines = {
+            i for i, line in enumerate(lines, 1)
+            if line.rstrip().endswith("// UPL001")
+        }
+        self.assertTrue(expected_lines.issubset(hits),
+                        f"UPL001 missing from fixture lines {sorted(expected_lines - hits)}")
+        self.assertEqual({f["severity"] for f in findings
+                          if f["rule_id"] == "UPL001"}, {"high"})
 
 
 class TestJwt002Rust(unittest.TestCase):
