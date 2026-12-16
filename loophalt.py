@@ -25448,6 +25448,30 @@ def rule_TF007(ctx):
     return out
 
 
+def rule_TF021(ctx):
+    """CloudFront cache behavior allowing cleartext HTTP viewers."""
+    out = []
+    for i, line in _iac_lines(ctx):
+        # Anchored to the attribute assignment, so a commented-out line
+        # or a string literal merely naming the setting stays silent.
+        # The attribute only exists on CloudFront cache behaviors
+        # (default_cache_behavior and ordered_cache_behavior alike).
+        if re.search(r'^\s*viewer_protocol_policy\s*=\s*"allow-all"',
+                     line):
+            out.append(ctx.hit(
+                "TF021", "medium",
+                'CloudFront viewer_protocol_policy = "allow-all" '
+                "allows cleartext HTTP", i,
+                "viewer_protocol_policy = \"allow-all\" lets viewers "
+                "reach the CloudFront distribution over cleartext HTTP, "
+                "so session cookies and responses travel unencrypted "
+                "and can be read or rewritten on the network path.",
+                'Set viewer_protocol_policy = "redirect-to-https" (or '
+                '"https-only" where plain HTTP clients must be refused '
+                "outright) on every cache behavior."))
+    return out
+
+
 def _yaml_scalar_text(text, quote=None):
     """Strip an inline comment without treating quoted # text as a comment."""
     pos = 0
@@ -26104,6 +26128,7 @@ RULES = [
     ("TF007", ("tf",), rule_TF007),
     ("TF012", ("tf",), rule_TF012),
     ("TF011", ("tf",), rule_TF011),
+    ("TF021", ("tf",), rule_TF021),
     ("KUB001", ("yaml",), rule_KUB001),
     ("KUB002", ("yaml",), rule_KUB002),
     ("KUB003", ("yaml",), rule_KUB003),
@@ -26163,7 +26188,7 @@ RULE_CWE = {
     # wildcard IAM (CWE-284), privileged containers (CWE-250),
     # unpinned images (CWE-829).
     "TF001": "CWE-732", "TF002": "CWE-200", "TF003": "CWE-311",
-    "TF004": "CWE-284", "TF007": "CWE-306", "TF012": "CWE-200", "TF011": "CWE-284", "KUB001": "CWE-250", "KUB002": "CWE-250",
+    "TF004": "CWE-284", "TF007": "CWE-306", "TF012": "CWE-200", "TF011": "CWE-284", "TF021": "CWE-319", "KUB001": "CWE-250", "KUB002": "CWE-250",
     "KUB003": "CWE-200", "KUB004": "CWE-829", "KUB007": "CWE-693", "KUB006": "CWE-250",
     "KUB016": "CWE-250",
     # SQL injection (CWE-89).
