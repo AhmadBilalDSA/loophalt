@@ -355,7 +355,7 @@ EXPECTED = {
     # path argument to a file sink counts as user-influenced there.
     "mktemp_vuln.js": {"PATH003", "PATH001"},
     "mktemp_vuln.php": {"PATH003", "PATH001"},
-    "tf_vuln.tf": {"SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", "TF001", "TF002", "TF003", "TF004", "TF007", "TF012", "TF011", },
+    "tf_vuln.tf": {"SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", "TF001", "TF002", "TF003", "TF004", "TF007", "TF012", "TF011", "TF020", },
     "k8s_vuln.yaml": {"KUB016", "KUB006", "KUB007", "KUB001", "KUB002", "KUB003", "KUB004", "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", },
     "go_vuln.go": {"SEC006", "SEC001", "SEC002", "SEC005", "SQLI003", "CMD003", "CRY003", "CRY004", "RAND003",
                    "TLS004", "TLS002", "REDOS001", "LOG001", "LOG002", "XSS005", "AUTH001",
@@ -518,7 +518,7 @@ PINNED_MATRIX = {
     ("SSH001", "rs"), ("SSH001", "cs"),
     ("SSRF001", "go"), ("SSRF001", "js"), ("SSRF001", "php"), ("SSRF001", "py"),
     ("SSRF001", "rb"), ("SSRF001", "cs"), ("SSRF001", "rs"), ("SSTI001", "cs"), ("SSTI001", "go"), ("SSTI001", "js"), ("SSTI001", "php"),
-    ("SSTI001", "py"), ("SSTI001", "rb"), ("SSTI001", "rs"), ("TF001", "tf"), ("TF002", "tf"), ("TF003", "tf"), ("TF004", "tf"), ("TF007", "tf"), ("TF012", "tf"), ("TF011", "tf"),
+    ("SSTI001", "py"), ("SSTI001", "rb"), ("SSTI001", "rs"), ("TF001", "tf"), ("TF002", "tf"), ("TF003", "tf"), ("TF004", "tf"), ("TF007", "tf"), ("TF012", "tf"), ("TF011", "tf"), ("TF020", "tf"),
     ("TIMEOUT001", "go"), ("TIMEOUT001", "js"), ("TIMEOUT001", "php"), ("TIMEOUT001", "py"), ("TIMEOUT001", "rb"), ("TIMEOUT001", "rs"), ("TLS001", "js"), ("TLS001", "php"), ("TLS001", "py"),
     ("TLS001", "rb"), ("TLS001", "rs"), ("TLS002", "cs"), ("TLS002", "go"), ("TLS002", "js"),
     ("TLS002", "php"), ("TLS002", "py"), ("TLS002", "rb"), ("TLS002", "rs"), ("TLS003", "js"),
@@ -22577,6 +22577,59 @@ class TestTf007(unittest.TestCase):
             'resource "aws_lambda_function_url" "c" {\n'
             '  # authorization_type = "NONE"\n'
             '  description = "authorization_type = \\"NONE\\""\n'
+            '}\n')), 0)
+
+
+class TestTf020(unittest.TestCase):
+    """Issue #1125: TF020 — aws_redshift_cluster with
+    publicly_accessible = true fires, while false, the same attribute
+    on an unrelated resource, strings, and comments stay silent."""
+
+    def test_issue1125_tf020(self):
+        sys.path.insert(0, ROOT)
+        import loophalt
+
+        def tf20(src):
+            with tempfile.NamedTemporaryFile(
+                    suffix=".tf", mode="w", delete=False) as tmp:
+                tmp.write(src)
+                path = tmp.name
+            try:
+                return [f for f in loophalt.scan_file(path)
+                        if f.rule_id == "TF020"]
+            finally:
+                os.unlink(path)
+
+        self.assertEqual(len(tf20(
+            'resource "aws_redshift_cluster" "db" {\n'
+            '  cluster_identifier  = "db"\n'
+            '  publicly_accessible = true\n'
+            '}\n')), 1)
+        self.assertEqual(len(tf20(
+            'resource "aws_redshift_cluster" "db" '
+            '{ publicly_accessible = true }\n')), 1)
+        self.assertEqual(len(tf20(
+            'resource "aws_redshift_cluster" "db" {\n'
+            '  publicly_accessible = false\n'
+            '}\n')), 0)
+        # The same attribute on an unrelated resource is not TF020
+        # (the RDS case belongs to TF005).
+        self.assertEqual(len(tf20(
+            'resource "aws_db_instance" "db" {\n'
+            '  publicly_accessible = true\n'
+            '}\n')), 0)
+        self.assertEqual(len(tf20(
+            'resource "aws_redshift_cluster" "db" {\n'
+            '  # publicly_accessible = true\n'
+            '  description = "publicly_accessible = true"\n'
+            '}\n')), 0)
+        # A following resource does not inherit the context.
+        self.assertEqual(len(tf20(
+            'resource "aws_redshift_cluster" "db" {\n'
+            '  publicly_accessible = false\n'
+            '}\n'
+            'resource "aws_instance" "web" {\n'
+            '  publicly_accessible = true\n'
             '}\n')), 0)
 
 
