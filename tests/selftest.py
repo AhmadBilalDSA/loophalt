@@ -325,7 +325,7 @@ EXPECTED = {
                    "REDOS001", "REDOS002", "LOG001", "LOG002", "ZIP001", "TLS002", "CRY001", "CRY005",
                    "LDAP001", "CSRF001", "HDR001", "DESER001", "DBG001",
                    "CRY002", "CRY003", "SEC003", "SEC004", "XPATH001", "CRY006", "EVAL005",
-                   "EXTRACT001", "LS001", "MSG001", "CLEAR001", "CRY007", "SEC007", "EVAL008", "TIMEOUT001", "DOS001", "TMO001", "LIB001", "CRY008", "CRY009", "CRY010", "CRY011", "TLS006", "MASS001", "SSH001"},
+                   "EXTRACT001", "LS001", "MSG001", "CLEAR001", "CRY007", "SEC007", "EVAL008", "TIMEOUT001", "DOS001", "TMO001", "LIB001", "CRY008", "CRY009", "CRY010", "CRY011", "TLS006", "MASS001", "SSH001", "GQL001"},
     "ts_vuln.ts": {"SQLI001", "SSRF001", "PATH001", "PATH002", "HDR001"},
     "ts_vuln.mts": {"SQLI001", "SSRF001", "PATH001", "PATH002", "HDR001"},
     "ts_vuln.cts": {"SQLI001", "SSRF001", "PATH001", "PATH002", "HDR001"},
@@ -337,7 +337,7 @@ EXPECTED = {
                    "CRY005", "LOG001", "LOG002", "LDAP001", "HDR001", "XSS006",
                    "CRY003", "CRY004", "XPATH001", "CRY006", "EXTRACT001", "SSH001", "ASSERT001",
                    "CLEAR001", "CRY007", "SEC007", "EXC001", "MASS001", "LIB001", "DISP001", "XSS005",
-                   "DOS001", "SES001", "CRY008", "CRY009", "CRY010", "CRY011", "TLS006", "TMO001"},
+                   "DOS001", "SES001", "CRY008", "CRY009", "CRY010", "CRY011", "TLS006", "TMO001", "GQL001"},
     "py_suppress_next.py": {"EVAL001", "SEC001"},
     # Django @csrf_exempt lives in its own fixture: naming a CSRF
     # defence anywhere in py_vuln.py would silence CSRF001's
@@ -484,6 +484,7 @@ PINNED_MATRIX = {
     ("EVAL001", "cs"), ("EVAL001", "go"), ("EVAL001", "js"), ("EVAL001", "php"), ("EVAL001", "py"),
     ("EVAL002", "js"), ("EVAL003", "php"), ("EVAL004", "rb"), ("EVAL005", "js"),
     ("EVAL006", "py"), ("EVAL007", "rb"), ("EVAL008", "js"), ("EVAL009", "php"), ("LIB001", "py"), ("LIB001", "php"), ("LIB001", "js"), ("EXC001", "cs"), ("EXC001", "go"), ("EXC001", "js"), ("EXC001", "php"), ("EXC001", "py"), ("EXTRACT001", "js"), ("EXTRACT001", "py"),
+    ("GQL001", "js"), ("GQL001", "py"),
     ("HDR001", "go"), ("HDR001", "js"), ("HDR001", "php"), ("HDR001", "py"),
     ("HDR001", "cs"), ("HDR001", "rs"),
     ("HDR002", "go"), ("HDR002", "js"), ("HDR002", "py"), ("HDR002", "php"), ("HDR002", "rb"), ("HDR002", "cs"), ("HDR002", "rs"), ("JWT001", "cs"), ("JWT001", "go"), ("JWT001", "js"), ("JWT001", "php"), ("JWT001", "py"),
@@ -19278,7 +19279,68 @@ class TestIssue141LongLines(unittest.TestCase):
                 self.assertEqual(loophalt._strip_strings(text), expected)
 
 
+class TestGql001(unittest.TestCase):
+    """Issue #308: GQL001 — GraphQL query built from user input."""
 
+    def test_gql001(self):
+        sys.path.insert(0, ROOT)
+        import loophalt
+
+        def gql_ids(lang, src):
+            ctx = loophalt.Ctx(f"t.{lang}", lang, src.splitlines())
+            return [(f.rule_id, f.line) for f in loophalt.rule_GQL001(ctx)]
+
+        def sqli_ids(lang, src):
+            ctx = loophalt.Ctx(f"t.{lang}", lang, src.splitlines())
+            fn = loophalt._sqli_js if lang == "js" else loophalt._sqli_py
+            return [(f.rule_id, f.line) for f in fn(ctx)]
+
+        # JS: a gql template interpolating request data fires.
+        js_tpl = ("const { gql } = require('graphql-tag');\n"
+                  "app.get('/u', (req, res) => {\n"
+                  "  const id = req.query.id;\n"
+                  "  const q = gql`query { user(id: ${id}) { name } }`;\n"
+                  "});\n")
+        self.assertEqual(gql_ids("js", js_tpl), [("GQL001", 4)])
+        # JS: graphql() with a template query argument fires.
+        js_graphql = ("const { graphql } = require('graphql');\n"
+                      "const id = req.query.id;\n"
+                      "graphql(schema, `query { user(id: ${id}) { name } }`);\n")
+        self.assertEqual(gql_ids("js", js_graphql), [("GQL001", 3)])
+        # JS: client.execute with a tainted document fires; the
+        # literal and parameterised forms stay silent.
+        js_exec = ("const { gql } = require('graphql-tag');\n"
+                   "app.get('/u', (req, res) => {\n"
+                   "  const id = req.query.id;\n"
+                   "  const q = gql`query { user(id: ${id}) { name } }`;\n"
+                   "  client.execute(q, { id });\n"
+                   "  const lit = gql`query { user(id: 1) { name } }`;\n"
+                   "  client.execute(lit);\n"
+                   "  const param = gql`query ($id: ID!) { user(id: $id) { name } }`;\n"
+                   "  client.execute(param, { id });\n"
+                   "});\n")
+        self.assertEqual(gql_ids("js", js_exec),
+                         [("GQL001", 4), ("GQL001", 5)])
+        # SQLI001 must not fire on the GraphQL client.execute lines.
+        self.assertEqual(sqli_ids("js", js_exec), [])
+        # Python: gql(f-string) fires, and the execute of it fires too.
+        py_fstr = ("from gql import gql\n"
+                   "uid = request.args.get('uid')\n"
+                   "query = gql(f'query { user(id: \"{uid}\") { name } }')\n"
+                   "client.execute(query)\n")
+        self.assertEqual(gql_ids("py", py_fstr),
+                         [("GQL001", 3), ("GQL001", 4)])
+        # Python: literal and parameterised forms stay silent.
+        py_safe = ("from gql import gql\n"
+                   "uid = request.args.get('uid')\n"
+                   "query = gql('query ($id: ID!) { user(id: $id) { name } }')\n"
+                   "client.execute(query, {'id': uid})\n"
+                   "lit = gql('query { user(id: 1) { name } }')\n"
+                   "client.execute(lit)\n")
+        self.assertEqual(gql_ids("py", py_safe), [])
+        # SQLI002 must not fire on the GraphQL client.execute lines.
+        self.assertEqual(sqli_ids("py", py_fstr), [])
+        self.assertEqual(sqli_ids("py", py_safe), [])
 
 class TestPrecompiledPatterns(unittest.TestCase):
     """Issue #142: rule pattern tables are compiled once at import."""

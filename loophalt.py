@@ -4978,6 +4978,10 @@ def _sqli_js(ctx):
             continue
         for args in _iter_call_args(ctx.lines, i, r"\.(query|execute)"):
             first = _first_arg(args).strip()
+            # A GraphQL document is not SQL: GQL001 owns .execute()
+            # calls passed one, so SQLI001 stays silent there (#308).
+            if _arg_is_graphql_doc(ctx, first, i):
+                continue
             taint_var, taint_src = ctx.flow(args, i)
             if _sqli_scalar_only(ctx, args, i, "js"):
                 continue
@@ -5063,6 +5067,10 @@ def _sqli_py(ctx):
         if args is None:
             continue
         first = _first_arg(args).strip()
+        # A GraphQL document is not SQL: GQL001 owns .execute() calls
+        # passed one, so SQLI002 stays silent there (issue #308).
+        if _arg_is_graphql_doc(ctx, first, i):
+            continue
         taint_var, taint_src = ctx.flow(args, i)
         dynamic = (re.match(r"""f['"]""", first) is not None
                    or re.search(r"""['"]\s*%\s*(\(|\w)""", first) is not None
@@ -13982,6 +13990,255 @@ def rule_NOSQL001(ctx):
                 "objects/arrays from request bodies (e.g. with a schema "
                 "validator) and cast ids explicitly (ObjectId(...)).",
                 taint=_taint_note(taint_var, taint_src, "find")))
+    return out
+
+
+# ---------------------------------------------------------------------------
+# GQL001 — GraphQL query built from user input (issue #308)
+# ---------------------------------------------------------------------------
+
+_GQL_WHY = ("Building a GraphQL query document out of request data hands "
+            "the attacker control of the query itself: field selection "
+            "becomes injection — exfiltrating fields the caller was never "
+            "meant to see — and a crafted query string can DoS the "
+            "resolver. A query document must stay fixed text; user data "
+            "belongs in the separate variables dict.")
+_GQL_FIX = ("Keep the query document a fixed literal and pass user input "
+            "only as variables: client.execute(QUERY, {\"id\": user_id}) / "
+            "gql`query ($id: ID!) { user(id: $id) { name } }` with "
+            "variables={\"id\": user_id}. Never interpolate, concatenate or "
+            "format request data into the query string.")
+
+
+def _gql_template_text(ctx, i):
+    """Text of the gql`...` template starting on line i (1-based),
+    collected across physical lines until the closing backtick.
+    ${...} nesting is honoured, so a } inside an interpolation does
+    not end the scan. Returns None when line i holds no gql template."""
+    line = ctx.lines[i - 1]
+    m = re.search(r"\bgql\s*`", line)
+    if not m:
+        return None
+    text = "\n".join(ctx.lines[i - 1:])
+    start = m.end() - 1  # the opening backtick, same offset in text
+    depth = 0
+    j = start + 1
+    while j < len(text):
+        ch = text[j]
+        if ch == "\\":
+            j += 2
+            continue
+        if ch == "$" and j + 1 < len(text) and text[j + 1] == "{":
+            depth += 1
+            j += 2
+            continue
+        if ch == "{" and depth:
+            depth += 1
+        elif ch == "}" and depth:
+            depth -= 1
+        elif ch == "`" and depth == 0:
+            return text[start:j + 1]
+        j += 1
+    return text[start:]
+
+
+def _gql_query_arg(args):
+    """Query argument of a graphql(...) call: the `source:` value of
+    the object form, else the 2nd positional argument, or the 1st
+    when there is only one."""
+    if args is None:
+        return None
+    m = re.search(r"\bsource\s*:", args)
+    if m:
+        rest = args[m.end():].strip()
+        if rest.startswith("`"):
+            end = rest.find("`", 1)
+            return rest[:end + 1] if end != -1 else rest
+        if rest[:1] in "\"'":
+            end = rest.find(rest[0], 1)
+            return rest[:end + 1] if end != -1 else rest
+        cut = len(rest)
+        for sep in (",", "}"):
+            idx = rest.find(sep)
+            if idx != -1:
+                cut = min(cut, idx)
+        return rest[:cut].strip()
+    parts = _split_top_level_args(args)
+    if len(parts) >= 2:
+        return parts[1]
+    return parts[0] if parts else None
+
+
+def _arg_is_graphql_doc(ctx, arg, lineno):
+    """True when the argument is a GraphQL document: a gql template or
+    gql(...) call, or a variable assigned from one (one hop). Used by
+    the SQLI rules so a GraphQL document passed to .execute() is not
+    misreported as SQL (issue #308)."""
+    if arg is None:
+        return False
+    a = arg.strip()
+    if not a:
+        return False
+    if re.search(r"\bgql\s*[(`]", a):
+        return True
+    if re.fullmatch(r"[A-Za-z_]\w*", a):
+        assign = ctx._assignment_line(a, lineno)
+        if assign is not None:
+            rhs = ctx.lines[assign - 1]
+            if re.search(r"\bgql\s*[(`]", rhs):
+                return True
+    return False
+
+
+def _gql_dynamic(ctx, arg, lineno):
+    """True when a GraphQL query argument is built from data: an
+    interpolated template/f-string, a concatenation, %-formatting or
+    .format(), a tainted variable, or a variable holding a dynamic
+    document (one hop through a gql(...) assignment or a gql template).
+
+    The dynamic markers are checked BEFORE the literal test: a
+    concatenation ending in a string literal ("a" + x + "b") still
+    starts and ends with a quote, so is_string_literal() would
+    wrongly call it a plain literal."""
+    if arg is None:
+        return False
+    a = arg.strip()
+    if not a:
+        return False
+    if (a.startswith("f\"") or a.startswith("f'") or a.startswith("f`")
+            or "${" in a
+            or re.search(r"""['"`]\s*\+\s*|\+\s*['"`]""", a)
+            or re.search(r"""['"]\s*%\s*(\(|\w)""", a)
+            or ".format(" in a):
+        return True
+    if is_string_literal(a):
+        return False
+    taint_var, taint_src = ctx.flow(a, lineno)
+    if taint_var or taint_src:
+        return True
+    if a in ctx.formatted_at(lineno):
+        return True
+    if re.fullmatch(r"[A-Za-z_]\w*", a):
+        assign = ctx._assignment_line(a, lineno)
+        if assign is not None:
+            rhs = ctx.lines[assign - 1]
+            if re.search(r"\bgql\s*[(`]", rhs):
+                gargs = call_args(rhs, r"\bgql")
+                if gargs is not None:
+                    return _gql_dynamic(ctx, _first_arg(gargs), assign)
+                tmpl = _gql_template_text(ctx, assign)
+                if tmpl is not None:
+                    return "${" in tmpl
+    return False
+
+
+def rule_GQL001(ctx):
+    """GraphQL query built from user input (issue #308)."""
+    out = []
+    if ctx.lang == "js":
+        if not any("gql" in line or "graphql" in line
+                   for line in ctx.lines):
+            return out
+        for i, line in enumerate(ctx.lines, 1):
+            fired = False
+            # gql`...${...}...` — an interpolated tagged template.
+            if re.search(r"\bgql\s*`", line):
+                tmpl = _gql_template_text(ctx, i)
+                if tmpl is not None and "${" in tmpl:
+                    out.append(ctx.hit(
+                        "GQL001", "high",
+                        "GraphQL query built from user input", i,
+                        _GQL_WHY, _GQL_FIX))
+                    fired = True
+            # graphql(...) with a dynamic query argument (object form
+            # or positional), then gql(...) calls.
+            if not fired:
+                for args in _iter_call_args(ctx.lines, i, r"\bgraphql"):
+                    if _gql_dynamic(ctx, _gql_query_arg(args), i):
+                        var, src = ctx.flow(args, i)
+                        out.append(ctx.hit(
+                            "GQL001", "high",
+                            "GraphQL query built from user input", i,
+                            _GQL_WHY, _GQL_FIX,
+                            taint=_taint_note(var, src, "query")))
+                        fired = True
+                        break
+            if not fired:
+                for args in _iter_call_args(ctx.lines, i, r"\bgql"):
+                    if _gql_dynamic(ctx, _first_arg(args), i):
+                        var, src = ctx.flow(args, i)
+                        out.append(ctx.hit(
+                            "GQL001", "high",
+                            "GraphQL query built from user input", i,
+                            _GQL_WHY, _GQL_FIX,
+                            taint=_taint_note(var, src, "query")))
+                        fired = True
+                        break
+            # client.execute(...) with a dynamic GraphQL document — a
+            # bare .execute( is usually a SQL cursor, so only a GraphQL
+            # document belongs to GQL001.
+            if fired:
+                continue
+            for args in _iter_call_args(ctx.lines, i, r"\.execute"):
+                first = _first_arg(args)
+                if not _arg_is_graphql_doc(ctx, first, i):
+                    continue
+                if _gql_dynamic(ctx, first, i):
+                    var, src = ctx.flow(args, i)
+                    out.append(ctx.hit(
+                        "GQL001", "high",
+                        "GraphQL query built from user input", i,
+                        _GQL_WHY, _GQL_FIX,
+                        taint=_taint_note(var, src, "query")))
+                    break
+    elif ctx.lang == "py":
+        if not any(re.search(r"\b(?:from\s+gql|import\s+gql|"
+                             r"from\s+graphql|import\s+graphql)\b", line)
+                   for line in ctx.lines):
+            return out
+        for i, line in enumerate(ctx.lines, 1):
+            fired = False
+            # gql(...) with a dynamic query argument.
+            for args in _iter_call_args(ctx.lines, i, r"\bgql"):
+                if _gql_dynamic(ctx, _first_arg(args), i):
+                    var, src = ctx.flow(args, i)
+                    out.append(ctx.hit(
+                        "GQL001", "high",
+                        "GraphQL query built from user input", i,
+                        _GQL_WHY, _GQL_FIX,
+                        taint=_taint_note(var, src, "query")))
+                    fired = True
+                    break
+            # graphql(...) / graphql_sync(...) with a dynamic query.
+            if not fired:
+                for args in _iter_call_args(ctx.lines, i,
+                                           r"\bgraphql(?:_sync)?"):
+                    if _gql_dynamic(ctx, _gql_query_arg(args), i):
+                        var, src = ctx.flow(args, i)
+                        out.append(ctx.hit(
+                            "GQL001", "high",
+                            "GraphQL query built from user input", i,
+                            _GQL_WHY, _GQL_FIX,
+                            taint=_taint_note(var, src, "query")))
+                        fired = True
+                        break
+            # client.execute(...) with a dynamic GraphQL document — a
+            # bare .execute( is usually a SQL cursor, so only a GraphQL
+            # document belongs to GQL001.
+            if fired:
+                continue
+            for args in _iter_call_args(ctx.lines, i, r"\.execute"):
+                first = _first_arg(args)
+                if not _arg_is_graphql_doc(ctx, first, i):
+                    continue
+                if _gql_dynamic(ctx, first, i):
+                    var, src = ctx.flow(args, i)
+                    out.append(ctx.hit(
+                        "GQL001", "high",
+                        "GraphQL query built from user input", i,
+                        _GQL_WHY, _GQL_FIX,
+                        taint=_taint_note(var, src, "query")))
+                    break
     return out
 
 
@@ -27061,6 +27318,7 @@ RULES = [
     ("KUB020", ("yaml",), rule_KUB020),
     ("XPATH001", ("js", "py", "php", "rb", "cs", "rs"), rule_XPATH001),
     ("SES001", ("php", "py", "rb", "rs"), rule_SES001),
+    ("GQL001", ("js", "py"), rule_GQL001),
 
 ]
 
@@ -27163,6 +27421,7 @@ RULE_CWE = {
     # classes or code (CWE-470).
     "DISP001": "CWE-470",
     "NOSQL001": "CWE-943",
+    "GQL001": "CWE-943",
     "XXE001": "CWE-611", "XXE002": "CWE-611",
     "REDIR001": "CWE-601", "REDIR002": "CWE-601",
     "CSRF001": "CWE-352", "CSRF002": "CWE-352",
