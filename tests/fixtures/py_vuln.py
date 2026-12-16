@@ -574,3 +574,5 @@ def serve():
 def run_unguarded(user):
     if user in ("ls", "pwd"):
         os.system(user)  # CMD002 (value can still be anything else)
+# BIND001: service bound to all interfaces (issue #583)
+app.run(host="0.0.0.0", port=5000)  # BIND001

@@ -253,3 +253,6 @@ $member = Member::create($rawInput); // MASS001 (tainted variable)
 
 <?php // SSH001: SSH host-key verification disabled
 // StrictHostKeyChecking=no
+
+// BIND001: service bound to all interfaces (issue #583)
+$s = stream_socket_server('tcp://0.0.0.0:8000'); // BIND001

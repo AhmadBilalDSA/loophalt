@@ -554,3 +554,7 @@ func searchUser(w http.ResponseWriter, r *http.Request, conn *ldap.Conn) {
 
 // SSH001: SSH host-key verification disabled
 var sshCfg = ssh.ClientConfig{HostKeyCallback: ssh.InsecureIgnoreHostKey}
+// BIND001: service bound to all interfaces (issue #583)
+func bindAllInterfaces() {
+	log.Fatal(http.ListenAndServe("0.0.0.0:8080", nil)) // BIND001
+}

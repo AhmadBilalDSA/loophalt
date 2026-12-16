@@ -391,3 +391,5 @@ app.post('/users', async (req, res) => {
 
 // SSH001: SSH host-key verification disabled
 var sshCfg = { StrictHostKeyChecking: "no" };
+// BIND001: service bound to all interfaces (issue #583)
+app.listen(3000, "0.0.0.0"); // BIND001
