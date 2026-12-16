@@ -72,3 +72,13 @@ resource "aws_redshift_cluster" "warehouse" {
   cluster_identifier  = "warehouse"
   publicly_accessible = true
 }
+
+resource "aws_cloudfront_distribution" "cdn" {
+  default_cache_behavior {
+    viewer_protocol_policy = "allow-all"
+  }
+  ordered_cache_behavior {
+    path_pattern           = "/static/*"
+    viewer_protocol_policy = "allow-all"
+  }
+}
