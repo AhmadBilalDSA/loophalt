@@ -235,3 +235,32 @@ resource "aws_elasticache_replication_group" "safe" {
   # transit_encryption_enabled = false
   description = "at_rest_encryption_enabled = false"
 }
+
+resource "google_compute_firewall" "scoped" {
+  name          = "scoped"
+  network       = "default"
+  source_ranges = ["10.0.0.0/8"]
+  allow {
+    protocol = "tcp"
+    ports    = ["443"]
+  }
+}
+
+resource "google_compute_firewall" "deny-open" {
+  name          = "deny-open"
+  network       = "default"
+  source_ranges = ["0.0.0.0/0"]
+  deny {
+    protocol = "tcp"
+  }
+}
+
+resource "google_compute_firewall" "commented" {
+  name = "commented"
+  # source_ranges = ["0.0.0.0/0"]
+  description   = "source_ranges = [\"0.0.0.0/0\"] with allow { }"
+  source_ranges = ["192.168.0.0/16"] # not 0.0.0.0/0
+  allow {
+    protocol = "tcp"
+  }
+}

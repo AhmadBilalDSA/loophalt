@@ -359,7 +359,7 @@ EXPECTED = {
     # path argument to a file sink counts as user-influenced there.
     "mktemp_vuln.js": {"PATH003", "PATH001"},
     "mktemp_vuln.php": {"PATH003", "PATH001"},
-    "tf_vuln.tf": {"SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", "TF001", "TF002", "TF003", "TF004", "TF007", "TF012", "TF011", "TF016", "TF020", "TF021", "TF022", "TF024", "TF005", "TF006", "TF010", "TF009", "TF013", "TF014", "TF019", "TF017"},
+    "tf_vuln.tf": {"SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", "TF001", "TF002", "TF003", "TF004", "TF007", "TF012", "TF011", "TF016", "TF020", "TF021", "TF022", "TF024", "TF005", "TF006", "TF010", "TF009", "TF013", "TF014", "TF019", "TF017", "TF018"},
     "k8s_vuln.yaml": {"KUB016", "KUB006", "KUB007", "KUB001", "KUB002", "KUB003", "KUB004", "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", "KUB018", "KUB019", "KUB020", "KUB005", "KUB009", "KUB011", "KUB010", "KUB012", "KUB015", "KUB013", "KUB014"},
     "go_vuln.go": {"SEC006", "SEC001", "SEC002", "SEC005", "SQLI003", "CMD003", "CRY003", "CRY004", "RAND003",
                    "TLS004", "TLS002", "REDOS001", "LOG001", "LOG002", "XSS005", "AUTH001",
@@ -528,7 +528,7 @@ PINNED_MATRIX = {
     ("SSRF001", "go"), ("SSRF001", "js"), ("SSRF001", "php"), ("SSRF001", "py"),
     ("SSRF001", "rb"), ("SSRF001", "cs"), ("SSRF001", "rs"), ("SSTI001", "cs"), ("SSTI001", "go"), ("SSTI001", "js"), ("SSTI001", "php"),
     ("SSTI001", "py"), ("SSTI001", "rb"), ("SSTI001", "rs"), ("TF001", "tf"), ("TF002", "tf"), ("TF003", "tf"), ("TF004", "tf"), ("TF007", "tf"), ("TF012", "tf"), ("TF011", "tf"), ("TF016", "tf"), ("TF020", "tf"), ("TF021", "tf"), ("TF022", "tf"), ("TF024", "tf"),
-    ("TIMEOUT001", "go"), ("TIMEOUT001", "js"), ("TIMEOUT001", "php"), ("TIMEOUT001", "py"), ("TIMEOUT001", "rb"), ("TIMEOUT001", "rs"), ("TLS001", "js"), ("TLS001", "php"), ("TLS001", "py"), ("TF005", "tf"), ("TF006", "tf"), ("TF010", "tf"), ("TF009", "tf"), ("TF013", "tf"), ("TF014", "tf"), ("TF019", "tf"), ("TF017", "tf"),
+    ("TIMEOUT001", "go"), ("TIMEOUT001", "js"), ("TIMEOUT001", "php"), ("TIMEOUT001", "py"), ("TIMEOUT001", "rb"), ("TIMEOUT001", "rs"), ("TLS001", "js"), ("TLS001", "php"), ("TLS001", "py"), ("TF005", "tf"), ("TF006", "tf"), ("TF010", "tf"), ("TF009", "tf"), ("TF013", "tf"), ("TF014", "tf"), ("TF019", "tf"), ("TF017", "tf"), ("TF018", "tf"),
     ("TLS001", "rb"), ("TLS001", "rs"), ("TLS002", "cs"), ("TLS002", "go"), ("TLS002", "js"),
     ("TLS002", "php"), ("TLS002", "py"), ("TLS002", "rb"), ("TLS002", "rs"), ("TLS003", "js"),
     ("TLS003", "php"), ("TLS003", "py"), ("TLS003", "rb"), ("TLS003", "rs"),
@@ -25093,6 +25093,77 @@ class TestTf017(unittest.TestCase):
             '  transit_encryption_enabled = false\n'
             '}\n'
             'transit_encryption_enabled = false\n')), 0)
+
+
+class TestTf018(unittest.TestCase):
+    """Issue #1068: TF018 — a google_compute_firewall allow rule with
+    source_ranges open to 0.0.0.0/0 or ::/0 fires, while scoped
+    ranges, deny-only rules, comments and strings stay silent."""
+
+    def test_issue1068_tf018(self):
+        sys.path.insert(0, ROOT)
+        import loophalt
+
+        def tf18(src):
+            with tempfile.NamedTemporaryFile(
+                    suffix=".tf", mode="w", delete=False) as tmp:
+                tmp.write(src)
+                path = tmp.name
+            try:
+                return [f for f in loophalt.scan_file(path)
+                        if f.rule_id == "TF018"]
+            finally:
+                os.unlink(path)
+
+        # The issue snippet: allow block after the open source_ranges.
+        hits = tf18(
+            'resource "google_compute_firewall" "app" {\n'
+            '  name          = "app"\n'
+            '  network       = "default"\n'
+            '  source_ranges = ["0.0.0.0/0"]\n'
+            '  allow {\n'
+            '    protocol = "tcp"\n'
+            '    ports    = ["22"]\n'
+            '  }\n'
+            '}\n')
+        self.assertEqual(len(hits), 1)
+        self.assertEqual(hits[0].line, 4)
+        self.assertEqual(hits[0].severity, "high")
+        # IPv6, multi-line list, allow block first.
+        self.assertEqual(len(tf18(
+            'resource "google_compute_firewall" "a" {\n'
+            '  allow { protocol = "tcp" }\n'
+            '  source_ranges = [\n'
+            '    "10.0.0.0/8",\n'
+            '    "::/0",\n'
+            '  ]\n'
+            '}\n')), 1)
+        # Scoped ranges stay silent.
+        self.assertEqual(len(tf18(
+            'resource "google_compute_firewall" "a" {\n'
+            '  source_ranges = ["10.0.0.0/8"]\n'
+            '  allow { protocol = "tcp" }\n'
+            '}\n')), 0)
+        # A deny rule open to the world is not exposure.
+        self.assertEqual(len(tf18(
+            'resource "google_compute_firewall" "a" {\n'
+            '  source_ranges = ["0.0.0.0/0"]\n'
+            '  deny { protocol = "tcp" }\n'
+            '}\n')), 0)
+        # Commented-out, string-only and trailing-comment forms.
+        self.assertEqual(len(tf18(
+            'resource "google_compute_firewall" "a" {\n'
+            '  # source_ranges = ["0.0.0.0/0"]\n'
+            '  description = "source_ranges = [\\"0.0.0.0/0\\"]"\n'
+            '  source_ranges = ["192.168.0.0/16"] # not 0.0.0.0/0\n'
+            '  allow { protocol = "tcp" }\n'
+            '}\n')), 0)
+        # The same shape on another resource type is not TF018.
+        self.assertEqual(len(tf18(
+            'resource "aws_security_group" "a" {\n'
+            '  source_ranges = ["0.0.0.0/0"]\n'
+            '  allow { protocol = "tcp" }\n'
+            '}\n')), 0)
 
 
 class TestKubernetesSeccomp(unittest.TestCase):

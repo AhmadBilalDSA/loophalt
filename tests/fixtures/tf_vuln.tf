@@ -180,3 +180,13 @@ resource "aws_elasticache_replication_group" "app" {
   transit_encryption_enabled = false
   at_rest_encryption_enabled = false
 }
+
+resource "google_compute_firewall" "app" {
+  name          = "app"
+  network       = "default"
+  source_ranges = ["0.0.0.0/0"]
+  allow {
+    protocol = "tcp"
+    ports    = ["22"]
+  }
+}
