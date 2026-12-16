@@ -391,7 +391,7 @@ EXPECTED = {
     "v2_vuln.go": {"SSTI001", "CORS002", "CMP001", "XSS005", "HDR002", "CRLF001"},
     "ruby_vuln.rb": {"SEC006", "CMD005", "EVAL004", "EVAL007", "SQLI005", "DESER003", "RAND005", "CRY001", "CRY002", "CRY003", "MASS001",
                      "DISP001", "REDIR001", "CLEAR001", "TLS001", "JWT002", "PATH001", "ERR001", "LDAP001", "TLS002", "TLS003", "CRLF001",
-                     "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "CRY004", "CRY006", "CRY007", "REDOS001", "ZIP001", "LOG001", "LOG002", "SSRF001", "XPATH001", "XSS007", "REDOS002", "TIMEOUT001", "UPL001", "BIND001", "SSTI001", "CORS001", "CORS002", "CSRF002", "DBG001", "AUTH001", "CMP001", "SEC007", "COOKIE001", "XSS005", "HDR002", "CRY008", "CRY009", "CRY010", "CRY011", "SES001", "XXE001", "JWT001", "PATH002", "CRY005", "SSH001"},
+                     "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "CRY004", "CRY006", "CRY007", "REDOS001", "ZIP001", "LOG001", "LOG002", "SSRF001", "XPATH001", "XSS007", "REDOS002", "TIMEOUT001", "UPL001", "BIND001", "SSTI001", "CORS001", "CORS002", "CSRF002", "DBG001", "AUTH001", "CMP001", "SEC007", "COOKIE001", "XSS005", "HDR002", "CRY008", "CRY009", "CRY010", "CRY011", "SES001", "XXE001", "JWT001", "PATH002", "CRY005", "SSH001", "LIB001"},
     "ruby_vuln.erb": {"CMD005", "SQLI005", "EVAL004", "DESER003", "RAND005", "XSS007", "SSTI001", "MASS001", "XSS005"},    "cs_vuln.cs": {"CRY004", "CRY005", "SEC006", "CMD006", "SQLI006", "XSS008", "DESER004", "TLS005", "LOG001",
                    "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "CRY001", "CRY002", "CRY003",
                    "CRY006", "CRY007", "AUTH001", "NOSQL001", "EXC001", "LDAP001", "UPL001", "PATH002", "REDIR001", "JWT001", "SSRF001", "BIND001", "JWT002", "TIMEOUT001", "XPATH001", "XXE001", "TLS002", "CLEAR001", "LOG002", "CMP001", "DBG001", "CRLF001", "ZIP001", "PERM001", "DESER001", "ASSERT001", "DISP001", "XSS005", "DOS001", "SSH001", "CORS002", "SSTI001", "SEC007", "ERR001", "CRY008", "CRY009", "CRY010", "CRY011", "REDOS001", "CSRF001", "REDOS002", "HDR002", "REDOS003", "EVAL001", "COOKIE001", "CORS001", "MASS001"},
@@ -485,7 +485,7 @@ PINNED_MATRIX = {
     ("EVAL001", "cs"), ("EVAL001", "go"), ("EVAL001", "js"), ("EVAL001", "php"), ("EVAL001", "py"), ("EVAL001", "rs"),
     ("EVAL002", "js"), ("EVAL003", "php"), ("EVAL004", "rb"), ("EVAL005", "js"),
     ("EVAL006", "py"), ("EVAL007", "rb"), ("EVAL008", "js"), ("EVAL009", "php"), ("LIB001", "py"), ("LIB001", "php"), ("LIB001", "js"), ("EXC001", "cs"), ("EXC001", "go"), ("EXC001", "js"), ("EXC001", "php"), ("EXC001", "py"), ("EXTRACT001", "js"), ("EXTRACT001", "py"),
-    ("GQL001", "js"), ("GQL001", "py"),
+    ("GQL001", "js"), ("GQL001", "py"), ("LIB001", "rb"),
     ("HDR001", "go"), ("HDR001", "js"), ("HDR001", "php"), ("HDR001", "py"),
     ("HDR001", "cs"), ("HDR001", "rs"),
     ("HDR002", "go"), ("HDR002", "js"), ("HDR002", "py"), ("HDR002", "php"), ("HDR002", "rb"), ("HDR002", "cs"), ("HDR002", "rs"), ("JWT001", "cs"), ("JWT001", "go"), ("JWT001", "js"), ("JWT001", "php"), ("JWT001", "py"),
@@ -1661,6 +1661,63 @@ class TestFixtures(unittest.TestCase):
                          "only user-built new Regex() calls fire")
         self.assertEqual({f["severity"] for f in findings
                           if f["rule_id"] == "REDOS002"}, {"high"})
+
+    def test_ruby_lib001_each_vulnerable_call(self):
+        _code, findings = scan(os.path.join(FIX, "ruby_vuln.rb"))
+        lib_lines = {f["line"] for f in findings
+                     if f["rule_id"] == "LIB001"}
+        with open(os.path.join(FIX, "ruby_vuln.rb"), encoding="utf-8") as fh:
+            lines = fh.readlines()
+        expected_lines = {
+            i for i, line in enumerate(lines, 1)
+            if "# LIB001" in line
+        }
+        self.assertTrue(expected_lines.issubset(lib_lines),
+                        f"LIB001 missing from fixture lines {sorted(expected_lines - lib_lines)}")
+        self.assertGreaterEqual(len(lib_lines), 7,
+                                "Ruby LIB001 checks should catch each risky form")
+        self.assertEqual({f["severity"] for f in findings
+                          if f["rule_id"] == "LIB001"}, {"high"})
+        self.assertEqual({f["cwe"] for f in findings
+                          if f["rule_id"] == "LIB001"}, {"CWE-829"})
+
+    def test_ruby_lib001(self):
+        """LIB001 (issue #925): Fiddle.dlopen / Fiddle::Handle.new
+        built from user input fires (direct source, tainted variable,
+        concatenation, #{...} interpolation, multi-line and
+        command-style calls) and stays silent on a fixed literal
+        path, a literal-valued variable, single-quoted '#{...}' (no
+        interpolation), a comment, and a sink named inside a
+        string."""
+        code = (
+            "require 'fiddle'\n"                                # 1
+            "path = params[:path]\n"                            # 2
+            "Fiddle.dlopen(params[:path])\n"                    # 3 LIB001 high
+            "Fiddle.dlopen(path)\n"                             # 4 LIB001 high
+            "Fiddle::Handle.new(params[:path])\n"               # 5 LIB001 high
+            "Fiddle.dlopen(\"lib/#{params[:name]}.so\")\n"       # 6 LIB001 high
+            "Fiddle.dlopen('lib/' + params[:name])\n"           # 7 LIB001 high
+            "Fiddle.dlopen(\n"                                 # 8 LIB001 high
+            "  params[:path])\n"                                # 9
+            "Fiddle.dlopen params[:path]\n"                     # 10 LIB001 high
+            "Fiddle.dlopen('libm.so.6')\n"                      # 11 silent (literal)
+            "Fiddle::Handle.new('libm.so.6')\n"                 # 12 silent (literal)
+            "fixed = 'libm.so.6'\n"                             # 13
+            "Fiddle.dlopen(fixed)\n"                            # 14 silent (literal var)
+            "Fiddle.dlopen('lib/#{params[:name]}.so')\n"        # 15 silent (single quotes)
+            "# Fiddle.dlopen(params[:path])\n"                   # 16 silent (comment)
+            "example = \"Fiddle.dlopen(params[:path])\"\n"       # 17 silent (in string)
+        )
+        findings = self._scan_source(code, ".rb")
+        lib_lines = {f["line"] for f in findings
+                     if f["rule_id"] == "LIB001"}
+        self.assertEqual(lib_lines, {3, 4, 5, 6, 7, 8, 10},
+                         "only user-controlled Fiddle.dlopen / "
+                         "Fiddle::Handle.new calls fire")
+        self.assertEqual({f["severity"] for f in findings
+                          if f["rule_id"] == "LIB001"}, {"high"})
+        self.assertEqual({f["cwe"] for f in findings
+                          if f["rule_id"] == "LIB001"}, {"CWE-829"})
 
     def test_path001_flask(self):
         """PATH001 (issue #487): Flask send_file / send_from_directory
