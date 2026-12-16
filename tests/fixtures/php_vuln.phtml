@@ -250,3 +250,6 @@ $profile->fill($request->all()); // MASS001
 $account->update(request()->all()); // MASS001
 $rawInput = $request->all();
 $member = Member::create($rawInput); // MASS001 (tainted variable)
+
+<?php // SSH001: SSH host-key verification disabled
+// StrictHostKeyChecking=no

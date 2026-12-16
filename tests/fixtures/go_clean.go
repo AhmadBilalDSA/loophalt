@@ -575,3 +575,6 @@ func searchUserStatic(conn *ldap.Conn) {
 	_, _ = conn.Search(req)
 	_ = req
 }
+
+// SSH001-safe: pinned host key stays silent
+var sshCfgOk = ssh.ClientConfig{HostKeyCallback: ssh.FixedHostKey(hostKey)}

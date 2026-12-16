@@ -438,3 +438,6 @@ File.read(File.join("uploads", File.basename(params[:f]))) # safe: basename
 safe_name = File.basename(params[:name])
 File.read("uploads/" + safe_name) # safe: basename'd var
 File.read("uploads/#{File.basename(params[:file])}") # safe: basename in interpolation
+
+# SSH001-safe: host-key verification on stays silent
+Net::SSH.start(host, user, verify_host_key: true)

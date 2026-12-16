@@ -216,3 +216,6 @@ $profile->fill($request->validated());
 $account->update(['name' => $request->input('name')]);
 $validated = $request->validated();
 $member = Member::create($validated);
+
+<?php // SSH001-safe: strict host-key checking stays silent
+// StrictHostKeyChecking=yes

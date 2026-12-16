@@ -373,3 +373,6 @@ app.post('/users', async (req, res) => {
   await User.findByIdAndUpdate(req.params.id, req.body); // MASS001
   res.json(newUser);
 });
+
+// SSH001: SSH host-key verification disabled
+var sshCfg = { StrictHostKeyChecking: "no" };

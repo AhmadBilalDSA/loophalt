@@ -256,3 +256,6 @@ worker.postMessage({ type: 'auth', token: token }, { transfer: [port] }); // MSG
 // Issue #1138: allowlisted pick / validated DTO stay silent.
 const pickedUser = new User({ name: req.body.name });
 const dtoUser = new User(schema.parse(req.body));
+
+// SSH001-safe: strict host-key checking stays silent
+var sshCfgOk = { StrictHostKeyChecking: "yes" };

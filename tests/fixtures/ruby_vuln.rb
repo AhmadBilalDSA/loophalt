@@ -557,3 +557,6 @@ path = "uploads/" + params[:file]
 File.read(path) # PATH002 (joined var)
 File.read("/etc/hosts") # safe: literal path
 File.read(File.join("uploads", File.basename(params[:f]))) # safe: basename
+
+# SSH001: SSH host-key verification disabled
+Net::SSH.start(host, user, verify_host_key: false)
