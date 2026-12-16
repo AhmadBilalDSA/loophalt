@@ -559,6 +559,7 @@ That writes one object per rule with `id`, `languages`, `severity`,
 | <a name="rule-tf007"></a>TF007 | high | Terraform: Lambda function URL with `authorization_type = "NONE"` |
 | <a name="rule-tf012"></a>TF012 | medium | Terraform: EC2 instance requests a public IP (`associate_public_ip_address = true`) |
 | <a name="rule-tf011"></a>TF011 | high | Terraform: S3 public access block guardrail disabled (`block_public_acls`/`block_public_policy`/`ignore_public_acls`/`restrict_public_buckets` set to `false`) |
+| <a name="rule-tf024"></a>TF024 | high | Terraform: Cloud SQL `authorized_networks` open to `0.0.0.0/0` |
 | <a name="rule-kub001"></a>KUB001 | high | Kubernetes: privileged container (`privileged: true`) |
 | <a name="rule-kub002"></a>KUB002 | medium | Kubernetes: `allowPrivilegeEscalation: true` |
 | <a name="rule-kub003"></a>KUB003 | medium | Kubernetes: pod shares a host namespace (`hostNetwork`/`hostPID`/`hostIPC`) |

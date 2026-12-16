@@ -74,3 +74,23 @@ resource "aws_lambda_function_url" "safe" {
   function_name      = "f"
   authorization_type = "AWS_IAM"
 }
+
+resource "google_sql_database_instance" "db" {
+  settings {
+    ip_configuration {
+      ipv4_enabled = true
+      authorized_networks {
+        name  = "office"
+        value = "203.0.113.0/24"
+      }
+      # authorized_networks {
+      #   value = "0.0.0.0/0"
+      # }
+    }
+  }
+}
+
+# 0.0.0.0/0 under an unrelated resource stays silent for TF024.
+resource "google_compute_firewall" "internal" {
+  source_ranges = ["10.0.0.0/8"]
+}

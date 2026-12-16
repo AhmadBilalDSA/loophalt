@@ -1,4 +1,4 @@
-# Vulnerable Terraform fixture — TF001..TF004 and TF012 must each fire.
+# Vulnerable Terraform fixture — TF001..TF004, TF012 and TF024 must each fire.
 resource "aws_s3_bucket" "uploads" {
   bucket = "my-uploads"
   acl    = "public-read"
@@ -58,4 +58,15 @@ resource "aws_s3_bucket_public_access_block" "b" {
 resource "aws_lambda_function_url" "u" {
   function_name      = "f"
   authorization_type = "NONE"
+}
+
+resource "google_sql_database_instance" "db" {
+  settings {
+    ip_configuration {
+      ipv4_enabled = true
+      authorized_networks {
+        value = "0.0.0.0/0"
+      }
+    }
+  }
 }
