@@ -37,3 +37,10 @@ other: 'hostPID: true'
 script: |
   privileged: true
   hostNetwork: true
+# KUB019: hostUsers false / commented / ConfigMap data mention stay silent.
+hostUsers: false
+# hostUsers: true
+data:
+  pod.yaml: |
+    hostUsers: true
+note2: "hostUsers: true"
