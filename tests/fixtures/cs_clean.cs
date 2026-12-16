@@ -549,3 +549,21 @@ public void ConfigureStrongHeaders(WebApplication app)
         await next();
     });
 }
+
+// --- Issue #465: COOKIE001-safe ASP.NET cookies (must stay silent) ---
+public void SetSessionCookieSafe(HttpResponse Response, string token)
+{
+    Response.Cookies.Append("session", token, new CookieOptions { HttpOnly = true, Secure = true, SameSite = SameSiteMode.Lax }); // COOKIE001-safe: both flags
+    Response.Cookies.Append("remember", token, new CookieOptions
+    {
+        HttpOnly = true, // COOKIE001-safe: multi-line options
+        Secure = true,
+        SameSite = SameSiteMode.Lax
+    });
+    var legacy = new HttpCookie("legacy", token) { HttpOnly = true, Secure = true }; // COOKIE001-safe: both flags
+    var plain = new Cookie("plain", token); // COOKIE001-safe: flags assigned below
+    plain.HttpOnly = true;
+    plain.Secure = true;
+    Response.Headers.Append("Set-Cookie", "handbuilt=abc; HttpOnly; Secure; SameSite=Lax"); // COOKIE001-safe: both flags in header
+    // Response.Cookies.Append("commented", token); // COOKIE001-safe: commented out
+}
