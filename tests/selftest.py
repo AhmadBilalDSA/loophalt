@@ -7448,6 +7448,36 @@ class TestFixtures(unittest.TestCase):
         finally:
             os.unlink(path)
 
+    def test_deser001_torch_joblib_numpy(self):
+        """DESER001 (Python, issue #479): torch.load / joblib.load on a
+        non-constant argument and numpy.load / np.load with
+        allow_pickle=True fire at high (with a taint note on
+        user-controlled input); literal paths, allow_pickle=False,
+        a missing allow_pickle, and torch.jit.load stay silent."""
+        sys.path.insert(0, ROOT)
+        import loophalt
+        all_findings = loophalt.scan_file(
+            os.path.join(FIX, "deser_torch.py"))
+        self.assertEqual(len(all_findings), 6,
+                         "deser_torch.py: exactly six findings expected")
+        findings = [f for f in all_findings
+                    if f.rule_id == "DESER001"]
+        self.assertEqual(len(findings), 6,
+                         "deser_torch.py: all findings should be DESER001")
+        by_line = {f.line: f for f in findings}
+        self.assertEqual(sorted(by_line), [13, 14, 15, 16, 17, 20],
+                         "deser_torch.py: only the six pickle-backed "
+                         "loads should fire")
+        for ln in (13, 14, 15, 16, 17, 20):
+            self.assertEqual(by_line[ln].severity, "high",
+                             f"line {ln}: pickle-backed load should be high")
+            self.assertTrue(by_line[ln].taint,
+                            f"line {ln}: finding should carry a taint note")
+        self.assertIn("sys.argv", by_line[13].taint,
+                      "line 13: taint note should name the sys.argv source")
+        self.assertIn("path", by_line[20].taint,
+                      "line 20: taint note should name the path variable")
+
     def test_issue102_koa_fastify_flows(self):
         """Issue #102: each new Koa/Fastify source must independently
         reach a taint-aware sink — rule IDs alone would pass even if a

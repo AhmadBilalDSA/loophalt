@@ -13104,6 +13104,30 @@ def rule_PROTO001(ctx):
 # DESER — unsafe deserialization
 # ---------------------------------------------------------------------------
 
+def _deser_py_pickle_sink(ctx, out, lineno, args, sink):
+    """One torch.load / joblib.load / numpy.load call (issue #479).
+
+    Flags it at high unless the first argument is a string literal —
+    a fixed path is inert. A tainted first argument adds the taint
+    note; any other dynamic argument still fires at high."""
+    first = _first_arg(args).strip()
+    if is_string_literal(first):
+        return  # literal path — inert
+    taint_var, taint_src = ctx.flow(first, lineno)
+    out.append(ctx.hit(
+        "DESER001", "high",
+        f"Unsafe deserialization ({sink} unpickles)",
+        lineno,
+        f"{sink} unpickles its input — loading attacker-controlled "
+        "bytes is arbitrary code execution, before any validation "
+        "can happen.",
+        "Never load untrusted data with a pickle-backed loader. "
+        "Use a safe format (JSON, safetensors, numpy.load with "
+        "allow_pickle=False), or sign the payload with HMAC and "
+        "verify before loading.",
+        taint=_taint_note(taint_var, taint_src, sink)))
+
+
 def rule_DESER001(ctx):
     """Untrusted data fed to native object deserializers."""
     out = []
@@ -13184,6 +13208,24 @@ def rule_DESER001(ctx):
                         "code.",
                         "Pass allow_pickle=False (the default) unless you "
                         "fully trust the file."))
+            elif re.search(r"\b(torch|joblib)\.load\s*\(", line) \
+                    or re.search(r"\b(numpy|np)\.load\s*\(", line):
+                # Pickle-backed loaders the pickle branch misses
+                # (issue #479): torch.load and joblib.load unpickle by
+                # design, and numpy.load with allow_pickle=True does too.
+                # torch.jit.load is TorchScript, not pickle — out of
+                # scope. Every call starting on this line, with its full
+                # argument list even when the call spans lines.
+                for sink, pat in (
+                        ("torch.load", r"\btorch\.load"),
+                        ("joblib.load", r"\bjoblib\.load")):
+                    for args in _iter_call_args(ctx.lines, i, pat):
+                        _deser_py_pickle_sink(ctx, out, i, args, sink)
+                for args in _iter_call_args(ctx.lines, i,
+                                            r"\b(?:numpy|np)\.load"):
+                    if not re.search(r"allow_pickle\s*=\s*True\b", args):
+                        continue  # allow_pickle=False (the default) is safe
+                    _deser_py_pickle_sink(ctx, out, i, args, "numpy.load")
     elif ctx.lang == "php":
         for i, line in enumerate(ctx.lines, 1):
             # Every unserialize() call starting on this line, with its

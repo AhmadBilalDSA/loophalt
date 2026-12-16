@@ -494,6 +494,7 @@ That writes one object per rule with `id`, `languages`, `severity`,
 | <a name="rule-err001"></a>ERR001 | medium | Stack traces / exception details sent to client (Rust: actix `.body(err.to_string())` / axum `(StatusCode::INTERNAL_SERVER_ERROR, err.to_string())`, incl. `format!("{:?}", err)` Debug rendering) |
 | <a name="rule-proto001"></a>PROTO001 | high | Prototype pollution via deep-merge of user input (JS/TS) |
 | <a name="rule-deser001"></a>DESER001 | high | Unsafe deserialization (`pickle`, `shelve`, `unserialize`, `yaml.load`, `torch.load`, `joblib.load`, `numpy.load` with `allow_pickle=True`) — PHP `unserialize()` on dynamic data of unknown origin is medium; C# `JsonConvert.DeserializeObject` / `PopulateObject` under `TypeNameHandling.All` / `Auto` / `Arrays` / `Objects` |
+| <a name="rule-deser001"></a>DESER001 | high | Unsafe deserialization (`pickle`, `shelve`, `torch.load`, `joblib.load`, `numpy.load` with `allow_pickle=True`, `unserialize`, `yaml.load`) — PHP `unserialize()` on dynamic data of unknown origin is medium |
 | <a name="rule-nosql001"></a>NOSQL001 | high | NoSQL injection — input flowing into MongoDB-style queries (JS/TS, Python, PHP, Go mongo-driver, C# MongoDB.Driver) |
 | <a name="rule-deser001"></a>DESER001 | high | Unsafe deserialization (`pickle`, `shelve`, `unserialize`, `yaml.load`; Go `gob.Decode` / `yaml.Unmarshal` on user-controlled input) — PHP `unserialize()` on dynamic data of unknown origin is medium |
 | <a name="rule-nosql001"></a>NOSQL001 | high | NoSQL injection — input flowing into MongoDB-style queries |
@@ -973,7 +974,7 @@ loophalt/
 ├── README.md
 └── tests/
     ├── selftest.py        # python3 tests/selftest.py
-    └── fixtures/          # 80 fixtures (37 vulnerable + 36 clean + 7 other)
+    └── fixtures/          # 81 fixtures (37 vulnerable + 36 clean + 8 other)
 ```
 
 ## Contributing
