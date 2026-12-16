@@ -1,4 +1,4 @@
-# Vulnerable Terraform fixture — TF001..TF004 and TF012 must each fire.
+# Vulnerable Terraform fixture — TF001..TF004, TF012 and TF022 must each fire.
 resource "aws_s3_bucket" "uploads" {
   bucket = "my-uploads"
   acl    = "public-read"
@@ -81,4 +81,9 @@ resource "aws_cloudfront_distribution" "cdn" {
     path_pattern           = "/static/*"
     viewer_protocol_policy = "allow-all"
   }
+}
+
+resource "azurerm_mssql_server" "sql" {
+  name                          = "sql"
+  public_network_access_enabled = true
 }

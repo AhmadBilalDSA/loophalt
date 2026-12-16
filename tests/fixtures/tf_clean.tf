@@ -109,3 +109,10 @@ resource "aws_cloudfront_distribution" "cdn" {
   }
   # viewer_protocol_policy = "allow-all"
 }
+
+resource "azurerm_mssql_server" "sql" {
+  name                          = "sql"
+  public_network_access_enabled = false
+  # public_network_access_enabled = true
+  description                   = "public_network_access_enabled = true"
+}
