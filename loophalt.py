@@ -22825,6 +22825,120 @@ def _ses001_rs(ctx):
 
 
 
+# SES001, JavaScript half (issue #964). Express has no built-in login:
+# the classic shape is a login handler assigning the authenticated
+# identity onto the pre-login session (req.session.userId = ...) without
+# regenerating its ID, so an attacker who plants a session ID before
+# login keeps using it afterwards (CWE-384).
+_SES001_JS_WRITE = re.compile(
+    r"(?<![\w$])req\s*\.\s*session\s*\.\s*"
+    r"(userId|user_id|user|authenticated|role)\s*=(?![=>])")
+_SES001_JS_WRITE_BRACKET = re.compile(
+    r"(?<![\w$])req\s*\.\s*session\s*\[\s*['\"]"
+    r"(userId|user_id|user|authenticated|role)['\"]\s*\]\s*=(?![=>])")
+_SES001_JS_REGENERATE = re.compile(
+    r"(?<![\w$])(?:req\s*\.\s*)?session\s*\.\s*regenerate\s*\(")
+_SES001_JS_LOGIN = re.compile(
+    r"(?i)login|sign[-_]?in|authenticate|\bauth\b")
+
+_SES001_JS_WHY = ("An Express login handler stores the authenticated "
+                  "identity in req.session without regenerating the "
+                  "session ID, so a session ID planted before login "
+                  "stays valid after it. An attacker who sets the "
+                  "victim's session ID (e.g. via a link) and then gets "
+                  "the victim to log in owns the authenticated session "
+                  "(CWE-384).")
+_SES001_JS_FIX = ("Call req.session.regenerate() before writing the "
+                  "identity (or use a login helper that rotates the "
+                  "session, e.g. passport's req.login with regenerate), "
+                  "so the session ID changes at login.")
+
+
+def _ses001_js_login_shaped(lines, span):
+    """True if a handler span looks like a login handler.
+
+    The span's own declaration line names it (a named `login` /
+    `handleLogin` function, or the `app.post('/login', ...)` line that
+    opens an arrow callback), or the route registration just above the
+    span does (a callback split across lines). A handler with no login
+    wording anywhere nearby is not a login and is skipped, mirroring
+    the Python half's authenticate() gate.
+    """
+    _name, start, _end, _params = span
+    if _name and _SES001_JS_LOGIN.search(_name):
+        return True
+    for j in range(max(0, start - 3), start + 1):
+        if _SES001_JS_LOGIN.search(
+                _strip_line_comment(lines[j], ("//",), "js")):
+            return True
+    return False
+
+
+def _ses001_js_regenerate_in(lines, start, end):
+    """True if any line in the span calls session.regenerate().
+
+    A match inside a comment or a string literal is not a call.
+    """
+    for j in range(start, end + 1):
+        code = _strip_line_comment(lines[j], ("//",), "js")
+        for m in _SES001_JS_REGENERATE.finditer(code):
+            if not _in_string(code, m.start(), "js"):
+                return True
+    return False
+
+
+def _ses001_js(ctx):
+    """Line numbers (1-based) of Express logins that never regenerate.
+
+    Fires on the req.session.<identity> write when the enclosing
+    handler looks like a login handler and no session.regenerate()
+    call appears anywhere in that handler (before or after the write,
+    mirroring the Python half: rotation anywhere in the function makes
+    the shape safe). Arrow callbacks count as handlers alongside named
+    functions and methods, and a nested callback is judged by its own
+    span plus any enclosing span, so a regenerate() in the outer login
+    handler still protects a write in a nested callback. A write
+    outside any handler, a non-identity write (req.session.cart = ...),
+    and a write named only in a comment or a string stay silent.
+
+    The ctx.hit() call lives in rule_SES001 so the rule metadata reader
+    sees all variants; this helper only finds the lines.
+    """
+    if not any("session" in line for line in ctx.lines):
+        return []
+    spans = _function_spans(ctx.lines, "js")
+    for i, line in enumerate(ctx.lines):
+        code = _strip_line_comment(line, ("//",), "js")
+        if re.search(r"=>\s*\{", code):
+            spans.append((None, i, _brace_end(ctx.lines, i, "js"), []))
+    if not spans:
+        return []
+    lines = []
+    seen = set()
+    for idx, raw in enumerate(ctx.lines):
+        code = _strip_line_comment(raw, ("//",), "js")
+        m = (_SES001_JS_WRITE.search(code)
+             or _SES001_JS_WRITE_BRACKET.search(code))
+        if not m or _in_string(code, m.start(), "js"):
+            continue
+        # Innermost enclosing handler, plus any enclosing span: a
+        # nested callback is judged by its own body and its parents'.
+        enclosing = [s for s in spans if s[1] <= idx <= s[2]]
+        if not enclosing:
+            continue
+        if not any(_ses001_js_login_shaped(ctx.lines, s)
+                   for s in enclosing):
+            continue
+        if any(_ses001_js_regenerate_in(ctx.lines, s[1], s[2])
+               for s in enclosing):
+            continue
+        if idx + 1 in seen:
+            continue
+        seen.add(idx + 1)
+        lines.append(idx + 1)
+    return lines
+
+
 def rule_SES001(ctx):
     """Session fixation (CWE-384): PHP session_id() with user-controlled
     input; Python manual Django login that never rotates the session
@@ -22841,6 +22955,12 @@ def rule_SES001(ctx):
         return _ses001_rb(ctx)
     if ctx.lang == "rs":
         return _ses001_rs(ctx)
+    if ctx.lang == "js":
+        return [ctx.hit(
+            "SES001", "medium",
+            "Express login without session regeneration (JavaScript)",
+            lineno, _SES001_JS_WHY, _SES001_JS_FIX)
+            for lineno in _ses001_js(ctx)]
     if ctx.lang != "php":
         return []
     # PHP half: session_id(<tainted>) — a superglobal, or a variable assigned
@@ -31629,7 +31749,7 @@ RULES = [
     ("KUB019", ("yaml",), rule_KUB019),
     ("KUB020", ("yaml",), rule_KUB020),
     ("XPATH001", ("js", "py", "php", "rb", "cs", "rs", "go"), rule_XPATH001),
-    ("SES001", ("php", "py", "rb", "rs"), rule_SES001),
+    ("SES001", ("php", "py", "rb", "rs", "js"), rule_SES001),
     ("GQL001", ("js", "py"), rule_GQL001),
     ("KUB009", ("yaml",), rule_KUB009),
     ("KUB011", ("yaml",), rule_KUB011),

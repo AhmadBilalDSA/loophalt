@@ -326,7 +326,7 @@ EXPECTED = {
                    "REDOS001", "REDOS002", "LOG001", "LOG002", "ZIP001", "TLS002", "CRY001", "CRY005",
                    "LDAP001", "CSRF002", "HDR001", "DESER001", "DBG001",
                    "CRY002", "CRY003", "SEC003", "SEC004", "XPATH001", "CRY006", "EVAL005",
-                   "EXTRACT001", "LS001", "MSG001", "CLEAR001", "CRY007", "SEC007", "EVAL008", "TIMEOUT001", "DOS001", "TMO001", "LIB001", "CRY008", "CRY009", "CRY010", "CRY011", "TLS006", "MASS001", "SSH001", "GQL001", "BIND001", "ASSERT001", "DISP001", "WS002"},
+                   "EXTRACT001", "LS001", "MSG001", "CLEAR001", "CRY007", "SEC007", "EVAL008", "TIMEOUT001", "DOS001", "TMO001", "LIB001", "CRY008", "CRY009", "CRY010", "CRY011", "TLS006", "MASS001", "SSH001", "GQL001", "BIND001", "ASSERT001", "DISP001", "WS002", "SES001"},
     "ts_vuln.ts": {"SQLI001", "SSRF001", "PATH001", "PATH002", "HDR001"},
     "ts_vuln.mts": {"SQLI001", "SSRF001", "PATH001", "PATH002", "HDR001"},
     "ts_vuln.cts": {"SQLI001", "SSRF001", "PATH001", "PATH002", "HDR001"},
@@ -523,7 +523,7 @@ PINNED_MATRIX = {
     ("SEC006", "cs"), ("SEC006", "go"), ("SEC006", "js"), ("SEC006", "php"),
     ("SEC006", "py"), ("SEC006", "rb"), ("SEC006", "rs"),
     ("SEC007", "cs"), ("SEC007", "go"), ("SEC007", "js"), ("SEC007", "py"), ("SEC007", "rb"), ("SEC007", "php"),
-    ("SES001", "php"), ("SES001", "py"), ("SES001", "rb"), ("SES001", "rs"), ("GQL002", "py"),
+    ("SES001", "php"), ("SES001", "py"), ("SES001", "rb"), ("SES001", "rs"), ("GQL002", "py"), ("SES001", "js"),
     ("SQLI001", "js"), ("SQLI002", "py"), ("SQLI003", "go"), ("SQLI004", "php"),
     ("SQLI005", "rb"), ("SQLI006", "cs"), ("SQLI007", "rs"), ("SSH001", "py"),
     ("SSH001", "rs"), ("SSH001", "cs"), ("SSH001", "go"), ("SSH001", "js"), ("SSH001", "php"), ("SSH001", "rb"),
@@ -23986,6 +23986,121 @@ class TestIssue1076Ses001Rust(unittest.TestCase):
                 "    session.insert(\"cart_id\", 7).await.unwrap();\n"
                 "}\n"),
             [])
+
+
+
+class TestIssue964Ses001Js(unittest.TestCase):
+    """SES001: an Express login that never regenerates the session ID."""
+
+    @staticmethod
+    def _scan_js(code):
+        with tempfile.NamedTemporaryFile(suffix=".js", mode="w",
+                                         delete=False) as tmp:
+            tmp.write(code)
+            path = tmp.name
+        try:
+            _code, findings = scan(path)
+        finally:
+            os.unlink(path)
+        return [f for f in findings if f["rule_id"] == "SES001"]
+
+    def test_login_without_regeneration_fires(self):
+        # Issue #964: the issue's own snippet, a named login function,
+        # and a bracket-notation identity write must all fire.
+        code = (
+            "const express = require('express');\n"
+            "const app = express();\n"
+            "app.post('/login', (req, res) => {\n"
+            "  req.session.userId = req.body.userId;\n"
+            "  res.redirect('/');\n"
+            "});\n"
+            "function handleLogin(req, res) {\n"
+            "  req.session.userId = req.body.userId;\n"
+            "  res.redirect('/');\n"
+            "}\n"
+            "app.post('/login', handleLogin);\n"
+            "app.post('/login', (req, res) => {\n"
+            "  req.session['userId'] = req.body.userId;\n"
+            "  res.redirect('/');\n"
+            "});\n"
+            "app.listen(3000);\n"
+        )
+        hits = self._scan_js(code)
+        self.assertEqual({f["line"] for f in hits}, {4, 8, 13},
+                         "Express logins without regeneration should fire")
+        self.assertEqual({f["severity"] for f in hits}, {"medium"})
+
+    def test_safe_login_forms_stay_silent(self):
+        # Issue #964: regenerate() before or after the write makes the
+        # handler safe; a non-identity write and an identity write in a
+        # non-login handler are not logins, and a commented-out write or
+        # a write named only in a string is inert. (A regenerate() in a
+        # different handler not protecting this one is covered by
+        # test_regenerate_elsewhere_does_not_protect.)
+        code = (
+            "const express = require('express');\n"
+            "const app = express();\n"
+            "app.post('/login', (req, res) => {\n"
+            "  req.session.regenerate(() => {\n"
+            "    req.session.userId = req.body.userId;\n"
+            "    res.redirect('/');\n"
+            "  });\n"
+            "});\n"
+            "app.post('/login', (req, res) => {\n"
+            "  req.session.userId = req.body.userId;\n"
+            "  req.session.regenerate(() => {});\n"
+            "  res.redirect('/');\n"
+            "});\n"
+            "app.post('/cart', (req, res) => {\n"
+            "  req.session.cart = req.body.cart;\n"
+            "  res.send('ok');\n"
+            "});\n"
+            "app.post('/profile', (req, res) => {\n"
+            "  req.session.userId = req.body.userId;\n"
+            "  res.send('ok');\n"
+            "});\n"
+            "// req.session.userId = req.body.userId;\n"
+            "const note = \"req.session.userId = req.body.userId\";\n"
+            "app.listen(3000);\n"
+        )
+        self.assertEqual(self._scan_js(code), [],
+                         "safe Express login forms should stay silent")
+
+    def test_regenerate_elsewhere_does_not_protect(self):
+        # Issue #964: per-handler precision, mirroring the Python
+        # half's per-function span — a regenerate() in the /logout
+        # handler must not silence a login handler that never calls it.
+        code = (
+            "const express = require('express');\n"
+            "const app = express();\n"
+            "app.post('/login', (req, res) => {\n"
+            "  req.session.role = 'admin';\n"
+            "  res.redirect('/');\n"
+            "});\n"
+            "app.post('/logout', (req, res) => {\n"
+            "  req.session.regenerate(() => {});\n"
+            "  res.redirect('/');\n"
+            "});\n"
+            "app.listen(3000);\n"
+        )
+        hits = self._scan_js(code)
+        self.assertEqual({f["line"] for f in hits}, {4},
+                         "regenerate() in another handler must not "
+                         "silence a login that never regenerates")
+
+    def test_fixture_lines_fire(self):
+        # Fixture lines marked SES001 must fire on their own line.
+        _code, findings = scan(os.path.join(FIX, "js_vuln.js"))
+        hits = {f["line"] for f in findings if f["rule_id"] == "SES001"}
+        with open(os.path.join(FIX, "js_vuln.js"), encoding="utf-8") as fh:
+            lines = fh.readlines()
+        expected_lines = {
+            i for i, line in enumerate(lines, 1)
+            if line.rstrip().endswith("// SES001")
+        }
+        self.assertTrue(expected_lines.issubset(hits),
+                        f"SES001 missing from fixture lines "
+                        f"{sorted(expected_lines - hits)}")
 
 
 class TestXss005Ruby(unittest.TestCase):

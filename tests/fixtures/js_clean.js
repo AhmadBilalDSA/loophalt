@@ -313,3 +313,17 @@ const wssCheckedCb = new WsServerClean({ port: 8084, verifyClient: (info, cb) =>
 const wssNoVerify = new WsServerClean({ port: 8085 }); // WS002-safe: no verifyClient at all
 // const wssCommented = new WsServerClean({ verifyClient: () => true }); // WS002-safe: commented out
 const wsNote = "verifyClient: () => true"; // WS002-safe: named in a string
+
+// --- Issue #964: SES001 safe counterparts (must stay silent) ---
+app.post('/login', (req, res) => {
+  req.session.regenerate(() => {
+    req.session.userId = req.body.userId;
+    res.redirect('/');
+  });
+});
+app.post('/cart', (req, res) => {
+  req.session.cart = req.body.cart;
+  res.send('ok');
+});
+// req.session.userId = req.body.userId;
+const sesNote = "req.session.userId = req.body.userId";

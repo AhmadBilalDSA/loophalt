@@ -421,3 +421,14 @@ const { WebSocketServer } = require('ws');
 const wssAny = new WebSocketServer({ port: 8080, verifyClient: () => true }); // WS002
 const wssFn = new WebSocketServer({ port: 8081, verifyClient: function () { return true; } }); // WS002
 const wssCb = new WebSocketServer({ port: 8082, verifyClient: (info, cb) => cb(true) }); // WS002
+
+// --- Issue #964: SES001 Express login without session regeneration ---
+app.post('/login', (req, res) => {
+  req.session.userId = req.body.userId; // SES001
+  res.redirect('/');
+});
+function handleLogin(req, res) {
+  req.session.userId = req.body.userId; // SES001
+  res.redirect('/');
+}
+app.post('/login', handleLogin);
