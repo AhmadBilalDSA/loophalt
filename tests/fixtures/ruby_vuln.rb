@@ -579,3 +579,8 @@ end
 worker_processes 4
 timeout 0 # TMO001 (worker timeout disabled)
 preload_app true
+
+# --- Issue #1185: WS001 ActionCable origin check disabled (Ruby) ---
+Rails.application.configure do
+  config.action_cable.disable_request_forgery_protection = true # WS001
+end

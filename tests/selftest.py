@@ -392,7 +392,7 @@ EXPECTED = {
     "v2_vuln.go": {"SSTI001", "CORS002", "CMP001", "XSS005", "HDR002", "CRLF001"},
     "ruby_vuln.rb": {"SEC006", "CMD005", "EVAL004", "EVAL007", "SQLI005", "DESER003", "RAND005", "CRY001", "CRY002", "CRY003", "MASS001",
                      "DISP001", "REDIR001", "CLEAR001", "TLS001", "JWT002", "PATH001", "ERR001", "LDAP001", "TLS002", "TLS003", "CRLF001",
-                     "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "CRY004", "CRY006", "CRY007", "REDOS001", "ZIP001", "LOG001", "LOG002", "SSRF001", "XPATH001", "XSS007", "REDOS002", "TIMEOUT001", "UPL001", "BIND001", "SSTI001", "CORS001", "CORS002", "CSRF002", "DBG001", "AUTH001", "CMP001", "SEC007", "COOKIE001", "XSS005", "HDR002", "CRY008", "CRY009", "CRY010", "CRY011", "SES001", "XXE001", "JWT001", "CRY005", "SSH001", "LIB001", "DOS001", "TMO001"},
+                     "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "CRY004", "CRY006", "CRY007", "REDOS001", "ZIP001", "LOG001", "LOG002", "SSRF001", "XPATH001", "XSS007", "REDOS002", "TIMEOUT001", "UPL001", "BIND001", "SSTI001", "CORS001", "CORS002", "CSRF002", "DBG001", "AUTH001", "CMP001", "SEC007", "COOKIE001", "XSS005", "HDR002", "CRY008", "CRY009", "CRY010", "CRY011", "SES001", "XXE001", "JWT001", "CRY005", "SSH001", "LIB001", "DOS001", "TMO001", "WS001"},
     "ruby_vuln.erb": {"CMD005", "SQLI005", "EVAL004", "DESER003", "RAND005", "XSS007", "SSTI001", "MASS001", "XSS005"},    "cs_vuln.cs": {"CRY004", "CRY005", "SEC006", "CMD006", "SQLI006", "XSS008", "DESER004", "TLS005", "LOG001",
                    "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "CRY001", "CRY002", "CRY003",
                    "CRY006", "CRY007", "AUTH001", "NOSQL001", "EXC001", "LDAP001", "UPL001", "PATH002", "REDIR001", "JWT001", "SSRF001", "BIND001", "JWT002", "TIMEOUT001", "XPATH001", "XXE001", "TLS002", "CLEAR001", "LOG002", "CMP001", "DBG001", "CRLF001", "ZIP001", "PERM001", "DESER001", "ASSERT001", "DISP001", "XSS005", "DOS001", "SSH001", "CORS002", "SSTI001", "SEC007", "ERR001", "CRY008", "CRY009", "CRY010", "CRY011", "REDOS001", "CSRF001", "REDOS002", "HDR002", "REDOS003", "EVAL001", "COOKIE001", "CORS001", "MASS001", "CSRF002", "PATH001", "SES001"},
@@ -539,7 +539,7 @@ PINNED_MATRIX = {
     ("UPL001", "php"), ("UPL001", "py"), ("UPL001", "rb"), ("XPATH001", "js"), ("XPATH001", "php"), ("UPL001", "rs"), ("TMO001", "cs"), ("TMO001", "rb"),
     ("XPATH001", "py"), ("XPATH001", "rb"), ("XSS001", "js"), ("XSS002", "js"), ("XSS003", "js"),
     ("XSS004", "php"), ("XSS005", "cs"), ("XSS005", "go"), ("XSS005", "js"), ("XSS005", "php"), ("XSS005", "py"), ("XSS005", "rb"), ("XSS005", "rs"), ("XSS006", "py"),
-    ("XSS007", "rb"), ("XSS008", "cs"), ("XXE001", "php"), ("XXE001", "py"), ("XXE001", "rb"), ("XXE002", "js"), ("WS001", "go"),
+    ("XSS007", "rb"), ("XSS008", "cs"), ("XXE001", "php"), ("XXE001", "py"), ("XXE001", "rb"), ("XXE002", "js"), ("WS001", "go"), ("WS001", "rb"),
     ("ZIP001", "go"), ("ZIP001", "js"), ("ZIP001", "php"), ("ZIP001", "py"),
     ("ZIP001", "rb"), ("ZIP001", "cs"),
     ("JWT002", "rs"),
@@ -27835,6 +27835,46 @@ class TestIssue1080Ws001(unittest.TestCase):
                 "        return false\n"
                 "    },\n}\n"):
             self.assertEqual(self._scan_go(src), [], src)
+
+
+class TestIssue1185Ws001Ruby(unittest.TestCase):
+    """Issue #1185: WS001 ported to Ruby — ActionCable
+    disable_request_forgery_protection = true accepts WebSocket
+    connections from any origin."""
+
+    def _scan_rb(self, src):
+        sys.path.insert(0, ROOT)
+        import loophalt
+        with tempfile.NamedTemporaryFile(
+                suffix=".rb", mode="w", delete=False) as tmp:
+            tmp.write(src)
+            path = tmp.name
+        try:
+            return [f for f in loophalt.scan_file(path)
+                    if f.rule_id == "WS001"]
+        finally:
+            os.unlink(path)
+
+    def test_disable_forgery_protection_flags_high(self):
+        src = (
+            "Rails.application.configure do\n"
+            "  config.action_cable.disable_request_forgery_protection = true\n"
+            "end\n"
+        )
+        hits = self._scan_rb(src)
+        self.assertEqual(len(hits), 1)
+        self.assertEqual(hits[0].severity, "high")
+
+    def test_allowlist_false_and_comments_stay_silent(self):
+        clean = (
+            "Rails.application.configure do\n"
+            "  config.action_cable.allowed_request_origins = "
+            "[\"https://app.example.com\"]\n"
+            "  config.action_cable.disable_request_forgery_protection = false\n"
+            "  # config.action_cable.disable_request_forgery_protection = true\n"
+            "end\n"
+        )
+        self.assertEqual(self._scan_rb(clean), [])
 
 
 class TestTf023(unittest.TestCase):
