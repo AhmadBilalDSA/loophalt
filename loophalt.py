@@ -33007,7 +33007,12 @@ CATALOGUE_TEXT = {
     "CMD004": {"title": "Command injection via a PHP shell function"},
     "TF011": {"title": "Terraform: S3 public access block guardrail disabled"},
     "TF017": {"title": "Terraform: ElastiCache encryption disabled"},
-    "TF018": {"title": "Terraform: GCP firewall allows traffic from 0.0.0.0/0"},
+    "TF018": {"title": "Terraform: GCP firewall allows traffic from 0.0.0.0/0",
+              "why": "A google_compute_firewall allow rule with source_ranges open to the whole internet exposes every allowed port to scanning and attack from any source address.",
+              "fix": "Restrict source_ranges to the networks that legitimately connect (office, VPN, load balancer), one rule per port."},
+    "TF020": {"title": "Redshift cluster is publicly accessible (publicly_accessible = true)",
+              "why": "publicly_accessible = true puts the Redshift data warehouse endpoint on the internet, where credential stuffing and known-CVE probing reach it directly instead of only from inside the VPC.",
+              "fix": "Set publicly_accessible = false and reach the cluster from inside the VPC (private subnets, VPN or a bastion), with security groups scoped to the networks that legitimately connect."},
     "CMD006": {"title": "Shell invocation via a C# process API"},
     "CRY007": {"title": "Weak bcrypt/argon2 cost factor"},
     "EVAL007": {"title": "Ruby require()/require_relative()/load() with a user-controlled path"},
@@ -33095,9 +33100,15 @@ def _load_all_rule_meta():
         if visitor.variants:
             meta[rule_id] = visitor.variants
     for rule_id, static in CATALOGUE_TEXT.items():
+        if rule_id not in meta and "why" in static and "fix" in static:
+            meta[rule_id] = [{"severity": static.get("severity", "high"),
+                              "title": static.get("title", rule_id),
+                              "why": static["why"], "fix": static["fix"]}]
+            continue
         for variant in meta.get(rule_id, ()):
             for key, text in static.items():
-                variant[key] = text
+                if key != "severity":
+                    variant[key] = text
     _ALL_RULE_META = meta
     return meta
 
