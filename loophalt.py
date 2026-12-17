@@ -31342,12 +31342,18 @@ def rule_KUB006(ctx):
         if path[-2:] != ("capabilities", "add"):
             continue
         values = value[1:-1].split(",") if value.startswith("[") and value.endswith("]") else [value]
-        unsafe = any(v.strip().strip("\"'") in {"SYS_ADMIN", "NET_ADMIN", "ALL"}
-                     for v in values)
+        unsafe = any(v.strip().strip("\"'") in {
+            "SYS_ADMIN", "NET_ADMIN", "ALL",
+            # Pod Security Standards (restricted) permit only
+            # NET_BIND_SERVICE; these are container-escape /
+            # privilege primitives too (issue #1173).
+            "SYS_PTRACE", "SYS_MODULE", "NET_RAW", "DAC_OVERRIDE",
+            "SETUID", "SETGID", "AUDIT_WRITE", "SYS_TIME", "MKNOD",
+        } for v in values)
         if unsafe:
             out.append(ctx.hit(
                 "KUB006", "high", "Kubernetes container adds broad capabilities", number,
-                "SYS_ADMIN, NET_ADMIN and ALL grant broad powers that weaken the container boundary and increase the impact of a compromise.",
+                "Added capabilities such as SYS_ADMIN, SYS_PTRACE, SYS_MODULE, NET_RAW, DAC_OVERRIDE or SETUID grant broad powers that weaken the container boundary and increase the impact of a compromise.",
                 "Drop ALL capabilities and add only the narrow capabilities the workload needs, such as NET_BIND_SERVICE."))
     return out
 

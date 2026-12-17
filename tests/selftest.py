@@ -26888,6 +26888,15 @@ class TestKubernetesCapabilities(unittest.TestCase):
          ('capabilities:\n  add:\n    - NET_ADMIN\n', 1),
          ('capabilities:\n  add:\n  - ALL\n', 1),
          ('capabilities:\n  add: [NET_BIND_SERVICE, SYS_ADMIN]\n', 1),
+         # Issue #1173: escape/privilege capabilities beyond
+         # SYS_ADMIN/NET_ADMIN/ALL, flow and block forms.
+         ('securityContext:\n  capabilities:\n    add: ["SYS_PTRACE", "NET_RAW"]\n', 1),
+         ('capabilities:\n  add:\n    - SYS_MODULE\n', 1),
+         ('capabilities:\n  add: [DAC_OVERRIDE]\n', 1),
+         ('capabilities:\n  add:\n  - SETUID\n  - SETGID\n', 2),
+         ('capabilities:\n  add: [AUDIT_WRITE, SYS_TIME, MKNOD]\n', 1),
+         ('capabilities:\n  add: []\n', 0),
+         ('capabilities:\n  drop: [SYS_PTRACE, NET_RAW]\n', 0),
          ('capabilities:\n  drop: [ALL]\n', 0),
          ('capabilities:\n  add: [NET_BIND_SERVICE]\n', 0),
          ('# capabilities:\n#   add: [ALL]\n', 0),
