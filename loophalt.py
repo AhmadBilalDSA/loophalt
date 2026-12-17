@@ -31480,10 +31480,36 @@ def rule_KUB020(ctx):
 
 
 def rule_KUB005(ctx):
-    """Container runs as root (runAsUser: 0 / runAsNonRoot: false)."""
+    """Container runs as root (runAsUser: 0 / runAsNonRoot: false).
+
+    Judged on the parsed block values (like KUB001-KUB003), not the
+    raw line: the old per-line regexes fired on a trailing comment
+    naming the unsafe form (``runAsUser: 10001 # runAsUser: 0``), on
+    the pair quoted as another key's string value, and inside a
+    ConfigMap text block. Those stay silent now; the block form, the
+    flow form (``securityContext: {runAsUser: 0}``, quoted strings
+    inside it stripped first) and a flow mapping wrapped across
+    lines still fire. A quoted ``"0"`` / ``"false"`` is a string, not
+    the integer/boolean, so it stays silent; an anchor/tag prefix
+    (``&root 0``, ``!!bool false``) does not hide the value.
+    """
     out = []
-    for i, line in _iac_lines(ctx):
-        if re.search(r"\brunAsUser:\s*0\b", line):
+    for i, path, value in _yaml_block_values(ctx):
+        root_user = non_root_off = False
+        if path and path[-1] in ("runAsUser", "runAsNonRoot"):
+            scalar = re.sub(r"^(?:&[\w-]+|!!?\w+)\s+", "",
+                            value.strip()).rstrip(",")
+            root_user = path[-1] == "runAsUser" and scalar == "0"
+            non_root_off = (path[-1] == "runAsNonRoot"
+                            and scalar in ("false", "False", "FALSE"))
+        if "{" in value:
+            flow = re.sub(r"\"(?:\\.|[^\"\\])*\"|'(?:[^']|'')*'", "''",
+                          value)
+            root_user = root_user or bool(
+                re.search(r"\brunAsUser\s*:\s*0\b", flow))
+            non_root_off = non_root_off or bool(re.search(
+                r"\brunAsNonRoot\s*:\s*(?:false|False|FALSE)\b", flow))
+        if root_user:
             out.append(ctx.hit(
                 "KUB005", "medium", "Container runs as root (runAsUser: 0)",
                 i,
@@ -31493,7 +31519,7 @@ def rule_KUB005(ctx):
                 "host.",
                 "Run as an unprivileged user instead, e.g. "
                 "runAsUser: 10001 with runAsNonRoot: true."))
-        elif re.search(r"\brunAsNonRoot:\s*false\b", line):
+        elif non_root_off:
             out.append(ctx.hit(
                 "KUB005", "medium",
                 "Container may run as root (runAsNonRoot: false)", i,
