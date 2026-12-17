@@ -9,6 +9,8 @@
 
 🌐 **Website:** https://frinjo.me/loophalt · 📦 **Latest release:** [v1.4.0](https://github.com/loophalt/loophalt/releases/tag/v1.4.0)
 
+🔎 **Free website scan:** [frinjo.me/site-scan](https://frinjo.me/site-scan) — check any website's security, performance, SEO and compliance in one click.
+
 > **Renamed in v1.4.0:** Loophalt was previously called **Loophole**. Old
 > commands (`python3 loophole.py ...`), `.loophole.json` configs and
 > `.loopholeignore` files keep working — see the changelog.
