@@ -1635,7 +1635,7 @@ def _js_regex_allowed(line, pos):
     the previous-token heuristic _rb_code_line uses for `%` literals.
     """
     j = pos - 1
-    while j >= 0 and line[j] in " \t":
+    while j >= 0 and line[j].isspace():
         j -= 1
     if j < 0:
         return True
@@ -1651,7 +1651,7 @@ def _js_regex_allowed(line, pos):
 
 
 def _consume_js_regex(line, pos):
-    """Index just past a regex literal starting at pos (`/`), or len."""
+    """Index after a JS regex literal, or None if unterminated."""
     i, n = pos + 1, len(line)
     in_class = False
     while i < n:
@@ -1671,7 +1671,7 @@ def _consume_js_regex(line, pos):
         elif ch == "\n":
             break
         i += 1
-    return n
+    return None
 
 
 def _c_code_lines(lines, lang):
@@ -1769,7 +1769,7 @@ def _c_code_lines(lines, lang):
             if ch == "/" and lang == "js" \
                     and not raw.startswith(("/*", "//"), i) \
                     and _js_regex_allowed(raw, i):
-                i = _consume_js_regex(raw, i)
+                i = _consume_js_regex(raw, i) or n
                 continue
             i += 1
         out.append("".join(chars))
@@ -7424,7 +7424,7 @@ def rule_PATH002(ctx):
     return out
 
 
-def _js_code_lines(lines):
+def _js_code_lines(lines, mask_regex=False):
     """JS lines with // and /* */ comments blanked, strings preserved.
 
     One output line per input line, so finding line numbers stay
@@ -7433,7 +7433,7 @@ def _js_code_lines(lines):
     is code, not a comment — including ${...} interpolation inside a
     template literal, where the interpolated expression is code again
     (so `/tmp/${Date.now()}` stays visible while a commented-out
-    build stays silent).
+    build stays silent). When mask_regex is set, blank regex literals too.
     """
     text = "\n".join(lines)
     out = list(text)
@@ -7494,6 +7494,12 @@ def _js_code_lines(lines):
                     out[k] = " "
             i = j
             continue
+        if mask_regex and ch == "/" and _js_regex_allowed(text, i):
+            end = _consume_js_regex(text, i)
+            if end is not None:
+                out[i:end] = " " * (end - i)
+                i = end
+                continue
         if frame == "interp":
             if ch == "{":
                 interp_depth[-1] += 1
@@ -9276,8 +9282,11 @@ def _js_template_end(source, i, end):
     return None
 
 
-def _js_call_args(source, open_paren):
-    """Split one JS call's arguments, ignoring strings, comments, and nesting."""
+def _js_call_args(source, open_paren, call_ends=None):
+    """Split a JS call, optionally reusing the end offsets of nested calls.
+
+    In call_ends, None marks a nested call that could not be parsed.
+    """
     end = len(source)
     args = []
     start = open_paren + 1
@@ -9302,8 +9311,13 @@ def _js_call_args(source, open_paren):
             if i is None:
                 return None
         elif source[i] in pairs:
-            stack.append(pairs[source[i]])
-            i += 1
+            if call_ends is not None and i in call_ends:
+                i = call_ends[i]
+                if i is None:
+                    return None
+            else:
+                stack.append(pairs[source[i]])
+                i += 1
         elif source[i] in ")]}":
             if stack:
                 if source[i] != stack[-1]:
@@ -27126,6 +27140,54 @@ def rule_SEC007(ctx):
     return out
 
 
+_SEC008_CALL_RE = re.compile(r"(?<![\w$.])express\s*\.\s*static\s*\(")
+
+
+def rule_SEC008(ctx):
+    """Express static middleware explicitly serving dotfiles (#1184)."""
+    if not (any("dotfiles" in line for line in ctx.lines)
+            and any("express" in line for line in ctx.lines)):
+        return []
+    text = "\n".join(_js_code_lines(ctx.lines, mask_regex=True))
+    masked = _js_mask_line(text)
+    line_breaks = [match.start() for match in re.finditer("\n", text)]
+    call_ends = {}
+    out = []
+    # Resolve inner calls first so parsing an outer call can skip them.
+    for call in reversed(list(_SEC008_CALL_RE.finditer(masked))):
+        # Reject a property access such as wrapper . express.static(...).
+        receiver = call.start() - 1
+        while receiver >= 0 and masked[receiver].isspace():
+            receiver -= 1
+        if receiver >= 0 and masked[receiver] == ".":
+            continue
+        open_paren = call.end() - 1
+        args = _js_call_args(text, open_paren, call_ends)
+        call_ends[open_paren] = args[-1][1] + 1 if args else None
+        if not args or len(args) < 2:
+            continue
+        start, end = args[1]
+        options = text[start:end].strip()
+        if not (options.startswith("{") and options.endswith("}")):
+            continue
+        # Only direct properties count. The last explicit setting wins.
+        for prop in reversed(_split_top_level_args(options[1:-1])):
+            key, sep, value = prop.partition(":")
+            if not sep or key.strip() not in ("dotfiles", "'dotfiles'", '"dotfiles"'):
+                continue
+            if value.strip() in ("'allow'", '"allow"', "`allow`"):
+                out.append(ctx.hit(
+                    "SEC008", "high", "Express static middleware allows dotfiles",
+                    bisect.bisect_left(line_breaks, call.start()) + 1,
+                    "Files such as .env and .git/config can be downloaded "
+                    "if they are under the static root.",
+                    "Keep the default dotfiles: 'ignore' or use 'deny', "
+                    "and serve files from a dedicated public/ directory."))
+            break
+    out.reverse()
+    return out
+
+
 _PERM001_PATS = {
     "py": [re.compile(r"\bos\.chmod\s*\([^)]*0o?(?:777|666)\b"),
            re.compile(r"\bchmod\s*\([^)]*0o?(?:777|666)\b")],
@@ -32585,6 +32647,7 @@ RULES = [
     ("SEC006", ("js", "py", "go", "php", "rb", "cs", "rs",
                 "tf", "yaml", "docker"), rule_SEC006),
     ("SEC007", ("py", "js", "rb", "cs", "go", "php"), rule_SEC007),
+    ("SEC008", ("js",), rule_SEC008),
     ("PERM001", ("js", "py", "go", "php", "rb", "rs", "cs"), rule_PERM001),
     ("BIND001", ("js", "py", "go", "php", "rb", "rs", "cs"), rule_BIND001),
     ("SSH001", ("js", "py", "go", "php", "rb", "rs", "cs"), rule_SSH001),
@@ -32686,6 +32749,7 @@ RULE_CWE = {
     "SEC001": "CWE-798", "SEC002": "CWE-798", "SEC003": "CWE-321",
     "SEC004": "CWE-798", "SEC005": "CWE-798", "SEC006": "CWE-798",
     "SEC007": "CWE-598",
+    "SEC008": "CWE-552",
     # World-writable permissions (CWE-732); all-interfaces bind
     # (CWE-200); SSH host-key verification off (CWE-295); HTTP call
     # with no timeout (CWE-400); swallowed exception (CWE-703).
@@ -32917,6 +32981,7 @@ _CWE_NAMES = {
     "CWE-502": "Deserialization of Untrusted Data",
     "CWE-522": "Insufficiently Protected Credentials",
     "CWE-532": "Insertion of Sensitive Information into Log File",
+    "CWE-552": "Files or Directories Accessible to External Parties",
     "CWE-598": "Use of GET Request Method With Sensitive Query Strings",
     "CWE-601": "URL Redirection to Untrusted Site ('Open Redirect')",
     "CWE-611": "Improper Restriction of XML External Entity Reference",

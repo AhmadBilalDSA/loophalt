@@ -432,3 +432,5 @@ function handleLogin(req, res) {
   res.redirect('/');
 }
 app.post('/login', handleLogin);
+
+app.use(express.static(__dirname, { dotfiles: 'allow' })); // SEC008

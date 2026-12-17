@@ -319,7 +319,7 @@ EXPECTED = {
     "kestrel_vuln.cs": {"TMO001"},
     "py_concat_vuln.py": {"CMD002", "PATH001", "SSRF001"},
     "php_concat_vuln.php": {"CMD004"},
-    "js_vuln.js": {"SEC006", "EXC001", "SEC001", "SEC002", "SEC005", "SQLI001", "AUTH001", "XSS001", "XSS002", "XSS003", "CRY004",
+    "js_vuln.js": {"SEC008", "SEC006", "EXC001", "SEC001", "SEC002", "SEC005", "SQLI001", "AUTH001", "XSS001", "XSS002", "XSS003", "CRY004",
                    "CMD001", "EVAL001", "EVAL002", "JWT001", "CORS001", "TLS001",
                    "ERR001", "RAND001", "SSRF001",
                    "PROTO001", "NOSQL001", "REDIR001", "JWT002", "UPL001",
@@ -452,6 +452,7 @@ CLEAN = ["kestrel_clean.cs", "py_concat_clean.py", "php_concat_clean.php",
 # the difference. Both sets must stay subsets of the RULES registry and must
 # not overlap (test_fixture_matrix_pinned checks that).
 PINNED_MATRIX = {
+    ("SEC008", "js"),
     ("SEC001", "tf"), ("SEC001", "yaml"), ("SEC001", "docker"), ("SEC002", "tf"),
     ("SEC002", "yaml"), ("SEC002", "docker"), ("SEC003", "tf"), ("SEC003", "yaml"),
     ("SEC003", "docker"), ("SEC004", "tf"), ("SEC004", "yaml"), ("SEC004", "docker"),
@@ -568,6 +569,44 @@ EXEMPT_MATRIX = {
 
 
 class TestFixtures(unittest.TestCase):
+    def test_sec008_express_static_dotfiles(self):
+        cases = [
+            ("express.static(root, { dotfiles: 'allow' })", 1),
+            ('express.static(path.join(base, "pub"), {\n'
+             '  maxAge: 0, "dotfiles": /* explicit */ "allow",\n})', 1),
+            ("express\n  .static(root, { pattern: /[}),]/, dotfiles: `allow` })", 1),
+            ("express.static(base\n  / scale, { dotfiles: 'allow' })", 1),
+            ("express.static(root)", 0),
+            ("express.static(root, { dotfiles: 'ignore' })", 0),
+            ("express.static(root, { dotfiles: 'deny' })", 0),
+            ("express.static(root, { other: { dotfiles: 'allow' } })", 0),
+            ("express.static(root); other({ dotfiles: 'allow' })", 0),
+            ("express.static(root, { dotfiles: 'allow' + suffix })", 0),
+            ("express.static(root, { dotfiles: 'allow', dotfiles: 'deny' })", 0),
+            ("wrapper . /* member */ express.static(root, { dotfiles: 'allow' })", 0),
+            ("// express.static(root, { dotfiles: 'allow' })", 0),
+            ("/*\nexpress.static(root, { dotfiles: 'allow' })\n*/", 0),
+            ('const note = "express.static(root, { dotfiles: \'allow\' })"', 0),
+            ("const note = /express.static(root, { dotfiles: 'allow' })/", 0),
+        ]
+        for src, expected in cases:
+            with self.subTest(src=src):
+                hits = [f for f in self._scan_source(src, ".js")
+                        if f["rule_id"] == "SEC008"]
+                self.assertEqual(len(hits), expected)
+                if hits:
+                    self.assertEqual(hits[0]["line"], 1)
+                    self.assertIn("ignore", hits[0]["fix"])
+                    self.assertIn("deny", hits[0]["fix"])
+                    self.assertIn("public/", hits[0]["fix"])
+
+        hits = self._scan_source(
+            "express.static(\n"
+            "  express.static(root, { dotfiles: 'allow' }),\n"
+            "  { dotfiles: 'allow' })", ".ts")
+        self.assertEqual([f["line"] for f in hits if f["rule_id"] == "SEC008"],
+                         [1, 2])
+
     @staticmethod
     def _scan_source(code, suffix):
         with tempfile.NamedTemporaryFile(suffix=suffix, mode="w",
@@ -2554,8 +2593,8 @@ class TestFixtures(unittest.TestCase):
         self.assertTrue(results, "SARIF has no results")
         self.assertTrue(all("ruleId" in r for r in results))
         # every rule carries full metadata, not just the ones that fired
-        self.assertEqual(len(rules), 181, "SARIF should list all 181 rules")
-        self.assertEqual(len({r["id"] for r in rules}), 181,
+        self.assertEqual(len(rules), 182, "SARIF should list all 182 rules")
+        self.assertEqual(len({r["id"] for r in rules}), 182,
                          "SARIF rule IDs must be unique")
         for rule in rules:
             with self.subTest(rule=rule["id"]):
@@ -2892,7 +2931,7 @@ class TestFixtures(unittest.TestCase):
         rules = sarif["runs"][0]["tool"]["driver"]["rules"]
         self.assertEqual(sarif["runs"][0]["results"], [])
         validate_sarif(sarif, self)
-        self.assertEqual(len(rules), 181)
+        self.assertEqual(len(rules), 182)
         self.assertTrue(all(
             r.get("fullDescription", {}).get("text", "").strip()
             and r.get("help", {}).get("text", "").strip()
@@ -3353,7 +3392,7 @@ class TestFixtures(unittest.TestCase):
             [sys.executable, SCANNER, "scan", "--rules", "."],
             capture_output=True, text=True, cwd=ROOT)
         self.assertEqual(proc.returncode, 0)
-        self.assertIn("181 rules total", proc.stdout)
+        self.assertIn("182 rules total", proc.stdout)
         total = re.search(r"\b(\d+) rules total\b", proc.stdout)
         self.assertIsNotNone(total, "--rules output has no rule count")
         with open(os.path.join(ROOT, "action.yml"), encoding="utf-8") as fh:
@@ -3694,8 +3733,8 @@ class TestFixtures(unittest.TestCase):
             capture_output=True, text=True, cwd=ROOT)
         self.assertEqual(proc.returncode, 0)
         ids = sorted(set(re.findall(r"\b[A-Z]+\d{3}\b", proc.stdout)))
-        self.assertEqual(len(ids), 181,
-                         "--rules should list 181 rule IDs")
+        self.assertEqual(len(ids), 182,
+                         "--rules should list 182 rule IDs")
         for rid in ids:
             with self.subTest(rule=rid):
                 proc = subprocess.run(
