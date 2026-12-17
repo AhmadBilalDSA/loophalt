@@ -2561,8 +2561,8 @@ class TestFixtures(unittest.TestCase):
         self.assertEqual(len(lines), 137)
         errors = [l for l in lines if l.startswith("::error ")]
         warnings = [l for l in lines if l.startswith("::warning ")]
-        self.assertEqual(len(errors), 87)
-        self.assertEqual(len(warnings), 44)
+        self.assertEqual(len(errors), 89)
+        self.assertEqual(len(warnings), 48)
         for line in lines:
             self.assertRegex(
                 line,
@@ -2609,7 +2609,7 @@ class TestFixtures(unittest.TestCase):
         # CMD002 findings from the check_call/getoutput/
         # getstatusoutput fixture lines, plus the one critical CMD002
         # finding from the issue #390 unguarded-command fixture line.
-        self.assertEqual(len(lines), 87)
+        self.assertEqual(len(lines), 89)
         self.assertFalse(any(l.startswith("::warning ") for l in lines))
 
     def test_severity_filters_whole_run(self):
