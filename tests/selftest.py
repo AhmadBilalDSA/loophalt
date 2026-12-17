@@ -15927,6 +15927,62 @@ class TestCookieSecureExplicitOff(unittest.TestCase):
         self.assertEqual([(f["title"], f["line"]) for f in got],
                          [("Cookie Secure explicitly off", 4)])
 
+    def test_django_secure_cookie_settings(self):
+        got = self._cookie_findings(
+            "SESSION_COOKIE_SECURE = False\n"
+            "CSRF_COOKIE_SECURE=False\n", ".py")
+        self.assertEqual([(f["line"], f["severity"], f["cwe"]) for f in got],
+                         [(1, "medium", "CWE-614"), (2, "medium", "CWE-614")])
+
+    def test_django_literal_false_with_annotation_and_parentheses(self):
+        got = self._cookie_findings(
+            "SESSION_COOKIE_SECURE: bool = False\n"
+            "CSRF_COOKIE_SECURE = (\n    False\n)\n", ".py")
+        self.assertEqual([f["line"] for f in got], [1, 2])
+
+    def test_django_configure_and_attribute_disabled(self):
+        for tail in ("", "broken = (\n"):
+            with self.subTest(tail=tail):
+                got = self._cookie_findings(
+                    "settings.configure(SESSION_COOKIE_SECURE=False)\n"
+                    "settings.CSRF_COOKIE_SECURE = False\n" + tail, ".py")
+                self.assertEqual([(f["line"], f["cwe"]) for f in got],
+                                 [(1, "CWE-614"), (2, "CWE-614")])
+
+    def test_django_configure_multiline_keyword(self):
+        got = self._cookie_findings(
+            "settings.configure(\n"
+            "    SESSION_COOKIE_SECURE=True,\n"
+            "    CSRF_COOKIE_SECURE=False,\n"
+            ")\n", ".py")
+        self.assertEqual([f["line"] for f in got], [3])
+
+    def test_django_configure_and_attribute_controls(self):
+        for tail in ("", "broken = (\n"):
+            with self.subTest(tail=tail):
+                self.assertEqual(self._cookie_findings(
+                    "settings.configure(SESSION_COOKIE_SECURE=True)\n"
+                    "settings.CSRF_COOKIE_SECURE = True\n"
+                    "settings.configure(SESSION_COOKIE_SECURE=env.bool('TLS', False))\n"
+                    "settings.CSRF_COOKIE_SECURE = False if DEBUG else True\n"
+                    "# settings.configure(SESSION_COOKIE_SECURE=False)\n"
+                    "# settings.CSRF_COOKIE_SECURE = False\n"
+                    "other(SESSION_COOKIE_SECURE=False)\n" + tail, ".py"), [])
+
+    def test_django_secure_cookie_controls(self):
+        self.assertEqual(self._cookie_findings(
+            "SESSION_COOKIE_SECURE = True\n"
+            "CSRF_COOKIE_SECURE = True\n", ".py"), [])
+        self.assertEqual(self._cookie_findings(
+            "DEBUG = False\n"
+            "# SESSION_COOKIE_SECURE = False\n"
+            "example = 'CSRF_COOKIE_SECURE = False'\n", ".py"), [])
+
+    def test_django_secure_cookie_expressions_stay_silent(self):
+        self.assertEqual(self._cookie_findings(
+            "SESSION_COOKIE_SECURE = False or use_tls\n"
+            "CSRF_COOKIE_SECURE = FalseByDefault\n", ".py"), [])
+
     def test_secure_explicitly_off_py(self):
         got = self._cookie_findings(
             "from flask import Flask, make_response\n"

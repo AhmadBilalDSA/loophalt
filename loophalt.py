@@ -22341,6 +22341,50 @@ _COOKIE_SAMESITE_WHY = ("Without a SameSite flag the cookie is sent on "
                         "plain HTTP.")
 
 
+def _django_insecure_cookies(lines):
+    """Find literal False in Django cookie assignments and configure calls."""
+    names = {"SESSION_COOKIE_SECURE", "CSRF_COOKIE_SECURE"}
+    if not any("_COOKIE_SECURE" in line for line in lines):
+        return {}
+
+    def setting_name(node):
+        if isinstance(node, ast.Name):
+            return node.id
+        if isinstance(node, ast.Attribute):
+            return node.attr
+
+    def literal_false(value):
+        return isinstance(value, ast.Constant) and value.value is False
+
+    try:
+        tree = ast.parse("\n".join(lines))
+    except (SyntaxError, ValueError, RecursionError):
+        # Recover complete single-line statements in incomplete Python files.
+        tree = ast.Module(body=[], type_ignores=[])
+        for i, line in enumerate(lines):
+            if "_COOKIE_SECURE" not in line:
+                continue
+            try:
+                statement = ast.parse(line.strip())
+            except (SyntaxError, ValueError, RecursionError):
+                continue
+            tree.body.extend(ast.increment_lineno(statement, i).body)
+
+    disabled = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and setting_name(node.func) == "configure":
+            for keyword in node.keywords:
+                if keyword.arg in names and literal_false(keyword.value):
+                    disabled[keyword.lineno] = keyword.arg
+        elif isinstance(node, (ast.Assign, ast.AnnAssign)) and literal_false(node.value):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            for target in targets:
+                name = setting_name(target)
+                if name in names:
+                    disabled[target.lineno] = name
+    return disabled
+
+
 def rule_COOKIE001(ctx):
     """Cookies set without HttpOnly / Secure / SameSite (explicit off,
     or not mentioned)."""
@@ -22687,22 +22731,23 @@ def rule_COOKIE001(ctx):
                     cwe="CWE-1004" if flag == "HttpOnly" else "CWE-614"))
         out.sort(key=lambda f: f.line)
         return out
+    insecure = _django_insecure_cookies(ctx.raw_lines) if ctx.lang == "py" else {}
     for i, line in enumerate(ctx.lines, 1):
         low = line.lower()
-        if ctx.lang == "py":
-            m = re.search(
-                r"\b(SESSION|CSRF)_COOKIE_(HTTPONLY|SECURE)\s*=\s*False",
-                line)
-            if m:
-                # One rule, two weaknesses: a disabled Secure flag is
-                # CWE-614, a disabled HttpOnly flag is CWE-1004.
-                flag_cwe = ("CWE-614" if m.group(2) == "SECURE"
-                            else "CWE-1004")
-                out.append(ctx.hit(
-                    "COOKIE001", "medium",
-                    "Session cookie flag disabled in settings", i,
-                    _COOKIE_WHY, _COOKIE_FIX, cwe=flag_cwe))
-                continue
+        if i in insecure:
+            setting = insecure[i]
+            out.append(ctx.hit(
+                "COOKIE001", "medium", f"{setting} disabled in settings", i,
+                "Without Secure, the browser can send this cookie over plain HTTP.",
+                f"Set {setting} = True.", cwe="CWE-614"))
+            continue
+        if ctx.lang == "py" and re.search(
+                r"\b(?:SESSION|CSRF)_COOKIE_HTTPONLY\s*=\s*False", line):
+            out.append(ctx.hit(
+                "COOKIE001", "medium",
+                "Session cookie flag disabled in settings", i,
+                _COOKIE_WHY, _COOKIE_FIX, cwe="CWE-1004"))
+            continue
         if re.search(r"(?i)httponly['\"]?\s*(?::|=>|=)\s*false", line):
             out.append(ctx.hit(
                 "COOKIE001", "medium", "Cookie HttpOnly explicitly off",
