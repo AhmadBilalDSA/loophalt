@@ -345,6 +345,7 @@ EXPECTED = {
     # app-level heuristic there (issue #971). The view also formats
     # SQL, which keeps the file above the critical/high gate.
     "py_django_csrf_vuln.py": {"CSRF002", "SQLI002"},
+    "py_django_proxy_vuln.py": {"PROXY002"},
     # Same reason: naming gorilla/csrf inside go_vuln.go would
     # silence CSRF001's file-level heuristic there (issue #1135).
     "go_gorilla_csrf_vuln.go": {"CSRF002", "SQLI003"},
@@ -426,7 +427,7 @@ CLEAN = ["kestrel_clean.cs", "py_concat_clean.py", "php_concat_clean.php",
          ".github/workflows/gha_clean.yml",
          "cs_clean.cs", "cs_razor_clean.cshtml",
          "rs_clean.rs", "Dockerfile_clean", "Dockerfile_root_switch_clean", "vue_clean.vue",
-         "svelte_clean.svelte", "py_django_csrf_clean.py", "go_gorilla_csrf_clean.go",
+         "svelte_clean.svelte", "py_django_csrf_clean.py", "go_gorilla_csrf_clean.go", "py_django_proxy_clean.py",
          "ruby_sinatra_csrf_clean.rb",
          "deser_torch_clean.py", "Dockerfile_dock008_clean",  "Dockerfile_dock008_clean", ]
 
@@ -506,7 +507,7 @@ PINNED_MATRIX = {
     ("PATH001", "cs"), ("PATH001", "go"), ("PATH001", "js"), ("PATH001", "php"), ("PATH001", "py"), ("PATH001", "rb"),
     ("PATH001", "rs"), ("PATH002", "go"), ("PATH002", "js"), ("PATH002", "php"),
     ("PATH002", "py"), ("PATH002", "rs"), ("PATH003", "py"), ("PATH003", "js"), ("PATH003", "php"), ("PATH003", "rs"), ("PATH003", "cs"), ("PERM001", "rs"), ("PERM001", "cs"), ("PATH003", "go"),
-    ("PPROF001", "go"), ("PROTO001", "js"), ("RAND001", "js"), ("RAND002", "py"),
+    ("PPROF001", "go"), ("PROXY002", "py"), ("PROTO001", "js"), ("RAND001", "js"), ("RAND002", "py"),
     ("RAND003", "go"), ("RAND004", "php"), ("RAND005", "rb"), ("REDIR001", "go"),
     ("REDIR001", "js"), ("REDIR001", "php"), ("REDIR001", "py"), ("REDIR001", "rb"),
     ("REDIR002", "js"), ("REDOS001", "cs"), ("REDOS001", "go"), ("REDOS001", "js"), ("REDOS001", "php"),
@@ -881,6 +882,64 @@ class TestFixtures(unittest.TestCase):
                         "    let suffix = \"abc\";\n" + body + "}\n")
                 findings = self._scan_source(code, ".rs")
                 self.assertNotIn("PATH003", rule_ids(findings), name)
+
+
+    def test_proxy002_django_forwarded_headers(self):
+        """PROXY002 (issue #1141): Django settings trusting forwarded
+        headers fire once per setting; False/None, names in comments
+        or strings, reads, attribute writes, override_settings
+        kwargs and non-settings modules stay silent."""
+        vuln = (
+            "ALLOWED_HOSTS = ['example.com']\n"
+            "USE_X_FORWARDED_HOST = True\n"
+            "SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')\n")
+        found = [f for f in self._scan_source(vuln, ".py")
+                 if f["rule_id"] == "PROXY002"]
+        self.assertEqual([f["line"] for f in found], [2, 3])
+        # Indented (conditional settings block), annotated and
+        # multiline-tuple spellings fire too.
+        vuln2 = (
+            "DEBUG = False\n"
+            "if PRODUCTION:\n"
+            "    USE_X_FORWARDED_HOST: bool = True\n"
+            "    SECURE_PROXY_SSL_HEADER = (\n"
+            "        'HTTP_X_FORWARDED_PROTO', 'https')\n")
+        found = [f for f in self._scan_source(vuln2, ".py")
+                 if f["rule_id"] == "PROXY002"]
+        self.assertEqual([f["line"] for f in found], [3, 4])
+        clean = {
+            "false and none":
+                "ALLOWED_HOSTS = ['example.com']\n"
+                "USE_X_FORWARDED_HOST = False\n"
+                "SECURE_PROXY_SSL_HEADER = None\n",
+            "comment and string":
+                "ALLOWED_HOSTS = ['example.com']\n"
+                "# USE_X_FORWARDED_HOST = True\n"
+                "NOTE = 'SECURE_PROXY_SSL_HEADER = (x, y)'\n",
+            "reads only":
+                "from django.conf import settings\n"
+                "ALLOWED_HOSTS = ['example.com']\n"
+                "host = settings.USE_X_FORWARDED_HOST\n"
+                "same = USE_X_FORWARDED_HOST == True\n",
+            "attribute write and kwarg":
+                "ALLOWED_HOSTS = ['example.com']\n"
+                "settings.USE_X_FORWARDED_HOST = True\n"
+                "@override_settings(USE_X_FORWARDED_HOST=True)\n"
+                "def test_it():\n"
+                "    pass\n",
+            "non-settings module":
+                "USE_X_FORWARDED_HOST = True\n"
+                "SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')\n",
+            "env-gated value":
+                "import os\n"
+                "ALLOWED_HOSTS = ['example.com']\n"
+                "USE_X_FORWARDED_HOST = os.environ.get('XFH') == '1'\n",
+        }
+        for name, code in clean.items():
+            with self.subTest(case=name):
+                found = [f for f in self._scan_source(code, ".py")
+                         if f["rule_id"] == "PROXY002"]
+                self.assertEqual(found, [], name)
 
     def test_path003_cs_predictable_temp_path(self):
         """PATH003 flags a Path.GetTempPath() path built from
@@ -2495,8 +2554,8 @@ class TestFixtures(unittest.TestCase):
         self.assertTrue(results, "SARIF has no results")
         self.assertTrue(all("ruleId" in r for r in results))
         # every rule carries full metadata, not just the ones that fired
-        self.assertEqual(len(rules), 180, "SARIF should list all 180 rules")
-        self.assertEqual(len({r["id"] for r in rules}), 180,
+        self.assertEqual(len(rules), 181, "SARIF should list all 181 rules")
+        self.assertEqual(len({r["id"] for r in rules}), 181,
                          "SARIF rule IDs must be unique")
         for rule in rules:
             with self.subTest(rule=rule["id"]):
@@ -2826,7 +2885,7 @@ class TestFixtures(unittest.TestCase):
         rules = sarif["runs"][0]["tool"]["driver"]["rules"]
         self.assertEqual(sarif["runs"][0]["results"], [])
         validate_sarif(sarif, self)
-        self.assertEqual(len(rules), 180)
+        self.assertEqual(len(rules), 181)
         self.assertTrue(all(
             r.get("fullDescription", {}).get("text", "").strip()
             and r.get("help", {}).get("text", "").strip()
@@ -3287,7 +3346,7 @@ class TestFixtures(unittest.TestCase):
             [sys.executable, SCANNER, "scan", "--rules", "."],
             capture_output=True, text=True, cwd=ROOT)
         self.assertEqual(proc.returncode, 0)
-        self.assertIn("180 rules total", proc.stdout)
+        self.assertIn("181 rules total", proc.stdout)
         total = re.search(r"\b(\d+) rules total\b", proc.stdout)
         self.assertIsNotNone(total, "--rules output has no rule count")
         with open(os.path.join(ROOT, "action.yml"), encoding="utf-8") as fh:
@@ -3628,8 +3687,8 @@ class TestFixtures(unittest.TestCase):
             capture_output=True, text=True, cwd=ROOT)
         self.assertEqual(proc.returncode, 0)
         ids = sorted(set(re.findall(r"\b[A-Z]+\d{3}\b", proc.stdout)))
-        self.assertEqual(len(ids), 180,
-                         "--rules should list 180 rule IDs")
+        self.assertEqual(len(ids), 181,
+                         "--rules should list 181 rule IDs")
         for rid in ids:
             with self.subTest(rule=rid):
                 proc = subprocess.run(
