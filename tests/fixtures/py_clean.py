@@ -469,3 +469,12 @@ debug_view = GraphQLView.as_view('graphql', schema=schema, graphiql=app.debug)
 django_view = GraphQLView.as_view(graphiql=settings.DEBUG)
 # GraphQLView.as_view('graphql', schema=schema, graphiql=True)
 GRAPHIQL_NOTE = "GraphQLView.as_view(graphiql=True) would ship the IDE"
+
+# --- EXTRACT001-safe: a real extraction filter, incl. multiline ---
+import tarfile
+tarfile.open('a.tar').extractall('/tmp/out', filter='data')  # EXTRACT001-safe
+tarfile.open('b.tar').extractall(
+    '/tmp/out',
+    filter='data',
+)  # EXTRACT001-safe (multiline filter)
+tarfile.open('c.tar').extractall('/tmp/out', filter=tarfile.data_filter)  # EXTRACT001-safe

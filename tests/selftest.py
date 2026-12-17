@@ -2616,12 +2616,16 @@ class TestFixtures(unittest.TestCase):
         # check_call/getoutput/getstatusoutput fixture lines, plus
         # the one medium TMO001 finding the issue #1078 gunicorn
         # fixture line adds, plus the one critical CMD002 finding from
-        # the issue #390 unguarded-command fixture line.
-        self.assertEqual(len(lines), 137)
+        # the issue #390 unguarded-command fixture line, plus the
+        # EXTRACT001 fully_trusted fixture lines (two medium
+        # EXTRACT001 and two high ZIP001 findings on the same
+        # lines); the error/warning split was already stale on main
+        # (89/48 actual vs 87/44 pinned) and is re-pinned here.
+        self.assertEqual(len(lines), 141)
         errors = [l for l in lines if l.startswith("::error ")]
         warnings = [l for l in lines if l.startswith("::warning ")]
-        self.assertEqual(len(errors), 89)
-        self.assertEqual(len(warnings), 48)
+        self.assertEqual(len(errors), 91)
+        self.assertEqual(len(warnings), 50)
         for line in lines:
             self.assertRegex(
                 line,
@@ -2667,8 +2671,11 @@ class TestFixtures(unittest.TestCase):
         # matching (issue #224) now reports, plus the three critical
         # CMD002 findings from the check_call/getoutput/
         # getstatusoutput fixture lines, plus the one critical CMD002
-        # finding from the issue #390 unguarded-command fixture line.
-        self.assertEqual(len(lines), 89)
+        # finding from the issue #390 unguarded-command fixture line,
+        # plus the two high ZIP001 findings on the EXTRACT001
+        # fully_trusted fixture lines; the count was already stale
+        # on main (89 actual vs 87 pinned).
+        self.assertEqual(len(lines), 91)
         self.assertFalse(any(l.startswith("::warning ") for l in lines))
 
     def test_severity_filters_whole_run(self):
@@ -28059,6 +28066,52 @@ class TestIssue1160LlmPlugin(unittest.TestCase):
             agent.explain_finding(dict(self.FINDING))
             self.assertEqual(urlopen.call_count, 1)
 
+
+
+class TestExtract001FullyTrusted(unittest.TestCase):
+    """EXTRACT001: filter='fully_trusted' explicitly disables
+    extraction sanitisation, so it fires like a missing filter;
+    a real filter ('data' / 'tar' / a callable / a variable),
+    including one wrapped onto a following line, stays silent."""
+
+    def test_fully_trusted_fires_and_real_filters_stay_silent(self):
+        cases = [
+            ("import tarfile\n"
+             "tarfile.open('a.tar').extractall('/tmp/out', "
+             "filter='fully_trusted')\n", 1),
+            ('tar.extractall("/tmp/out", filter="fully_trusted")\n', 1),
+            ("tar.extractall(\n"
+             "    '/tmp/out',\n"
+             "    filter='fully_trusted',\n"
+             ")\n", 1),
+            ("tar.extractall('/tmp/out', "
+             "filter=('fully_trusted'))\n", 1),
+            ("tar.extractall('/tmp/out')\n", 1),
+            ("tar.extractall('/tmp/out', filter='data')\n", 0),
+            ("tar.extractall(\n"
+             "    '/tmp/out',\n"
+             "    filter='data',\n"
+             ")\n", 0),
+            ("tar.extractall('/tmp/out', filter='tar')\n", 0),
+            ("tar.extractall('/tmp/out', "
+             "filter=tarfile.data_filter)\n", 0),
+            ("tar.extractall('/tmp/out', filter=chosen_filter)\n", 0),
+            ("# tar.extractall('/tmp/out', "
+             "filter='fully_trusted')\n", 0),
+            ('NOTE = "tar.extractall(filter=\'fully_trusted\')"\n', 0),
+        ]
+        for source, expected in cases:
+            with self.subTest(source=source), \
+                    tempfile.TemporaryDirectory() as directory:
+                path = os.path.join(directory, "app.py")
+                with open(path, "w", encoding="utf-8") as stream:
+                    stream.write(source)
+                _, findings = scan(path)
+                hits = [f for f in findings
+                        if f["rule_id"] == "EXTRACT001"]
+                self.assertEqual(len(hits), expected)
+                for hit in hits:
+                    self.assertEqual(hit["severity"], "medium")
 
 
 if __name__ == "__main__":
