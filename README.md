@@ -1023,6 +1023,14 @@ loophalt/
 **Dogfood rule:** every change must keep `python3 loophalt.py scan loophalt.py`
 clean (exit 0).
 
+## Sponsor / Support
+
+Loophalt is free and open source (MIT). If it saves you time, you can
+support its development through
+[Open Collective](https://opencollective.com/loophalt). Sponsorship goes
+toward CI, testing, documentation and maintainer time — keeping the
+scanner accurate, fast and free for everyone.
+
 ## License
 
 MIT — see `LICENSE`. Loophalt is free and non-commercial: no paid tiers, no telemetry, no usage restrictions beyond the MIT terms.
