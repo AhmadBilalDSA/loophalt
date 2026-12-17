@@ -17487,7 +17487,7 @@ def _csrf002_js(ctx):
 
 _CSRF002_CS_IGNORE = re.compile(
     r"\[\s*(?:[^\]]*,\s*)?(?:Microsoft\.AspNetCore\.Mvc\.)?"
-    r"IgnoreAntiforgeryToken(?:\s*\(\s*\))?\s*(?:,[^\]]*)?\]"
+    r"IgnoreAntiforgeryToken(?:Attribute)?(?:\s*\(\s*\))?\s*(?:,[^\]]*)?\]"
 )
 
 
@@ -32656,6 +32656,7 @@ CACHE_VERSION = _derive_cache_version()
 # Short names for the CWEs used above (MITRE titles, shortened).
 # Used for the SARIF taxa entries.
 _CWE_NAMES = {
+    "CWE-320": "Key Management Errors",
     "CWE-200": "Exposure of Sensitive Information to an "
                "Unauthorized Actor",
     "CWE-284": "Improper Access Control",

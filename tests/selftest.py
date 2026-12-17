@@ -2495,8 +2495,8 @@ class TestFixtures(unittest.TestCase):
         self.assertTrue(results, "SARIF has no results")
         self.assertTrue(all("ruleId" in r for r in results))
         # every rule carries full metadata, not just the ones that fired
-        self.assertEqual(len(rules), 140, "SARIF should list all 140 rules")
-        self.assertEqual(len({r["id"] for r in rules}), 140,
+        self.assertEqual(len(rules), 180, "SARIF should list all 180 rules")
+        self.assertEqual(len({r["id"] for r in rules}), 180,
                          "SARIF rule IDs must be unique")
         for rule in rules:
             with self.subTest(rule=rule["id"]):
@@ -2558,7 +2558,7 @@ class TestFixtures(unittest.TestCase):
         # the one medium TMO001 finding the issue #1078 gunicorn
         # fixture line adds, plus the one critical CMD002 finding from
         # the issue #390 unguarded-command fixture line.
-        self.assertEqual(len(lines), 131)
+        self.assertEqual(len(lines), 137)
         errors = [l for l in lines if l.startswith("::error ")]
         warnings = [l for l in lines if l.startswith("::warning ")]
         self.assertEqual(len(errors), 87)
@@ -2826,7 +2826,7 @@ class TestFixtures(unittest.TestCase):
         rules = sarif["runs"][0]["tool"]["driver"]["rules"]
         self.assertEqual(sarif["runs"][0]["results"], [])
         validate_sarif(sarif, self)
-        self.assertEqual(len(rules), 140)
+        self.assertEqual(len(rules), 180)
         self.assertTrue(all(
             r.get("fullDescription", {}).get("text", "").strip()
             and r.get("help", {}).get("text", "").strip()
@@ -3287,7 +3287,7 @@ class TestFixtures(unittest.TestCase):
             [sys.executable, SCANNER, "scan", "--rules", "."],
             capture_output=True, text=True, cwd=ROOT)
         self.assertEqual(proc.returncode, 0)
-        self.assertIn("140 rules total", proc.stdout)
+        self.assertIn("180 rules total", proc.stdout)
         total = re.search(r"\b(\d+) rules total\b", proc.stdout)
         self.assertIsNotNone(total, "--rules output has no rule count")
         with open(os.path.join(ROOT, "action.yml"), encoding="utf-8") as fh:
@@ -3628,8 +3628,8 @@ class TestFixtures(unittest.TestCase):
             capture_output=True, text=True, cwd=ROOT)
         self.assertEqual(proc.returncode, 0)
         ids = sorted(set(re.findall(r"\b[A-Z]+\d{3}\b", proc.stdout)))
-        self.assertEqual(len(ids), 140,
-                         "--rules should list 140 rule IDs")
+        self.assertEqual(len(ids), 180,
+                         "--rules should list 180 rule IDs")
         for rid in ids:
             with self.subTest(rule=rid):
                 proc = subprocess.run(
@@ -27562,7 +27562,7 @@ class TestIssue929Kub005RunAsRoot(unittest.TestCase):
         _code, findings = scan(os.path.join(FIX, "k8s_vuln.yaml"))
         hit_lines = {f["line"] for f in findings
                      if f["rule_id"] == "KUB005"}
-        self.assertEqual(hit_lines, {16, 17},
+        self.assertEqual(hit_lines, {18, 19},
                          "k8s_vuln.yaml: KUB005 fixture lines mismatch")
         _code, clean = scan(os.path.join(FIX, "k8s_clean.yaml"))
         self.assertEqual([f for f in clean if f["rule_id"] == "KUB005"], [],
