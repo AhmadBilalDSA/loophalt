@@ -1,0 +1,1 @@
+- **COOKIE001 (#1188)** detects Django `SESSION_COOKIE_SECURE` and `CSRF_COOKIE_SECURE` set to literal `False`, including annotated and multiline assignments, and ignores examples inside strings and computed values.
