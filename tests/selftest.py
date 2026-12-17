@@ -531,7 +531,7 @@ PINNED_MATRIX = {
     ("SSH001", "rs"), ("SSH001", "cs"), ("SSH001", "go"), ("SSH001", "js"), ("SSH001", "php"), ("SSH001", "rb"),
     ("SSRF001", "go"), ("SSRF001", "js"), ("SSRF001", "php"), ("SSRF001", "py"),
     ("SSRF001", "rb"), ("SSRF001", "cs"), ("SSRF001", "rs"), ("SSTI001", "cs"), ("SSTI001", "go"), ("SSTI001", "js"), ("SSTI001", "php"),
-    ("SSTI001", "py"), ("SSTI001", "rb"), ("SSTI001", "rs"), ("TF001", "tf"), ("TF002", "tf"), ("TF003", "tf"), ("TF004", "tf"), ("TF007", "tf"), ("TF012", "tf"), ("TF011", "tf"), ("TF016", "tf"), ("TF020", "tf"), ("TF021", "tf"), ("TF022", "tf"), ("TF024", "tf"),
+    ("SSTI001", "py"), ("SSTI001", "rb"), ("SSTI001", "rs"), ("TF001", "tf"), ("TF002", "tf"), ("TF003", "tf"), ("TF004", "tf"), ("TF007", "tf"), ("TF012", "tf"), ("TF011", "tf"), ("TF016", "tf"), ("TF020", "tf"), ("TF021", "tf"), ("TF022", "tf"), ("TF024", "tf"), ("TF025", "tf"),
     ("TIMEOUT001", "go"), ("TIMEOUT001", "js"), ("TIMEOUT001", "php"), ("TIMEOUT001", "py"), ("TIMEOUT001", "rb"), ("TIMEOUT001", "rs"), ("TLS001", "js"), ("TLS001", "php"), ("TLS001", "py"), ("TF005", "tf"), ("TF006", "tf"), ("TF010", "tf"), ("TF009", "tf"), ("TF013", "tf"), ("TF014", "tf"), ("TF019", "tf"), ("TF017", "tf"), ("TF018", "tf"), ("TF015", "tf"), ("TF023", "tf"), ("TF008", "tf"),
     ("TLS001", "rb"), ("TLS001", "rs"), ("TLS002", "cs"), ("TLS002", "go"), ("TLS002", "js"),
     ("TLS002", "php"), ("TLS002", "py"), ("TLS002", "rb"), ("TLS002", "rs"), ("TLS003", "js"),
@@ -3733,8 +3733,6 @@ class TestFixtures(unittest.TestCase):
             capture_output=True, text=True, cwd=ROOT)
         self.assertEqual(proc.returncode, 0)
         ids = sorted(set(re.findall(r"\b[A-Z]+\d{3}\b", proc.stdout)))
-        self.assertEqual(len(ids), 182,
-                         "--rules should list 182 rule IDs")
         self.assertEqual(len(ids), 183,
                          "--rules should list 183 rule IDs")
         for rid in ids:
