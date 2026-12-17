@@ -360,7 +360,7 @@ EXPECTED = {
     # path argument to a file sink counts as user-influenced there.
     "mktemp_vuln.js": {"PATH003", "PATH001"},
     "mktemp_vuln.php": {"PATH003", "PATH001"},
-    "tf_vuln.tf": {"SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", "TF001", "TF002", "TF003", "TF004", "TF007", "TF012", "TF011", "TF016", "TF020", "TF021", "TF022", "TF024", "TF005", "TF006", "TF010", "TF009", "TF013", "TF014", "TF019", "TF017", "TF018", "TF015", "TF023", "TF008"},
+    "tf_vuln.tf": {"SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", "TF001", "TF002", "TF003", "TF004", "TF007", "TF012", "TF011", "TF016", "TF020", "TF021", "TF022", "TF024", "TF025", "TF005", "TF006", "TF010", "TF009", "TF013", "TF014", "TF019", "TF017", "TF018", "TF015", "TF023", "TF008"},
     "k8s_vuln.yaml": {"KUB016", "KUB006", "KUB007", "KUB001", "KUB002", "KUB003", "KUB004", "SEC001", "SEC002", "SEC003", "SEC004", "SEC005", "SEC006", "KUB018", "KUB019", "KUB020", "KUB005", "KUB009", "KUB011", "KUB010", "KUB012", "KUB015", "KUB013", "KUB014", "KUB017", "KUB008"},
     "go_vuln.go": {"SEC006", "SEC001", "SEC002", "SEC005", "SQLI003", "CMD003", "CRY003", "CRY004", "RAND003",
                    "TLS004", "TLS002", "REDOS001", "LOG001", "LOG002", "XSS005", "AUTH001",

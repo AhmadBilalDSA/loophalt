@@ -30621,6 +30621,75 @@ def rule_TF024(ctx):
             auth_base = None
     return out
 
+def rule_TF025(ctx):
+    if ctx.lang != "tf":
+        return []
+    out = []
+    priv_pat = re.compile(r'\bprivileged_mode\s*=\s*true\b')
+    depth = 0
+    resource_base = None
+    env_base = None
+    for i, line in _iac_lines(ctx):
+        code = re.sub(r'"(?:\\.|[^"\\])*"', '""', line)
+        code = re.sub(r"'(?:\\.|[^'\\])+'", "''", code)
+        code = re.split(r"#|//", code, 1)[0]
+        if resource_base is None:
+            m = re.search(
+                r'^\s*resource\s+"aws_codebuild_project"'
+                r'\s+"[^"]+"\s*\{', line)
+            if m:
+                resource_base = depth
+        if resource_base is not None and env_base is None:
+            m = re.search(r"\benvironment\s*\{", code)
+            if m:
+                before = code[:m.start()]
+            elif re.search(
+                    r'\bdynamic\s+"environment"\s*\{', line):
+                before = code.rsplit("{", 1)[0]
+            else:
+                before = None
+            if before is not None:
+                env_base = (depth + before.count("{")
+                            - before.count("}"))
+        if resource_base is not None and env_base is not None:
+            m = priv_pat.search(line)
+            if m:
+                prefix = line[:m.start()]
+                in_string = False
+                commented = False
+                pos = 0
+                while pos < len(prefix):
+                    char = prefix[pos]
+                    if in_string:
+                        if char == "\\":
+                            pos += 1
+                        elif char == '"':
+                            in_string = False
+                    elif char == '"':
+                        in_string = True
+                    elif char == "#" or prefix[pos:pos + 2] == "//":
+                        commented = True
+                        break
+                    pos += 1
+                if not in_string and not commented:
+                    out.append(ctx.hit(
+                        "TF025", "high",
+                        "AWS CodeBuild project runs with privileged_mode = true", i,
+                        "AWS CodeBuild with privileged_mode = true runs the "
+                        "build container with Docker-daemon-level privilege. "
+                        "A compromised build step or dependency has a much "
+                        "shorter path to the build host and to every "
+                        "credential the build role can reach.",
+                        "Keep privileged_mode off unless the build genuinely "
+                        "runs Docker-in-Docker, and scope the build role "
+                        "down when it must stay on."))
+        depth += code.count("{") - code.count("}")
+        if env_base is not None and depth <= env_base:
+            env_base = None
+        if resource_base is not None and depth <= resource_base:
+            resource_base = None
+            env_base = None
+    return out
 
 def rule_TF006(ctx):
     """EKS cluster with a public API endpoint."""
@@ -32691,6 +32760,7 @@ RULES = [
     ("TF021", ("tf",), rule_TF021),
     ("TF022", ("tf",), rule_TF022),
     ("TF024", ("tf",), rule_TF024),
+    ("TF025", ("tf",), rule_TF025),
     ("TF005", ("tf",), rule_TF005),
     ("TF006", ("tf",), rule_TF006),
     ("TF010", ("tf",), rule_TF010),
@@ -32781,7 +32851,7 @@ RULE_CWE = {
     # wildcard IAM (CWE-284), privileged containers (CWE-250),
     # unpinned images (CWE-829).
     "TF001": "CWE-732", "TF002": "CWE-200", "TF003": "CWE-311",
-    "TF004": "CWE-284", "TF007": "CWE-306", "TF012": "CWE-200", "TF011": "CWE-284", "TF016": "CWE-311", "KUB001": "CWE-250", "KUB002": "CWE-250", "TF020": "CWE-200", "TF021": "CWE-319", "TF022": "CWE-200", "TF024": "CWE-200", "TF010": "CWE-320", "TF009": "CWE-918", "TF013": "CWE-778", "TF014": "CWE-200", "TF019": "CWE-732", "TF017": "CWE-311", "TF018": "CWE-200", "TF015": "CWE-284", "TF023": "CWE-311",
+    "TF004": "CWE-284", "TF007": "CWE-306", "TF012": "CWE-200", "TF011": "CWE-284", "TF016": "CWE-311", "KUB001": "CWE-250", "KUB002": "CWE-250", "TF020": "CWE-200", "TF021": "CWE-319", "TF022": "CWE-200", "TF024": "CWE-200", "TF025": "CWE-250", "TF010": "CWE-320", "TF009": "CWE-918", "TF013": "CWE-778", "TF014": "CWE-200", "TF019": "CWE-732", "TF017": "CWE-311", "TF018": "CWE-200", "TF015": "CWE-284", "TF023": "CWE-311",
     "KUB003": "CWE-200", "KUB004": "CWE-829", "KUB007": "CWE-693", "KUB006": "CWE-250",
     "KUB016": "CWE-250", "KUB018": "CWE-250", "KUB019": "CWE-250", "KUB020": "CWE-250", "TF005": "CWE-200", "KUB005": "CWE-250",
     "TF006": "CWE-200",
