@@ -32780,6 +32780,7 @@ _CWE_NAMES = {
     "CWE-329": "Generation of Predictable IV with CBC Mode",
     "CWE-338": "Use of Cryptographically Weak Pseudo-Random Number "
                "Generator (PRNG)",
+    "CWE-345": "Insufficient Verification of Data Authenticity",
     "CWE-346": "Origin Validation Error",
     "CWE-347": "Improper Verification of Cryptographic Signature",
     "CWE-352": "Cross-Site Request Forgery (CSRF)",
