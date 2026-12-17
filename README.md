@@ -603,7 +603,7 @@ That writes one object per rule with `id`, `languages`, `severity`,
 | <a name="rule-kub015"></a>KUB015 | high | Kubernetes: `windowsOptions.hostProcess: true` runs the container as a host process |
 | <a name="rule-kub013"></a>KUB013 | medium | Kubernetes: pod shares its process namespace between containers (`shareProcessNamespace: true`) |
 | <a name="rule-kub014"></a>KUB014 | high | Kubernetes AppArmor profile is Unconfined |
-| <a name="rule-ws001"></a>WS001 | high | Go gorilla/websocket `CheckOrigin` unconditionally returns `true` — any website can open an authenticated WebSocket with the victim's cookies (cross-site WebSocket hijacking); an Origin allowlist and the same-origin default stay silent |
+| <a name="rule-ws001"></a>WS001 | high | Go gorilla/websocket `CheckOrigin` unconditionally returns `true`, or Rails ActionCable `disable_request_forgery_protection = true` — any website can open an authenticated WebSocket with the victim's cookies (cross-site WebSocket hijacking); an Origin allowlist and the same-origin default stay silent |
 | <a name="rule-gha001"></a>GHA001 | high | GitHub Actions: `pull_request_target` workflow checks out the pull request head (`ref: ${{ github.event.pull_request.head.sha }}` / `github.head_ref`), running untrusted PR code with a write token |
 | <a name="rule-gha002"></a>GHA002 | high | GitHub Actions: untrusted `${{ github.event.* }}` / `github.head_ref` interpolated directly into a `run:` script (script injection; pass via `env:` instead) |
 | <a name="rule-kub017"></a>KUB017 | high | Kubernetes `seLinuxOptions` type `spc_t` / `unconfined_t` disables SELinux confinement |

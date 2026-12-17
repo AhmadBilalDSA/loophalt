@@ -23945,6 +23945,20 @@ _WS001_FIX = ("Compare r.Header.Get(\"Origin\") against an allowlist of "
               "exact trusted origins and return false for anything "
               "else, or drop CheckOrigin entirely to keep gorilla's "
               "same-origin default.")
+# Ruby (issue #1185): ActionCable's origin check is on by default;
+# disable_request_forgery_protection = true turns it off entirely.
+# Only the literal true fires — false, an allowed_request_origins
+# allowlist, and commented-out lines stay silent.
+_WS001_RB_WHY = ("ActionCable's disable_request_forgery_protection = true "
+                 "turns off the WebSocket origin check entirely, so any "
+                 "website can open an authenticated ActionCable "
+                 "connection with the victim's cookies (cross-site "
+                 "WebSocket hijacking).")
+_WS001_RB_FIX = ("Keep request forgery protection on and set "
+                 "config.action_cable.allowed_request_origins to the "
+                 "exact trusted origins instead.")
+_WS001_RB = re.compile(
+    r"\bdisable_request_forgery_protection\s*=\s*true\b")
 # Inline field / assignment: CheckOrigin: func(r *http.Request) bool {
 # (also .CheckOrigin = func ...). The result type may be a bare bool
 # or a named result (ok bool); gorilla requires the bool either way.
@@ -24035,7 +24049,16 @@ def _ws001_hit_lines(ctx):
 
 
 def rule_WS001(ctx):
-    """Go gorilla/websocket CheckOrigin returning true for any origin."""
+    """WebSocket origin check disabled: Go gorilla/websocket
+    CheckOrigin returning true for any origin, or Rails ActionCable
+    disable_request_forgery_protection = true (issue #1185)."""
+    if ctx.lang == "rb":
+        return [ctx.hit(
+            "WS001", "high",
+            "ActionCable allows any origin (forgery protection disabled)",
+            i, _WS001_RB_WHY, _WS001_RB_FIX)
+            for i, line in enumerate(ctx.lines, 1)
+            if _WS001_RB.search(_code_line(line, "rb"))]
     return [ctx.hit(
         "WS001", "high",
         "WebSocket CheckOrigin allows any origin", i,
@@ -32590,7 +32613,7 @@ RULES = [
     ("KUB015", ("yaml",), rule_KUB015),
     ("KUB013", ("yaml",), rule_KUB013),
     ("KUB014", ("yaml",), rule_KUB014),
-    ("WS001", ("go",), rule_WS001),
+    ("WS001", ("go", "rb"), rule_WS001),
     ("GHA001", ("yaml",), rule_GHA001),
     ("GHA002", ("yaml",), rule_GHA002),
     ("KUB017", ("yaml",), rule_KUB017),

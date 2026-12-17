@@ -468,3 +468,10 @@ worker_processes 4
 timeout 30 # TMO001-safe: finite worker timeout
 preload_app true
 # timeout 0 in a comment must stay silent (TMO001-safe)
+
+# --- Issue #1185: WS001-safe ActionCable origin allowlist (Ruby) ---
+Rails.application.configure do
+  config.action_cable.allowed_request_origins = ["https://app.example.com"] # WS001-safe: allowlist
+  config.action_cable.disable_request_forgery_protection = false # WS001-safe: protection on
+  # config.action_cable.disable_request_forgery_protection = true # WS001-safe: commented out
+end
