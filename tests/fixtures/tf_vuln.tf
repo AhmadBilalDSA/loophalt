@@ -263,3 +263,11 @@ resource "aws_instance" "web" {
     encrypted   = false
   }
 }
+
+resource "aws_codebuild_project" "vuln_privileged" {
+  name = "vuln-build"
+
+  environment {
+    privileged_mode = true
+  }
+}

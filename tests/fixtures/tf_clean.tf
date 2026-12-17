@@ -332,3 +332,11 @@ resource "aws_instance" "web" {
   }
   user_data = "encrypted = false"
 }
+
+resource "aws_codebuild_project" "clean_unprivileged" {
+  name = "clean-build"
+
+  environment {
+    privileged_mode = false
+  }
+}
