@@ -27562,11 +27562,70 @@ class TestIssue929Kub005RunAsRoot(unittest.TestCase):
         _code, findings = scan(os.path.join(FIX, "k8s_vuln.yaml"))
         hit_lines = {f["line"] for f in findings
                      if f["rule_id"] == "KUB005"}
-        self.assertEqual(hit_lines, {18, 19},
+        self.assertEqual(hit_lines, {18, 19, 77},
                          "k8s_vuln.yaml: KUB005 fixture lines mismatch")
         _code, clean = scan(os.path.join(FIX, "k8s_clean.yaml"))
         self.assertEqual([f for f in clean if f["rule_id"] == "KUB005"], [],
                          "k8s_clean.yaml: KUB005 must stay silent")
+
+
+class TestKubernetesRunAsRootValues(unittest.TestCase):
+    """KUB005 judges the parsed YAML value, not the raw line: the
+    unsafe pair in a trailing comment, quoted as a string, or inside
+    a text block stays silent (as KUB001-KUB003 already behaved),
+    while block, flow and wrapped-flow settings still fire."""
+
+    def _kub005_lines(self, source):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "pod.yaml")
+            with open(path, "w", encoding="utf-8") as stream:
+                stream.write(source)
+            _, findings = scan(path)
+        return sorted(f["line"] for f in findings
+                      if f["rule_id"] == "KUB005")
+
+    def test_real_settings_fire(self):
+        cases = [
+            ("securityContext:\n  runAsUser: 0\n", [2]),
+            ("securityContext:\n  runAsNonRoot: false\n", [2]),
+            # YAML boolean spellings and anchor/tag prefixes.
+            ("securityContext:\n  runAsNonRoot: False\n"
+             "  runAsUser: &root 0\n", [2, 3]),
+            ("securityContext:\n  runAsNonRoot: !!bool FALSE\n", [2]),
+            # Flow form, including wrapped across lines; one hit per
+            # line even when both settings share it.
+            ("securityContext: {runAsUser: 0, runAsNonRoot: false}\n",
+             [1]),
+            ("securityContext: {\n  runAsUser: 0,\n"
+             "  runAsNonRoot: false\n}\n", [2, 3]),
+            # A real setting with a trailing comment still fires.
+            ("securityContext:\n  runAsUser: 0 # needed\n", [2]),
+        ]
+        for source, expected in cases:
+            with self.subTest(source=source):
+                self.assertEqual(self._kub005_lines(source), expected)
+
+    def test_mentions_stay_silent(self):
+        cases = [
+            "securityContext:\n"
+            "  runAsUser: 10001 # runAsUser: 0 was removed\n",
+            "securityContext:\n"
+            "  runAsNonRoot: true # runAsNonRoot: false was removed\n",
+            "# runAsUser: 0\n# runAsNonRoot: false\n",
+            'note: "runAsUser: 0"\n',
+            "other: 'runAsNonRoot: false'\n",
+            'note: {text: "runAsUser: 0"}\n',
+            "data:\n  pod.yaml: |\n    securityContext:\n"
+            "      runAsUser: 0\n      runAsNonRoot: false\n",
+            # Quoted scalars are strings, not the integer/boolean.
+            'securityContext:\n  runAsUser: "0"\n'
+            '  runAsNonRoot: "false"\n',
+            "securityContext:\n  runAsUser: 10001\n"
+            "  runAsNonRoot: true\n",
+        ]
+        for source in cases:
+            with self.subTest(source=source):
+                self.assertEqual(self._kub005_lines(source), [])
 
 
 class TestKestrelDisabledTimeouts(unittest.TestCase):

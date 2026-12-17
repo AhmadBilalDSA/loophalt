@@ -113,3 +113,16 @@ data:
 volumes:
   - name: data
     emptyDir: {}
+
+# KUB005: the unsafe pair in a trailing comment, quoted as a string
+# value, or inside a text block is not a setting — silent.
+securityContext:
+  runAsUser: 10001 # runAsUser: 0 was removed
+  runAsNonRoot: true # runAsNonRoot: false was removed
+note: "runAsUser: 0"
+other: 'runAsNonRoot: false'
+data:
+  pod.yaml: |
+    securityContext:
+      runAsUser: 0
+      runAsNonRoot: false

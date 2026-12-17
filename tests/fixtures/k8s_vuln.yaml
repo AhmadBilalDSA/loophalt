@@ -73,3 +73,5 @@ volumes:
   - name: host
     hostPath:
       path: /
+# KUB005 flow form must keep firing.
+securityContext: {runAsUser: 0, runAsNonRoot: false}
