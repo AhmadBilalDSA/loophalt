@@ -585,3 +585,11 @@ graphql_view = GraphQLView.as_view(
     schema=schema,
     graphiql=True,
 )  # GQL002 (multiline registration)
+
+# --- EXTRACT001: filter='fully_trusted' disables sanitisation ---
+import tarfile
+tarfile.open('a.tar').extractall('/tmp/out', filter='fully_trusted')  # EXTRACT001
+tarfile.open('b.tar').extractall(
+    '/tmp/out',
+    filter="fully_trusted",
+)  # EXTRACT001 (multiline registration)
