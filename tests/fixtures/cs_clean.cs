@@ -351,6 +351,16 @@ public void SetStaticHeader(HttpResponse Response)
     // Response.Headers.Add("X-User", userInput); // CRLF001-safe: commented out
 }
 
+// --- Issue #851: ASSERT001-safe internal invariants (C#) ---
+public void CheckInvariants(List<int> items, string name)
+{
+    Debug.Assert(items.Count > 0); // ASSERT001-safe: internal invariant
+    Trace.Assert(name != null); // ASSERT001-safe: internal invariant
+    Debug.Assert(items.Count > 0, "user list must not be empty"); // ASSERT001-safe: keyword only in message
+    // Debug.Assert(currentUser.IsAdmin); // ASSERT001-safe: commented out
+    var sample = "Debug.Assert(currentUser.IsAdmin)"; // ASSERT001-safe: string
+    if (!currentUser.IsAdmin) { throw new UnauthorizedAccessException(); }
+
 public bool CheckTokenSafe(string providedToken, string storedToken, string apiKey, string storedKey, string name)
 {
     if (CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(providedToken), Encoding.UTF8.GetBytes(storedToken))) { return true; } // CMP001-safe: constant-time compare
@@ -486,6 +496,41 @@ public IResult GenericProblem()
     {
         Console.Error.WriteLine(ex.ToString()); // ERR001-safe: logged server-side only
         return Results.Problem("Something went wrong"); // ERR001-safe: generic message
+// --- Issue #844: MASS001-safe model binding (C#) ---
+[Route("api/users")]
+public class SafeUsersController : ControllerBase
+{
+    private readonly AppDbContext _db;
+    public SafeUsersController(AppDbContext db) { _db = db; }
+
+    // DTO: only the permitted fields are bound.
+    [HttpPost]
+    public IActionResult Create(CreateUserDto dto)
+    {
+        var user = new User { Name = dto.Name, Email = dto.Email };
+        _db.Users.Add(user);
+        _db.SaveChanges();
+        return Ok(user);
+    }
+
+    // [Bind(Include = ...)] narrows the bound properties.
+    [HttpPost("bound")]
+    public IActionResult CreateBound([Bind(Include = "Name,Email")] User user)
+    {
+        _db.Users.Add(user);
+        _db.SaveChanges();
+        return Ok(user);
+    }
+
+    // Explicit-field assignment: the entity is built by hand, so the
+    // bound parameter itself never reaches the sink.
+    [HttpPost("explicit")]
+    public IActionResult CreateExplicit(User user)
+    {
+        var entity = new User { Name = user.Name, Email = user.Email };
+        _db.Users.Add(entity);
+        _db.SaveChanges();
+        return Ok(entity);
     }
 }
 // Issue #468 clean: token validated on the action
@@ -573,4 +618,59 @@ public void ConfigureCorsAllowlist(CorsPolicyBuilder policy)
 {
     policy.WithOrigins("https://app.example.com").AllowAnyHeader(); // CORS001-safe
     policy.AllowAnyMethod(); // CORS001-safe: no wildcard origin
+}
+
+// --- Issue #972: CSRF002-safe ASP.NET Core antiforgery validation stays on ---
+[AutoValidateAntiforgeryToken]
+public class SafeTransferController : Controller
+{
+    [ValidateAntiForgeryToken]
+    [HttpPost]
+    public IActionResult Transfer() { return Ok(); }
+
+    // [IgnoreAntiforgeryToken] // CSRF002-safe: commented out
+    public IActionResult Note() { var s = "[IgnoreAntiforgeryToken]"; return Ok(s); }
+}
+
+// --- Issue #972: CSRF002 C# safe counterparts (must stay silent) ---
+[ValidateAntiForgeryToken]
+[HttpPost]
+public IActionResult TransferSafe() { MoveMoney(); return Ok(); }
+
+// --- Issue #1136: SES001-safe ASP.NET Core logins (must stay silent) ---
+public class SesSafeAccountController : Controller
+{
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public IActionResult Login(LoginModel model)
+    {
+        if (CheckPassword(model)) {
+            HttpContext.Session.Clear(); // SES001-safe: cleared before the identity write
+            HttpContext.Session.SetString("user_id", model.Id.ToString());
+            return RedirectToAction("Home");
+        }
+        return View();
+    }
+
+    [HttpPost]
+    public IActionResult AddToCart(string item)
+    {
+        HttpContext.Session.SetString("cart", item); // SES001-safe: non-identity key
+        HttpContext.Session["theme"] = "dark"; // SES001-safe: non-identity key
+        return Ok();
+    }
+
+    [HttpPost]
+    public IActionResult Logout()
+    {
+        HttpContext.Session["user_id"] = null; // SES001-safe: logout clears the identity
+        HttpContext.Session.Clear();
+        return RedirectToAction("Home");
+    }
+
+    // HttpContext.Session.SetString("user_id", "1"); // SES001-safe: commented out
+    public string Example()
+    {
+        return "HttpContext.Session.SetString(\"user_id\", id)"; // SES001-safe: named only in a string
+    }
 }

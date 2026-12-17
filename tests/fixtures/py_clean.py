@@ -118,6 +118,13 @@ from werkzeug.utils import secure_filename
 
 cfg = yaml.safe_load(text)  # DESER001-safe
 cfg2 = yaml.load(text, Loader=yaml.SafeLoader)  # DESER001-safe
+import torch
+import joblib
+import numpy
+
+model = torch.load("model.pt")  # DESER001-safe
+clf = joblib.load("clf.pkl")  # DESER001-safe
+arr = numpy.load(open("data.npy", "rb"), allow_pickle=False)  # DESER001-safe
 
 
 def unzip(zf, dest):
@@ -254,6 +261,21 @@ import importlib
 
 mod_json = importlib.import_module("json")  # EVAL006-safe: literal module name
 mod_os = __import__("os")  # EVAL006-safe: literal module name
+
+
+# --- Issue #308: GQL001 safe forms (must stay silent) ---
+from gql import gql, Client
+
+
+def gql_user_safe(request):
+    uid = request.args.get('uid')
+    query = gql('query ($id: ID!) { user(id: $id) { name } }')
+    return client.execute(query, {"id": uid})  # GQL001-safe: parameterised
+
+
+def gql_user_lit():
+    query = gql('query { user(id: 1) { name } }')
+    return client.execute(query)  # GQL001-safe: literal document
 
 # --- Issue #484: CRY007 safe counterparts (must stay silent) ---
 import bcrypt
@@ -439,3 +461,11 @@ def run_allowed(user):
     if user not in ("ls", "pwd"):
         raise SystemExit("command not allowed")
     os.system(user)  # CMD002-safe: membership guard exits on anything else
+
+# --- Issue #1140: GQL002-safe GraphQLView registrations ---
+app.add_url_rule('/graphql', view_func=GraphQLView.as_view('graphql', schema=schema, graphiql=False))
+urlpatterns = [path('graphql/', GraphQLView.as_view(schema=schema))]
+debug_view = GraphQLView.as_view('graphql', schema=schema, graphiql=app.debug)
+django_view = GraphQLView.as_view(graphiql=settings.DEBUG)
+# GraphQLView.as_view('graphql', schema=schema, graphiql=True)
+GRAPHIQL_NOTE = "GraphQLView.as_view(graphiql=True) would ship the IDE"

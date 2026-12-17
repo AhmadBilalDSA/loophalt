@@ -1,4 +1,5 @@
 # Clean Kubernetes fixture — no IaC rule may fire.
+# runAsUser: 0
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -6,6 +7,9 @@ metadata:
 spec:
   template:
     spec:
+      automountServiceAccountToken: false
+      shareProcessNamespace: false
+      # shareProcessNamespace: true
       containers:
         - name: web
           image: nginx:1.25.4
@@ -13,19 +17,27 @@ spec:
             privileged: false
             allowPrivilegeEscalation: false
             runAsNonRoot: true
+            runAsUser: 10001
         - name: sidecar
           image: myapp@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
 
 securityContext:
   seccompProfile:
     type: RuntimeDefault
+  appArmorProfile:
+    type: RuntimeDefault
   capabilities:
     add: ["NET_BIND_SERVICE"]
   runAsUser: 1000
   runAsGroup: 1000
   fsGroup: 2000
+  windowsOptions:
+    runAsUserName: ContainerUser
 # runAsGroup: 0
 note: "runAsGroup: 0"
+# windowsOptions:
+#   runAsUserName: ContainerAdministrator
+note: "windowsOptions: runAsUserName: ContainerAdministrator"
 # KUB001-KUB003: the unsafe pair in a trailing comment, quoted as a
 # string value, or inside a text block is not a setting — silent.
 securityContext:
@@ -37,3 +49,67 @@ other: 'hostPID: true'
 script: |
   privileged: true
   hostNetwork: true
+# KUB019: hostUsers false / commented / ConfigMap data mention stay silent.
+hostUsers: false
+# hostUsers: true
+data:
+  pod.yaml: |
+    hostUsers: true
+note2: "hostUsers: true"
+
+# KUB020: HostToContainer / None, a commented-out line, and the
+# setting named only in a ConfigMap data: string stay silent.
+volumeMounts:
+  - name: data
+    mountPath: /data
+    mountPropagation: HostToContainer
+  - name: cache
+    mountPath: /cache
+    mountPropagation: None
+# mountPropagation: Bidirectional
+kind: ConfigMap
+data:
+  note: "mountPropagation: Bidirectional"
+  script: |
+    mountPropagation: Bidirectional
+
+# KUB011 clean: no hostPort
+ports:
+  - containerPort: 8080
+  procMount: Default
+  windowsOptions:
+    hostProcess: false
+    # hostProcess: true
+note: "windowsOptions: hostProcess: true"
+  seLinuxOptions:
+    type: container_t
+
+# KUB017-safe (issue #1114): the unsafe types only as commented-out
+# text and inside a ConfigMap data: string — both must stay silent.
+# securityContext:
+#   seLinuxOptions:
+#     type: spc_t
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: example
+data:
+  example: |
+    securityContext:
+      seLinuxOptions:
+        type: unconfined_t
+
+# KUB008-safe (issue #1017): hostPath only as ConfigMap text / comment,
+# and a real volume that is not hostPath, must stay silent.
+# hostPath:
+#   path: /
+kind: ConfigMap
+data:
+  example.yaml: |
+    volumes:
+      - name: host
+        hostPath:
+          path: /
+volumes:
+  - name: data
+    emptyDir: {}

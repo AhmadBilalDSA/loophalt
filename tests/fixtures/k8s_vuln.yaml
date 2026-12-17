@@ -1,4 +1,4 @@
-# Vulnerable Kubernetes fixture — KUB001..KUB004 must each fire.
+# Vulnerable Kubernetes fixture — KUB001..KUB005 must each fire.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -7,12 +7,16 @@ spec:
   template:
     spec:
       hostNetwork: true
+      automountServiceAccountToken: true
+      shareProcessNamespace: true
       containers:
         - name: web
           image: nginx
           securityContext:
             privileged: true
             allowPrivilegeEscalation: true
+            runAsUser: 0
+            runAsNonRoot: false
         - name: sidecar
           image: myapp:latest
 # SEC002 (issue #485): a manifest with a literal password
@@ -29,11 +33,43 @@ service:
 securityContext:
   seccompProfile:
     type: Unconfined
+  appArmorProfile:
+    type: Unconfined
   capabilities:
     add: ["SYS_ADMIN"]
   runAsUser: 1000
   runAsGroup: 0
   fsGroup: 0
+  windowsOptions:
+    runAsUserName: ContainerAdministrator
 # KUB001-KUB003 flow form must keep firing.
 securityContext: {privileged: true, allowPrivilegeEscalation: true}
 spec: {hostIPC: true}
+# KUB019: hostUsers opts out of user-namespace isolation (block + flow).
+hostUsers: true
+spec: {hostUsers: true}
+
+# KUB020: Bidirectional mount propagation, block and flow form.
+volumeMounts:
+  - name: host
+    mountPath: /host
+    mountPropagation: Bidirectional
+volumeMounts: [{name: host, mountPath: /host, mountPropagation: Bidirectional}]
+
+# KUB011
+ports:
+  - containerPort: 8080
+    hostPort: 8080
+  securityContext:
+    readOnlyRootFilesystem: false
+    procMount: Unmasked
+  windowsOptions:
+    hostProcess: true
+  seLinuxOptions:
+    type: spc_t
+
+# KUB008 (issue #1017): hostPath volume mounts the node root
+volumes:
+  - name: host
+    hostPath:
+      path: /

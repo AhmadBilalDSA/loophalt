@@ -32,7 +32,11 @@ import (
 	"regexp"
 	texttemplate "text/template"
 	"go.mongodb.org/mongo-driver/bson"
+	"github.com/go-ldap/ldap/v3"
+	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/gorilla/websocket"
 	"github.com/reiver/go-telnet" // CLEAR001: cleartext Telnet client (issue #497)
 )
 
@@ -506,6 +510,16 @@ func dispHandler(w http.ResponseWriter, r *http.Request) {
 	v.MethodByName(name).Call(nil)                    // DISP001
 	m, _ := reflect.TypeOf(dispSvc{}).MethodByName(action) // DISP001
 	_ = m
+
+// --- Issue #715: XPATH001 ported to Go (antchfx) ---
+func queryXML(w http.ResponseWriter, r *http.Request) {
+	username := r.URL.Query().Get("user") // tainted
+	doc, _ := xmlquery.LoadURL("https://example.com/users.xml")
+	_ = xmlquery.Query(doc, "//user[name='"+username+"']") // XPATH001 (concat)
+	_ = xmlquery.QueryAll(doc, username) // XPATH001 (tainted var)
+	expr, _ := xpath.Compile("//user[name='" + username + "']") // XPATH001 (concat)
+	_ = expr
+	_ = xmlquery.Query(doc, "//user[name='alice']") // silent (literal)
 }
 
 // Post-quantum migration: quantum-vulnerable crypto
@@ -540,4 +554,76 @@ func fetchWithoutTimeout() {
 	req, _ := http.NewRequest("GET", "https://api.example.com/data", nil) // TIMEOUT001
 	client := &http.Client{} // TIMEOUT001 (no Timeout field)
 	_, _ = client.Do(req) // TIMEOUT001
+}
+
+// --- Issue #84: LDAP001 Go port ---
+func searchUser(w http.ResponseWriter, r *http.Request, conn *ldap.Conn) {
+	username := r.URL.Query().Get("u") // tainted
+	filter := fmt.Sprintf("(uid=%s)", username)
+	req, _ := ldap.NewSearchRequest("dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, filter, []string{"dn"}, nil) // LDAP001
+	_, _ = conn.Search(req)
+	_ = req
+}
+
+// SSH001: SSH host-key verification disabled
+var sshCfg = ssh.ClientConfig{HostKeyCallback: ssh.InsecureIgnoreHostKey}
+// BIND001: service bound to all interfaces (issue #583)
+func bindAllInterfaces() {
+	log.Fatal(http.ListenAndServe("0.0.0.0:8080", nil)) // BIND001
+}
+
+// --- Issue #1080: WS001 — WebSocket CheckOrigin always returns true ---
+var wsUpgraderAnyOrigin = websocket.Upgrader{
+	CheckOrigin: func(r *http.Request) bool { return true }, // WS001
+}
+
+var wsUpgraderAnyOriginMulti = websocket.Upgrader{
+	CheckOrigin: func(r *http.Request) bool { // WS001
+		return true
+	},
+}
+
+func wsAllowAnyOrigin(r *http.Request) bool { return true }
+
+var wsUpgraderNamed = websocket.Upgrader{CheckOrigin: wsAllowAnyOrigin} // WS001
+
+func wsAssignAnyOrigin() {
+	u := websocket.Upgrader{}
+	u.CheckOrigin = func(r *http.Request) bool { return true } // WS001
+	_ = u
+}
+
+// --- Issue #1010: SES001 Go port — gorilla/sessions login without
+// session-ID rotation (identity written into the existing session) ---
+func sesLoginGo(w http.ResponseWriter, r *http.Request) {
+	session, _ := store.Get(r, "session")
+	session.Values["user_id"] = user.ID // SES001
+	session.Save(r, w)
+}
+
+func sesLoginGoUserID(w http.ResponseWriter, r *http.Request) {
+	sess, _ := store.Get(r, "session")
+	sess.Values["userID"] = user.ID // SES001
+	sess.Save(r, w)
+}
+
+func sesLoginGoAuthenticated(w http.ResponseWriter, r *http.Request) {
+	session, _ := store.Get(r, "session")
+	session.Values["authenticated"] = true // SES001
+	session.Save(r, w)
+}
+
+// --- Issue #965: PATH003 Go port — predictable temp path, no O_EXCL ---
+func predictableTempPath(data []byte) {
+	p := filepath.Join(os.TempDir(), fmt.Sprintf("up-%d", rand.Int())) // PATH003
+	_ = os.WriteFile(p, data, 0644)
+	q := fmt.Sprintf("/tmp/report-%d", os.Getpid()) // PATH003
+	f, _ := os.Create(q)
+	_ = f
+	_ = os.WriteFile("/tmp/fixed-upload.txt", data, 0644) // PATH003
+}
+
+func deserGoGob(r *http.Request) {
+	var v interface{}
+	gob.NewDecoder(r.Body).Decode(&v) // DESER001
 }

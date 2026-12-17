@@ -340,6 +340,29 @@ import ftplib
 
 ftp = ftplib.FTP('ftp.example.com')  # CLEAR001
 
+# --- Issue #308: GQL001 — GraphQL query built from user input ---
+from gql import gql, Client
+
+
+@app.route('/gql-user')
+def gql_user():
+    uid = request.args.get('uid')  # tainted
+    query = gql(f'query {{ user(id: "{uid}") {{ name }} }}')  # GQL001 (f-string query)
+    return client.execute(query)  # GQL001 (tainted document)
+
+
+@app.route('/gql-user-safe')
+def gql_user_safe():
+    uid = request.args.get('uid')  # tainted
+    query = gql('query ($id: ID!) { user(id: $id) { name } }')
+    return client.execute(query, {"id": uid})  # clean — parameterised
+
+
+@app.route('/gql-user-lit')
+def gql_user_lit():
+    query = gql('query { user(id: 1) { name } }')
+    return client.execute(query)  # clean — literal document
+
 # --- Issue #484: CRY007 weak bcrypt/argon2 cost factor ---
 import bcrypt
 import argon2
@@ -551,3 +574,14 @@ def serve():
 def run_unguarded(user):
     if user in ("ls", "pwd"):
         os.system(user)  # CMD002 (value can still be anything else)
+# BIND001: service bound to all interfaces (issue #583)
+app.run(host="0.0.0.0", port=5000)  # BIND001
+
+# --- Issue #1140: GQL002 GraphQLView graphiql=True ---
+app.add_url_rule('/graphql', view_func=GraphQLView.as_view('graphql', schema=schema, graphiql=True))  # GQL002
+urlpatterns = [path('graphql/', GraphQLView.as_view(graphiql=True))]  # GQL002
+graphql_view = GraphQLView.as_view(
+    'graphql',
+    schema=schema,
+    graphiql=True,
+)  # GQL002 (multiline registration)

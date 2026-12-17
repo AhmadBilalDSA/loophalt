@@ -1,0 +1,20 @@
+# Clean GitHub Actions fixture (issue #931) — no GHA rule may fire:
+# a plain pull_request trigger may check out the PR head, and
+# untrusted values reach the shell through env:, not ${{ }} in run:.
+# The commented-out forms below must stay silent too.
+name: ci
+on: pull_request
+# on: pull_request_target
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      # - run: echo "${{ github.event.issue.title }}"
+      - name: title via the environment
+        env:
+          TITLE: ${{ github.event.issue.title }}
+          BRANCH: ${{ github.head_ref }}
+        run: echo "$TITLE $BRANCH"

@@ -31,8 +31,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/go-ldap/ldap/v3"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/gorilla/csrf"
+	"github.com/gorilla/websocket"
 )
 
 var db *sql.DB
@@ -557,4 +559,97 @@ func fetchWithContextTimeout(ctx context.Context) {
 	defer cancel()
 	req, _ := http.NewRequestWithContext(ctx, "GET", "https://api.example.com/data", nil)
 	_ = req
+}
+
+// --- Issue #84: LDAP001-safe Go counterparts ---
+func searchUserSafe(w http.ResponseWriter, r *http.Request, conn *ldap.Conn) {
+	username := r.URL.Query().Get("u") // tainted
+	safe := ldap.EscapeFilter(username)
+	filter := fmt.Sprintf("(uid=%s)", safe)
+	req, _ := ldap.NewSearchRequest("dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, filter, []string{"dn"}, nil) // LDAP001-safe: escaped
+	_, _ = conn.Search(req)
+	_ = req
+}
+
+func searchUserStatic(conn *ldap.Conn) {
+	req, _ := ldap.NewSearchRequest("dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid=admin)", []string{"dn"}, nil) // LDAP001-safe: static filter
+	_, _ = conn.Search(req)
+	_ = req
+}
+
+// SSH001-safe: pinned host key stays silent
+var sshCfgOk = ssh.ClientConfig{HostKeyCallback: ssh.FixedHostKey(hostKey)}
+
+// --- Issue #1080: WS001-safe — allowlist / default origin checks ---
+var wsUpgraderAllowlist = websocket.Upgrader{
+	CheckOrigin: func(r *http.Request) bool {
+		return r.Header.Get("Origin") == "https://app.example.com"
+	},
+}
+
+var wsUpgraderAllowlistIf = websocket.Upgrader{
+	CheckOrigin: func(r *http.Request) bool {
+		if r.Header.Get("Origin") == "https://app.example.com" {
+			return true
+		}
+		return false
+	},
+}
+
+// No CheckOrigin: gorilla's same-origin default applies.
+var wsUpgraderDefault = websocket.Upgrader{}
+
+// CheckOrigin: func(r *http.Request) bool { return true } (commented out)
+var wsCheckOriginNote = "CheckOrigin: func(r *http.Request) bool { return true }"
+var wsCheckOriginRaw = `
+CheckOrigin: func(r *http.Request) bool { return true }
+`
+
+// --- Issue #1010: SES001 Go port — a fresh session, a deleted old
+// session, a non-identity write and an unsaved identity stay silent ---
+func sesLoginFreshGo(w http.ResponseWriter, r *http.Request) {
+	session, _ := store.New(r, "session")
+	session.Values["user_id"] = user.ID
+	session.Save(r, w)
+}
+
+func sesLoginRotateGo(w http.ResponseWriter, r *http.Request) {
+	old, _ := store.Get(r, "session")
+	old.Options.MaxAge = -1
+	old.Save(r, w)
+	session, _ := store.New(r, "session")
+	session.Values["user_id"] = user.ID
+	session.Save(r, w)
+}
+
+func sesThemeGo(w http.ResponseWriter, r *http.Request) {
+	session, _ := store.Get(r, "session")
+	session.Values["theme"] = "dark"
+	session.Save(r, w)
+}
+
+func sesUnsavedGo(w http.ResponseWriter, r *http.Request) {
+	session, _ := store.Get(r, "session")
+	session.Values["uid"] = user.ID
+	_ = session
+}
+
+// --- Issue #965: PATH003 Go port — atomic temp creation stays silent ---
+func safeTempPath(data []byte) error {
+	f, err := os.CreateTemp("", "up-*")
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	if _, err := f.Write(data); err != nil {
+		return err
+	}
+	p := filepath.Join(os.TempDir(), "fixed-excl.txt")
+	g, err := os.OpenFile(p, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0644)
+	if err != nil {
+		return err
+	}
+	defer g.Close()
+	// os.WriteFile(filepath.Join(os.TempDir(), "commented.txt"), data, 0644)
+	return nil
 }

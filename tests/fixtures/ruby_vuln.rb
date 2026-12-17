@@ -71,6 +71,14 @@ cipher2 = OpenSSL::Cipher.new('rc4') # CRY003 (RC4 cipher name)
 cipher3 = OpenSSL::Cipher::DES.new # CRY003 (DES class)
 cipher4 = OpenSSL::Cipher::RC4.new # CRY003 (RC4 class)
 
+cipher = OpenSSL::Cipher.new('aes-256-cbc')
+cipher.iv = "\0" * 16 # CRY005 (zero IV into CBC)
+cipher.iv = "\x00" * cipher.iv_len # CRY005 (zero IV, iv_len form)
+zero_iv = "\0" * 16
+cipher.iv = zero_iv # CRY005 (tracked zero IV variable)
+des_cipher = OpenSSL::Cipher.new('des-ede3-cbc') # CRY005 (DES cipher)
+OpenSSL::Cipher::DES.new # CRY005 (DES cipher class)
+
 @user = User.new(params[:user]) # MASS001 (raw params)
 @account.update(params[:account]) # MASS001
 User.create(params[:user]) # MASS001
@@ -246,6 +254,20 @@ re_tainted = Regexp.new(pat) # REDOS002 (tainted var)
 re_compiled = Regexp.compile(params[:q]) # REDOS002 (compile)
 re_concat = Regexp.new("prefix" + params[:q]) # REDOS002 (concatenation)
 re_interp = Regexp.new("prefix#{params[:q]}") # REDOS002 (interpolation)
+
+# A native library loaded from a user-controlled path runs arbitrary
+# code in-process (LIB001).
+require 'fiddle'
+lib_path = params[:path] # tainted
+lib = Fiddle.dlopen(lib_path) # LIB001 (tainted var)
+lib_direct = Fiddle.dlopen(params[:path]) # LIB001 (direct source)
+handle = Fiddle::Handle.new(params[:path]) # LIB001 (Handle.new)
+lib_interp = Fiddle.dlopen("lib/#{params[:name]}.so") # LIB001 (interpolation)
+lib_concat = Fiddle.dlopen("lib/" + params[:name]) # LIB001 (concatenation)
+lib_multi = Fiddle.dlopen( # LIB001 (multi-line call)
+  params[:path]
+)
+lib_cmd = Fiddle.dlopen params[:path] # LIB001 (command-style, no parens)
 
 # Live credentials written to logs (LOG001).
 Rails.logger.info("login #{params[:password]}") # LOG001 (interpolated source)
@@ -472,7 +494,6 @@ raw(xss005_bio) # XSS005 (tainted var) # XSS007
 raw(params[:name]) # XSS005 (direct source) # XSS007
 params[:comment].html_safe # XSS005 (direct source) # XSS007
 "<p>#{params[:name]}</p>".html_safe # XSS005 (interpolation) # XSS007
-
 # --- Issue #854: Rails controller sets weak security headers (HDR002) ---
 # An HSTS max-age below one year, a CSP with 'unsafe-inline', and an
 # X-Frame-Options value other than DENY / SAMEORIGIN.
@@ -540,3 +561,21 @@ rexml_doc4 = REXML::Document.new( # XXE001 (multi-line)
 JWT.decode(token, nil, false) # JWT001 (nil key, verification off)
 JWT.decode(token, key, false) # JWT001 (third argument false)
 JWT.decode(token, nil, true) # JWT001 (nil key leaves nothing to verify)
+
+# SSH001: SSH host-key verification disabled
+Net::SSH.start(host, user, verify_host_key: false)
+
+# NOTE (issue #356): the HDR001 Rails entrypoint cannot live in this
+# file — these header-name strings silence HDR001's file-wide
+# heuristic by design, so its entrypoint lives in hdr001_vuln.rb.
+
+# --- Issue #919: DOS001 unbounded request body read ---
+post '/up' do
+  data = request.body.read
+  data.length.to_s
+end
+
+# --- Issue #1137: Unicorn timeout 0 disables the worker timeout ---
+worker_processes 4
+timeout 0 # TMO001 (worker timeout disabled)
+preload_app true

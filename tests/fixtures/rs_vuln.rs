@@ -419,6 +419,27 @@ fn zero_iv_and_ecb(key: &GenericArray<u8, U16>) {
     let _c6 = ecb::Encryptor::<Aes256>::new(&key.into()); // CRY005
     let _c7 = Ecb::<Aes256, U16>::new(&key.into()); // CRY005
     let _ = (_c1, _c2, _c3, _c4, _c5, _c6, _c7);
+// UPL001 (issue #710): axum multipart upload saved with no type check.
+async fn upload_axum(mut multipart: Multipart) {
+    while let Some(field) = multipart.next_field().await.unwrap() {
+        let bytes = field.bytes().await.unwrap();
+        tokio::fs::write(format!("uploads/{}", field.file_name().unwrap()), bytes).await.unwrap(); // UPL001
+    }
+}
+
+// UPL001 (issue #710): actix-web Multipart payload streamed to disk,
+// no type check. Only the first unvalidated upload in a file is
+// reported, so this sink line carries no marker (see upload_axum).
+async fn upload_actix(mut payload: Multipart) {
+    while let Some(item) = payload.next().await {
+        let mut field = item.unwrap();
+        let filename = field.content_disposition().get_filename().unwrap_or("upload").to_string();
+        let mut f = tokio::fs::File::create(format!("uploads/{filename}")).await.unwrap();
+        while let Some(chunk) = field.next().await {
+            f.write_all(&chunk.unwrap()).await.unwrap();
+        }
+    }
+}
 }
 
 // MASS001 (issue #915): axum/actix Json<Model> bound straight from
@@ -577,4 +598,117 @@ fn disp001_dispatch(req: Request, handlers: &Handlers) {
 // without cycle_id() first, so the pre-login session ID survives.
 async fn login(session: Session, user: User) {
     session.insert("user_id", user.id).await.unwrap(); // SES001
+}
+
+// CRLF001 (issue #834): user input written into a response header —
+// the issue's actix-web insert_header extractor case, an axum
+// HeaderMap insert via HeaderValue::from_str, and an append_header
+// format! build.
+fn header_from_query(q: web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    HttpResponse::Ok()
+        .insert_header(("X-Next", q.get("next").unwrap().as_str())) // CRLF001
+        .finish()
+}
+
+fn header_from_args(headers: &mut HeaderMap) {
+    let next = std::env::args().nth(1).unwrap();
+    headers.insert("x-next", HeaderValue::from_str(&next).unwrap()); // CRLF001
+    let _r = HttpResponse::Ok()
+        .append_header(("X-User", format!("hi {}", next))) // CRLF001
+        .finish();
+}
+
+// rhai Engine eval / run / compile on dynamic input (issue #914).
+fn eval_user_script(engine: &rhai::Engine, code: String) {
+    let _a = engine.eval::<i64>(&code).unwrap(); // EVAL001 (issue example: param script)
+    let _b = engine.run(&code).unwrap(); // EVAL001 (run on a param)
+    let _c = engine.compile(&code).unwrap(); // EVAL001 (compile on a param)
+    let _d = engine.eval_expression::<i64>(&code).unwrap(); // EVAL001 (eval_expression on a param)
+    let tainted = std::env::args().nth(15).unwrap(); // tainted
+    let _e = engine.eval::<String>(&tainted).unwrap(); // EVAL001 (tainted var)
+    let _f = engine.eval::<i64>(&format!("1 + {}", tainted)).unwrap(); // EVAL001 (format!)
+    let script = format!("1 + {}", tainted); // formatted
+    let _g = engine.eval::<i64>(&script).unwrap(); // EVAL001 (formatted var)
+    let _h = engine.eval::<i64>(&("1 + ".to_string() + &tainted)).unwrap(); // EVAL001 (concat)
+    let _i = engine.eval::<i64>(&std::env::args().nth(16).unwrap()).unwrap(); // EVAL001 (direct source)
+    let _j = engine.eval::<i64>( // EVAL001 (multiline call)
+        &code,
+    ).unwrap();
+    let _k = engine.eval::<i64>(&code.as_str()).unwrap(); // EVAL001 (as_str view)
+    let _l = rhai::Engine::new().eval::<i64>(&code).unwrap(); // EVAL001 (inline Engine::new chain)
+    let _m = engine.eval::<i64>("40 + 2").unwrap(); // safe: literal script
+    let _n = engine.eval::<i64>(r#"40 + 2"#).unwrap(); // safe: raw-string literal script
+    let fixed = "40 + 2";
+    let _o = engine.eval::<i64>(&fixed).unwrap(); // safe: variable holding a literal
+    let _p = engine.eval::<i64>(&format!("40 + 2")).unwrap(); // safe: format! with no interpolation
+    let _ = (_a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p);
+}
+
+fn eval_on_owned_engine() {
+    use rhai::Engine;
+    let mut engine = Engine::new();
+    let code = std::env::args().nth(17).unwrap(); // tainted
+    let _a = engine.eval::<i64>(&code).unwrap(); // EVAL001 (owned Engine::new var)
+    let _b = engine.eval::<i64>("40 + 2").unwrap(); // safe: literal script
+    let _ = (_a, _b);
+}
+
+fn assert001_rust() {
+    debug_assert!(account.owner == user.id); // ASSERT001
+    debug_assert_eq!(user.role, "admin"); // ASSERT001
+    debug_assert_ne!(token, ""); // ASSERT001
+    debug_assert!(request.is_authenticated()); // ASSERT001
+    debug_assert!(session.user_id == user.id); // ASSERT001
+    debug_assert!(req.headers.contains_key("authorization")); // ASSERT001
+    debug_assert!(is_admin(user)); // ASSERT001
+}
+
+// Issue #836: REDOS002 ported to Rust — Regex::new / RegexBuilder::new /
+// RegexSet::new built from user input.
+fn redos002_rust() {
+    use regex::{Regex, RegexBuilder, RegexSet};
+    let pat = std::env::args().nth(15).unwrap(); // tainted
+    let _re1 = Regex::new(pat).unwrap(); // REDOS002
+    let _re2 = Regex::new(&pat).unwrap(); // REDOS002
+    let _re3 = Regex::new(pat.as_str()).unwrap(); // REDOS002
+    let _re4 = RegexBuilder::new(&pat).build().unwrap(); // REDOS002
+    let _re5 = RegexSet::new(&[&pat]).unwrap(); // REDOS002
+    let _re6 = Regex::new(&format!("^{}$", pat)).unwrap(); // REDOS002
+    let _re7 = Regex::new(&std::env::args().nth(16).unwrap()).unwrap(); // REDOS002
+    let _re8 = Regex::new(&("prefix".to_string() + &pat)).unwrap(); // REDOS002
+}
+
+// Issue #921: axum::body::to_bytes with usize::MAX removes axum's
+// 2 MB default body limit and buffers the whole body in memory.
+async fn unbounded_body_read(body: axum::body::Body) {
+    let bytes = axum::body::to_bytes(body, usize::MAX).await.unwrap(); // DOS001
+    let _ = bytes;
+}
+
+async fn unbounded_body_read_bare(body: axum::body::Body) {
+    let bytes = to_bytes(body, std::usize::MAX).await.unwrap(); // DOS001
+    let _ = bytes;
+}
+
+async fn unbounded_body_read_multiline(body: axum::body::Body) {
+    let bytes = axum::body::to_bytes( // DOS001
+        body,
+        usize::MAX,
+    )
+    .await
+    .unwrap();
+    let _ = bytes;
+}
+
+// CMP001 (issue #694): secrets compared with == instead of ct_eq.
+fn check_token(provided_token: &str, stored_token: &str) -> bool {
+    provided_token == stored_token // CMP001
+}
+
+fn check_api_key(api_key: &str, expected_key: &str) -> bool {
+    api_key.as_bytes() == expected_key.as_bytes() // CMP001
+}
+
+fn check_password(password: &str, stored: &str) -> bool {
+    password == stored // CMP001
 }

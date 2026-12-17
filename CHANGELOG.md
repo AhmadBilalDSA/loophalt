@@ -4,7 +4,34 @@ All notable changes to Loophalt (formerly Loophole) are documented here.
 
 ## Unreleased
 
+### Fixed
+
+- **TF002 now sees multi-line and IPv6 CIDR lists** — a world-open
+  ingress range on its own line of a multi-line `cidr_blocks` list
+  (the shape `terraform fmt` produces) was silently missed, as were
+  `ipv6_cidr_blocks = ["::/0"]`, `cidr_ipv6 = "::/0"` and the
+  standalone `aws_vpc_security_group_ingress_rule` resource. The rule
+  now follows an unclosed list to its `]`, recognises both IPv6 keys,
+  and fires on the entry line. Open egress (multi-line and IPv6), a
+  route table's `destination_cidr_block`, restricted ranges and a
+  trailing comment mentioning the old open range stay silent.
+  Terraform fixtures extended and covered by selftest;
+  `CACHE_VERSION` 225 (210–224 assigned to queued PRs ahead of it).
+
 ### Added
+
+- **CSRF002 ported to Go (fixes #1135)** — a handler calling
+  gorilla/csrf's `csrf.UnsafeSkipCheck(r)` now fires CSRF002 (medium,
+  CWE-352): the call marks the request so the `csrf.Protect`
+  middleware skips anti-CSRF token validation entirely for that
+  handler, so a malicious page can make a logged-in victim's browser
+  POST to it. Normal `csrf.Protect` / `csrf.Token` use, a
+  commented-out call and the name inside a string stay silent. The
+  vulnerable case lives in its own `go_gorilla_csrf_vuln.go` fixture
+  because naming gorilla/csrf inside `go_vuln.go` silences CSRF001's
+  file-level heuristic there; the clean half is
+  `go_gorilla_csrf_clean.go`. Fixtures, `REFERENCE.md` and the README
+  rule table updated.
 
 - **PATH003 ported to Rust (fixes #968)** — a temp-dir path (`env::temp_dir()` or a `/tmp/` literal) built from `process::id()`, rand, time or a fixed name and written via `fs::write`, `File::create` or `OpenOptions` without `create_new(true)` now fires PATH003 (high, CWE-377): the name is guessable, so a local attacker can pre-create a symlink at that path and redirect the write. The build may sit in a variable (tracked forward in file order, so a reassignment to a safe value clears it), arrive across `+=` statements, or sit inline in the sink call. `tempfile::NamedTempFile`/`tempdir()`, `OpenOptions` with `create_new(true)`, a name built from an unknown (e.g. crypto-random) suffix, a build with no write, and commented-out or quoted sink text stay silent. Rust fixtures extended and covered by selftest; `scan --rules` lists PATH003 with `py,js,php,rs`; `CACHE_VERSION` 209.
 
@@ -271,6 +298,20 @@ All notable changes to Loophalt (formerly Loophole) are documented here.
   fixtures extended and covered by selftest; `scan --rules` lists
   HDR002 with `js,py,go,php,rb`; `CACHE_VERSION` 101.
 
+- **LIB001 ported to Ruby (fixes #925)** — `Fiddle.dlopen(...)` /
+  `Fiddle::Handle.new(...)` now fire LIB001 (high, CWE-829) when
+  the path argument is user-controlled (a direct `params` source, a
+  tainted variable, `#{...}` interpolation, concatenation, a
+  multi-line call or a command-style call without parens), mirroring
+  the Python `ctypes.CDLL` branch: `Fiddle.dlopen` loads a shared
+  library and runs its initialisers in-process, so a user-chosen
+  path is arbitrary native code execution. A literal path
+  (`Fiddle.dlopen('libm.so.6')`), a literal-valued variable,
+  single-quoted `'#{...}'` (no interpolation), a commented-out call
+  and a sink named inside a string stay silent. Ruby fixtures
+  extended and covered by selftest; `scan --rules` lists LIB001
+  with `py,php,js,rb`; `CACHE_VERSION` 187.
+
 - **CLEAR001 ported to Rust (fixes #840)** — `FtpStream::connect(...)`
   (the `ftp` / `suppaftp` crates, including fully-qualified
   `suppaftp::FtpStream::connect(...)`) now fires CLEAR001 (medium,
@@ -444,8 +485,34 @@ All notable changes to Loophalt (formerly Loophole) are documented here.
   `--fix-dry` suggests the TLS 1.2 pin. Rust fixtures extended and
   covered by selftest; `scan --rules` lists TLS002 with
   `js,py,go,php,rb,cs,rs`; `CACHE_VERSION` 75.
+- **MASS001 ported to C# (fixes #844)** — a controller action taking
+  an entity type and passing it straight to an EF `Add` / `AddRange` /
+  `Update` / `UpdateRange` / `Attach` in the same method now fires
+  MASS001 (high, CWE-915): ASP.NET Core model binding fills every
+  posted field of the parameter, so a posted `IsAdmin=true` lands on
+  the entity and into the database. A dedicated DTO / input-model
+  parameter, a `[Bind(Include = ...)]` parameter, explicit-field
+  construction, a sink named only in a comment and a non-action method
+  stay silent, as does a sink call split across lines still firing on
+  its first line. C# fixtures extended and covered by selftest;
+  `scan --rules` lists MASS001 with `rb,py,go,cs`;
+  `CACHE_VERSION` 193.
 
 - **SES001: PHP session fixation via session_id() with user-controlled input (fixes #720)** — `session_id($_GET['PHPSESSID'])`, a tainted variable, or a concatenated superglobal now fires SES001 (medium, CWE-384). A literal argument, the bare `session_id()` getter, and `session_regenerate_id(true)` stay silent, as do method/static calls and sinks named only in a comment or a string. PHP fixtures extended and covered by selftest; `scan --rules` lists SES001 with `php`; `CACHE_VERSION` 79.
+
+- **REDOS002 ported to Rust (fixes #836)** — `Regex::new` /
+  `RegexBuilder::new` / `RegexSet::new` now fire REDOS002 (high,
+  CWE-1333) when the pattern is built from user input — a tainted
+  variable (by value, by reference, or via `.as_str()`), a request
+  source used directly, a `format!()` build, string concatenation,
+  or an axum/actix extractor parameter. A fixed literal pattern
+  stays silent (plain, raw, hashed-raw and byte strings), as does
+  input wrapped in `regex::escape()` (the Rust analogue of
+  `re.escape()`), a `format!()` with a literal template, a sink
+  named only in a comment or a string, and a bare helper parameter
+  with no tainted call site. Rust fixtures extended and covered by
+  selftest; `scan --rules` lists REDOS002 with `rs`;
+  `CACHE_VERSION` 76.
 
 - **XSS005 ported to Python (fixes #849)** — `Markup(tainted)` /
   `markupsafe.Markup(...)` / `jinja2.Markup(...)` / `flask.Markup(...)`
@@ -702,6 +769,23 @@ All notable changes to Loophalt (formerly Loophole) are documented here.
   debugger calls stay silent. Ruby fixtures extended and covered by
   selftest; `scan --rules` lists DBG001 with `rb`;
   `CACHE_VERSION` 43.
+- **HDR001 ported to Ruby (fixes #356)** — a Rails entrypoint
+  (`config.ru` running the app, or `config/application.rb`
+  defining it via `class Application < Rails::Application`) with no
+  security-header protection anywhere now fires HDR001 (medium) once,
+  at the entrypoint line. The secure_headers gem, a
+  `config.action_dispatch.default_headers` config, `config.force_ssl
+  = true`, or middleware setting a baseline header (CSP /
+  X-Frame-Options / X-Content-Type-Options / HSTS) silences it, as
+  does a file that only mentions `Rails.application` without
+  starting or defining the app. The entrypoint fixture lives in
+  `hdr001_vuln.rb` (a dedicated file: `ruby_vuln.rb` also carries
+  HDR002's weak-header lines, whose header names silence HDR001's
+  file-wide heuristic by design); Ruby fixtures extended and covered
+  by selftest; `scan --rules` lists HDR001 with `rb`;
+  `CACHE_VERSION` 207. (Maintainer assigned v164 for this
+  port, but upstream main had already reached v206, so HDR001
+  takes v207 to keep `CACHE_VERSION` monotonic.)
 
 - **HDR001 ported to C# (fixes #467)** — a minimal-API ASP.NET Core
   app (`WebApplication.CreateBuilder` / `Create` / `new

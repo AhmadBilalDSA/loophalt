@@ -282,6 +282,21 @@ window.postMessage({ token: token }, '*'); // MSG001
 // --- Issue #497: CLEAR001 cleartext FTP (was Ruby-only) ---
 const ftp = require('ftp'); // CLEAR001
 
+// --- Issue #308: GQL001 — GraphQL query built from user input ---
+const { gql } = require('graphql-tag');
+const { graphql } = require('graphql');
+
+app.get('/gql-user', (req, res) => {
+  const userId = req.query.id;
+  const userQuery = gql`query { user(id: ${userId}) { name } }`; // GQL001
+  client.execute(userQuery, { id: userId }); // GQL001 (tainted document)
+  graphql(schema, `query { user(id: ${userId}) { name } }`); // GQL001 (template query arg)
+  const litQuery = gql`query { user(id: 1) { name } }`;
+  const paramQuery = gql`query ($id: ID!) { user(id: $id) { name } }`;
+  client.execute(paramQuery, { id: userId }); // clean — parameterised
+  client.execute(litQuery); // clean — literal document
+});
+
 // --- Issue #484: CRY007 weak bcrypt cost factor ---
 const weakHash = bcrypt.hash(password, 4); // CRY007
 
@@ -365,3 +380,55 @@ window.postMessage({ type: 'auth', token: token }, '*'); // MSG001
 frame.contentWindow.postMessage(buildMessage('auth', token), '*'); // MSG001
 frame.contentWindow.postMessage({ type: 'auth', token: token }, '*', [port]); // MSG001
 window.postMessage({ type: 'auth', token: token }, { targetOrigin: '*' }); // MSG001
+
+// --- Issue #1138: MASS001 Mongoose mass assignment ---
+app.post('/users', async (req, res) => {
+  const newUser = new User(req.body); // MASS001
+  await newUser.save();
+  await User.findByIdAndUpdate(req.params.id, req.body); // MASS001
+  res.json(newUser);
+});
+
+// SSH001: SSH host-key verification disabled
+var sshCfg = { StrictHostKeyChecking: "no" };
+// BIND001: service bound to all interfaces (issue #583)
+app.listen(3000, "0.0.0.0"); // BIND001
+// --- Issue #969: ASSERT001 console.assert() as auth validation ---
+app.get('/admin', (req, res) => {
+  console.assert(req.user && req.user.isAdmin, 'admin only'); // ASSERT001
+  console.assert(session.role === 'admin'); // ASSERT001
+  res.send(secret);
+});
+
+// --- Issue #845: DISP001 JS dynamic dispatch ---
+const dispHandlers = { a: () => {}, b: () => {} };
+app.get('/run', (req, res) => {
+  const op = req.query.op;
+  dispHandlers[op](); // DISP001 (tainted index)
+  dispHandlers[req.query.op](); // DISP001 (direct source)
+  dispHandlers[op].call(null); // DISP001 (.call)
+  res.send('ok');
+});
+
+// --- Issue #1011: CSRF002 — csurf configured to skip state-changing methods ---
+const csurf = require('csurf');
+app.use(csurf({ ignoreMethods: ['GET', 'POST', 'PUT', 'DELETE'] })); // CSRF002
+const { doubleCsrf } = require('csrf-csrf');
+const csrfProtection1011 = doubleCsrf({ ignoredMethods: ['GET', 'PATCH'] }); // CSRF002
+
+// --- Issue #1139: WS002 ws verifyClient accepts every origin ---
+const { WebSocketServer } = require('ws');
+const wssAny = new WebSocketServer({ port: 8080, verifyClient: () => true }); // WS002
+const wssFn = new WebSocketServer({ port: 8081, verifyClient: function () { return true; } }); // WS002
+const wssCb = new WebSocketServer({ port: 8082, verifyClient: (info, cb) => cb(true) }); // WS002
+
+// --- Issue #964: SES001 Express login without session regeneration ---
+app.post('/login', (req, res) => {
+  req.session.userId = req.body.userId; // SES001
+  res.redirect('/');
+});
+function handleLogin(req, res) {
+  req.session.userId = req.body.userId; // SES001
+  res.redirect('/');
+}
+app.post('/login', handleLogin);

@@ -1,0 +1,1 @@
+- **TF017: ElastiCache encryption disabled (fixes #1067)** — `transit_encryption_enabled = false` and `at_rest_encryption_enabled = false` on an `aws_elasticache_replication_group` now fire TF017 (medium, CWE-311); `true` values, commented-out lines and the pattern named only in a string stay silent. Fixtures in tf_vuln.tf / tf_clean.tf plus a dedicated selftest case.

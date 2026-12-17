@@ -250,3 +250,12 @@ $profile->fill($request->all()); // MASS001
 $account->update(request()->all()); // MASS001
 $rawInput = $request->all();
 $member = Member::create($rawInput); // MASS001 (tainted variable)
+
+<?php // SSH001: SSH host-key verification disabled
+$sshOptions = 'StrictHostKeyChecking=no'; // SSH001
+
+// BIND001: service bound to all interfaces (issue #583)
+$s = stream_socket_server('tcp://0.0.0.0:8000'); // BIND001
+// --- Issue #918: DOS001 unbounded php://input read (no CONTENT_LENGTH check) ---
+$rawBody = file_get_contents('php://input'); // DOS001
+$allBody = fread(fopen('php://input', 'r'), PHP_INT_MAX); // DOS001

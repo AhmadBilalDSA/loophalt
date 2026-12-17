@@ -51,6 +51,12 @@ cipher = OpenSSL::Cipher.new('aes-256-gcm')
 cipher2 = OpenSSL::Cipher::AES256.new
 otp = SecureRandom.random_number(1_000_000)
 
+# A fresh random IV per message stays clean (CRY005).
+cipher = OpenSSL::Cipher.new('aes-256-cbc')
+cipher.iv = SecureRandom.random_bytes(16)
+random_iv = OpenSSL::Random.random_bytes(cipher.iv_len)
+cipher.iv = random_iv
+
 # verified JWT with a real key and a pinned algorithm is safe
 claims = JWT.decode(token, key, true, algorithm: 'HS256')
 example = "JWT.decode(token, nil, false, algorithm: 'none')"
@@ -181,6 +187,16 @@ Regexp.new("^abc$") # safe: literal pattern
 Regexp.compile("^\\d+$") # safe: literal pattern
 Regexp.new(Regexp.escape(params[:q])) # safe: escaped input
 # Regexp.new(params[:q]) in a comment must stay silent
+
+# Fixed library paths stay clean (LIB001).
+require 'fiddle'
+Fiddle.dlopen('libm.so.6') # safe: literal path
+Fiddle::Handle.new('libm.so.6') # safe: literal path
+fixed_lib = 'libm.so.6'
+Fiddle.dlopen(fixed_lib) # safe: literal var
+Fiddle.dlopen('lib/#{name}.so') # safe: single quotes, no interpolation
+# Fiddle.dlopen(params[:path]) in a comment must stay silent
+example = "Fiddle.dlopen(params[:path])" # safe: sink named inside a string
 
 # Logging ordinary values stays clean (LOG001).
 Rails.logger.info("user #{user.id} signed in") # safe: user id only
@@ -365,7 +381,6 @@ raw(escape(params[:name])) # safe: escaped first
 escape(params[:name]).html_safe # safe: escaped first
 # raw(params[:x]) in a comment must stay silent
 example = "raw(params[:x])" # safe: sink named inside a string
-
 # --- Issue #854: strong security-header values stay silent (HDR002-safe) ---
 class HeadersController < ApplicationController
   before_action :set_headers
@@ -426,3 +441,30 @@ example = "Nokogiri::XML(xml, nil, nil, Nokogiri::XML::ParseOptions::NOENT)" # s
 # --- Issue #211: JWT.decode with a key verifies the signature ---
 JWT.decode(token, key) # JWT001-safe: key given, verification on
 JWT.decode(token, key, true, algorithm: 'HS256') # JWT001-safe
+
+# SSH001-safe: host-key verification on stays silent
+Net::SSH.start(host, user, verify_host_key: true)
+# --- Issue #356: Rails app with security headers configured (HDR001-safe) ---
+# force_ssl (HSTS) plus default headers silence the rule.
+config.force_ssl = true
+config.action_dispatch.default_headers = {
+  'X-Frame-Options' => 'SAMEORIGIN',
+  'X-Content-Type-Options' => 'nosniff'
+}
+
+# --- Issue #919: DOS001 bounded request body reads (must stay silent) ---
+post '/up-safe' do
+  data = request.body.read(1024 * 1024)
+  data.to_s.length.to_s
+end
+
+post '/up-guarded' do
+  halt 413 if request.content_length.to_i > 1024 * 1024
+  request.body.read
+end
+
+# --- Issue #1137: a finite Unicorn timeout stays silent (TMO001-safe) ---
+worker_processes 4
+timeout 30 # TMO001-safe: finite worker timeout
+preload_app true
+# timeout 0 in a comment must stay silent (TMO001-safe)

@@ -18,7 +18,7 @@ This project is tested with BrowserStack.
 **Loophalt** is a zero-dependency static security scanner that finds the holes
 in your code — hardcoded secrets, SQL injection, XSS, command injection, weak
 crypto and more — across **JavaScript/TypeScript, Python, Go, PHP, Ruby, Rust, C#
-and Dockerfiles, plus Terraform and Kubernetes manifests**. 140 rules, taint tracking, SARIF output — one Python file, no dependencies, no network calls.
+and Dockerfiles, plus Terraform and Kubernetes manifests**. 181 rules, taint tracking, SARIF output — one Python file, no dependencies, no network calls.
 It also explains *why* each finding matters, suggests a fix, and can print
 mechanical fix suggestions as diffs without ever touching your files.
 
@@ -415,7 +415,7 @@ Loophalt found 3 issue(s): 1 critical, 2 high, 0 medium
   (no shell). Never concatenate input into a command string.
 ```
 
-## Rules (139)
+## Rules (140)
 The catalogue is also available as JSON — the same fields
 `scan --explain` shows — so docs and tooling need not maintain the
 list by hand:
@@ -434,8 +434,6 @@ That writes one object per rule with `id`, `languages`, `severity`,
 | <a name="rule-sec003"></a>SEC003 | critical | Private key material in source |
 | <a name="rule-sec004"></a>SEC004 | high | AWS access key ID (`AKIA…`) |
 | <a name="rule-sec005"></a>SEC005 | medium | High-entropy secret-like string (Shannon entropy) |
-| <a name="rule-sec006"></a>SEC006 | critical | Credential in a known provider token format (GitHub `ghp_`/`github_pat_`, GitLab `glpat-`, Stripe `sk_live_`, Slack `xox*`, Google `AIza`, database URIs with embedded passwords) — documentation placeholders stay silent |
-| <a name="rule-sec007"></a>SEC007 | medium | Credential in a URL query string (`?api_key=` / `?token=` / `?password=` passed to `requests.*` / `httpx.*` / `fetch` / `axios` / `Net::HTTP.*` / `HTTParty.*` / `RestClient.*` / `Faraday.*` / `URI.open` / Go `http.Get` / `http.NewRequest` / `client.Do` / `HttpClient.*` / `HttpRequestMessage` / PHP `curl_init` / `file_get_contents` / `fopen` on a URL) — header and POST-body credentials stay silent |
 | <a name="rule-sqli001"></a>SQLI001 | high | SQL string building — JS/TS (`"…"+`, template literals) |
 | <a name="rule-sqli002"></a>SQLI002 | high | SQL string building — Python (f-strings, `%`, `.format`); also Django `.raw()`/`.extra()` and SQLAlchemy `text()` |
 | <a name="rule-sqli003"></a>SQLI003 | high | SQL string building — Go (`fmt.Sprintf`, concat) |
@@ -454,10 +452,10 @@ That writes one object per rule with `id`, `languages`, `severity`,
 | <a name="rule-cmd005"></a>CMD005 | critical | Ruby `system`/backticks/`exec`/`Open3` with interpolated or tainted command (critical) or dynamic command of unknown origin (high) |
 | <a name="rule-cmd006"></a>CMD006 | critical | C# `Process.Start` / `ProcessStartInfo` with user-controlled input, especially `cmd.exe /c` / `powershell` (critical for a shell, high for a tainted argument) |
 | <a name="rule-cmd007"></a>CMD007 | critical | Rust `Command::new("sh").arg("-c", …)` with tainted input (critical) / tainted program or argument (high) |
-| <a name="rule-cmd008"></a>CMD008 | critical | Ruby `open("\|…")` / `Kernel.open("\|…")` pipe command execution or dynamic `open()` with tainted input |
-| <a name="rule-path001"></a>PATH001 | high | File operation on user-influenced path (JS/TS, Python `open()` / Flask `send_file` / `send_from_directory`, Go, PHP, Ruby `File.read`/`File.open`/`IO.read`/`send_file`, Rust `fs::read`/`File::open`) |
+| <a name="rule-cmd008"></a>CMD008 | critical | Command execution via Ruby open() pipe (CWE-78) |
+| <a name="rule-path001"></a>PATH001 | high | File operation on user-influenced path (JS/TS, Python `open()` / Flask `send_file` / `send_from_directory`, Go, PHP, Ruby `File.read`/`File.open`/`IO.read`/`send_file`, Rust `fs::read`/`File::open`, C# `File.*`/`FileStream`) |
 | <a name="rule-path002"></a>PATH002 | medium | `..` traversal combined with user input |
-| <a name="rule-path003"></a>PATH003 | high | Predictable temp file name via `tempfile.mktemp()` (Python), a `/tmp/` path built from `Math.random()`/`Date.now()`/`process.pid` and written with `fs` (JS), or a `sys_get_temp_dir()` path built from `uniqid()`/`rand()`/`time()` and written with `file_put_contents`/`fopen` (PHP), or an `env::temp_dir()` path built from `process::id()`/rand/time or a fixed name and written without atomic creation (Rust) |
+| <a name="rule-path003"></a>PATH003 | high | Predictable temp file name via `tempfile.mktemp()` (Python), a `/tmp/` path built from `Math.random()`/`Date.now()`/`process.pid` and written with `fs` (JS), or a temp-dir path built from `math/rand`/`time.Now()`/`os.Getpid()` (or a fixed name) written without `O_EXCL` (Go) |
 | <a name="rule-rand001"></a>RAND001 | medium | `Math.random()` for tokens/secrets (JS) |
 | <a name="rule-rand002"></a>RAND002 | medium | `random` module for secrets (Python) |
 | <a name="rule-rand003"></a>RAND003 | medium | `math/rand` for secrets (Go; `crypto/rand` aware) |
@@ -471,7 +469,7 @@ That writes one object per rule with `id`, `languages`, `severity`,
 | <a name="rule-cry011"></a>CRY011 | medium | AES-128 is quantum-weakened (prefer AES-256) |
 | <a name="rule-cry003"></a>CRY003 | medium | DES / 3DES cipher use |
 | <a name="rule-cry004"></a>CRY004 | medium | Hardcoded IV |
-| <a name="rule-eval001"></a>EVAL001 | critical | `eval()` / `exec()` / `compile()` with dynamic input (Python only for `exec()`/`compile()`); C# `CSharpScript.EvaluateAsync` / `CSharpScript.Create` on dynamic code |
+| <a name="rule-eval001"></a>EVAL001 | critical | `eval()` / `exec()` / `compile()` with dynamic input (Python only for `exec()`/`compile()`; Rust: rhai `Engine::eval` / `eval_expression` / `run` / `compile`) |
 | <a name="rule-eval002"></a>EVAL002 | high | `new Function()` with dynamic input |
 | <a name="rule-eval003"></a>EVAL003 | high | PHP `extract()` / `parse_str()` on request data (variable overwrite) |
 | <a name="rule-eval004"></a>EVAL004 | critical | Ruby `eval`/`instance_eval` with dynamic input |
@@ -479,9 +477,8 @@ That writes one object per rule with `id`, `languages`, `severity`,
 | <a name="rule-eval006"></a>EVAL006 | critical | Python dynamic import (`importlib.import_module` / `__import__`) of a user-controlled module name |
 | <a name="rule-eval007"></a>EVAL007 | critical | Ruby `require` / `require_relative` / `load` with a user-controlled path |
 | <a name="rule-eval008"></a>EVAL008 | critical | JS dynamic `require()` / `import()` of a user-controlled module name |
-| <a name="rule-lib001"></a>LIB001 | high | Python `ctypes.CDLL` / `CDLL.LoadLibrary`, PHP `dl()` and JS `ffi.Library` (ffi-napi) / `koffi.load` / `process.dlopen` on a user-controlled library path — loading a native library from a path the user controls runs arbitrary code |
+| <a name="rule-lib001"></a>LIB001 | high | Python `ctypes.CDLL` / `CDLL.LoadLibrary`, PHP `dl()`, JS `ffi.Library` (ffi-napi) / `koffi.load` / `process.dlopen` and Ruby `Fiddle.dlopen` / `Fiddle::Handle.new` on a user-controlled library path — loading a native library from a path the user controls runs arbitrary code |
 | <a name="rule-eval009"></a>EVAL009 | critical | PHP `create_function()` with user-controlled code (eval in disguise) |
-| <a name="rule-disp001"></a>DISP001 | high | Dynamic dispatch on user-controlled input — Ruby `send`/`public_send`/`__send__` with a user-controlled method name, or `.constantize` on a user-controlled class name; PHP `call_user_func()` / `call_user_func_array()` with a tainted callable, variable method calls (`$obj->$method()`), and variable variables (`$$var` / `${$var}`); Python `getattr()` / `setattr()` with a user-controlled attribute name (also `__getattribute__`, `__setattr__`, `operator.attrgetter()`); Go reflect `MethodByName()` with a user-controlled method name; C# `Type.GetMethod()` with a user-controlled method name, and `GetProperty()` / `GetField()` with a user-controlled name used for a set; Rust dispatch-table lookup (`handlers.get(action)`) keyed by user input whose result is called as a handler (literal and allowlisted names stay silent) |
 | <a name="rule-ssrf001"></a>SSRF001 | high | HTTP request URL built from user input |
 | <a name="rule-auth001"></a>AUTH001 | medium | Sensitive route without visible auth — Express, Flask, Go (gin/chi/mux), Laravel `Route::` and Symfony `#[Route]`, Rails controllers, Rust axum / actix-web (heuristic) |
 | <a name="rule-cors001"></a>CORS001 | medium | Wildcard CORS (`Access-Control-Allow-Origin: *`) |
@@ -490,16 +487,16 @@ That writes one object per rule with `id`, `languages`, `severity`,
 | <a name="rule-dbg001"></a>DBG001 | medium | Debug mode enabled (`debug=True`, `DEBUG = True`, Go `net/http/pprof` / `expvar` debug endpoints, Rails `consider_all_requests_local = true`, Ruby `binding.pry` / `byebug` / `debugger`, ASP.NET Core `UseDeveloperExceptionPage()` without an `IsDevelopment()` gate, Rust `dbg!()` left in code) |
 | <a name="rule-err001"></a>ERR001 | medium | Stack traces / exception details sent to client (Rust: actix `.body(err.to_string())` / axum `(StatusCode::INTERNAL_SERVER_ERROR, err.to_string())`, incl. `format!("{:?}", err)` Debug rendering) |
 | <a name="rule-proto001"></a>PROTO001 | high | Prototype pollution via deep-merge of user input (JS/TS) |
-| <a name="rule-deser001"></a>DESER001 | high | Unsafe deserialization (`pickle`, `shelve`, `unserialize`, `yaml.load`, `torch.load`, `joblib.load`, `numpy.load` with `allow_pickle=True`) — PHP `unserialize()` on dynamic data of unknown origin is medium; C# `JsonConvert.DeserializeObject` / `PopulateObject` under `TypeNameHandling.All` / `Auto` / `Arrays` / `Objects` |
-| <a name="rule-nosql001"></a>NOSQL001 | high | NoSQL injection — input flowing into MongoDB-style queries (JS/TS, Python, PHP, Go mongo-driver, C# MongoDB.Driver) |
+| <a name="rule-deser001"></a>DESER001 | high | Unsafe deserialization (`pickle`, `shelve`, `unserialize`, `yaml.load`; Go `gob.Decode` / `yaml.Unmarshal` on user-controlled input) — PHP `unserialize()` on dynamic data of unknown origin is medium |
+| <a name="rule-nosql001"></a>NOSQL001 | high | NoSQL injection — input flowing into MongoDB-style queries |
 | <a name="rule-xxe001"></a>XXE001 | high | XML external entity — XML parsers without hardening |
-| <a name="rule-redir001"></a>REDIR001 | medium | Open redirect — target taken from user input (JS/TS, Python, Go, PHP, Ruby `redirect_to`, Rust axum `Redirect::to` / actix `HttpResponse::Found`) |
-| <a name="rule-zip001"></a>ZIP001 | high | Zip Slip — archive extraction without path validation (Go: `archive/zip` / `archive/tar` member names; Ruby: rubyzip `entry.extract` / `zip.extract` with entry-name paths; C#: `ZipFile.ExtractToDirectory` / `ZipArchiveEntry.ExtractToFile` with entry-name paths; Rust: zip crate `ZipArchive::extract` / `File::create` with entry-name paths) |
-| <a name="rule-csrf001"></a>CSRF001 | medium | State-changing routes / PHP POST handling, no CSRF protection (Express, Flask, Go net/http, Rust axum / actix-web, ASP.NET Core `[HttpPost]`/MapPost without antiforgery token, Sinatra routes without Rack::Protection; app-level heuristic, entrypoint files only except PHP, C# and Ruby) |
-| <a name="rule-csrf002"></a>CSRF002 | medium | CSRF protection explicitly disabled — Rails `skip_before_action :verify_authenticity_token` / `skip_forgery_protection`, or `protect_from_forgery with: :null_session` in a controller that renders HTML forms; Django `@csrf_exempt` on a view |
+| <a name="rule-redir001"></a>REDIR001 | medium | Open redirect — target taken from user input (JS/TS, Python, Go, PHP, Ruby `redirect_to`) |
+| <a name="rule-zip001"></a>ZIP001 | high | Zip Slip — archive extraction without path validation (Go: `archive/zip` / `archive/tar` member names; Ruby: rubyzip `entry.extract` / `zip.extract` with entry-name paths; C#: `ZipFile.ExtractToDirectory` / `ZipArchiveEntry.ExtractToFile` with entry-name paths) |
+| <a name="rule-csrf001"></a>CSRF001 | medium | State-changing routes / PHP POST handling, no CSRF protection (Express, Flask, Go net/http, Rust axum / actix-web; app-level heuristic, entrypoint files only except PHP) |
+| <a name="rule-csrf002"></a>CSRF002 | medium | CSRF protection disabled — Rails: `skip_before_action :verify_authenticity_token` / `skip_forgery_protection`, or `protect_from_forgery with: :null_session` in a controller that renders HTML forms; JavaScript: csurf/csrf-csrf `ignoreMethods`/`ignoredMethods` naming POST/PUT/PATCH/DELETE |
 | <a name="rule-upl001"></a>UPL001 | high | File upload accepted without type validation |
-| <a name="rule-redos001"></a>REDOS001 | medium | ReDoS — regex with nested quantifiers (C#: literal `new Regex(...)` / static `Regex.IsMatch` / `Match` / `Matches` / `Replace` / `Split` patterns, including verbatim `@"..."`) |
-| <a name="rule-redos002"></a>REDOS002 | high | ReDoS / pattern injection — `RegExp` built from user input (JS, Python, Go, PHP, Ruby, C# `new Regex()`) |
+| <a name="rule-redos001"></a>REDOS001 | medium | ReDoS — regex with nested quantifiers |
+| <a name="rule-redos002"></a>REDOS002 | high | ReDoS / pattern injection — `RegExp` built from user input (JS, Python, Go, PHP, Ruby, Rust) |
 | <a name="rule-redos003"></a>REDOS003 | medium | ReDoS — C# `Regex.IsMatch` / `Match` / `Matches` / `Replace` / `Split` and `new Regex()` with no `TimeSpan` matchTimeout and no `RegexOptions.NonBacktracking` |
 | <a name="rule-jwt002"></a>JWT002 | high | JWT `none` algorithm / weak secret / verification disabled — Go: `WithValidMethods(["none"])`, `WithoutClaimsValidation()` |
 | <a name="rule-tls002"></a>TLS002 | medium | Weak/outdated TLS versions (SSLv3, TLS 1.0/1.1; Ruby `ssl_version = :TLSv1`) |
@@ -507,9 +504,8 @@ That writes one object per rule with `id`, `languages`, `severity`,
 | <a name="rule-log001"></a>LOG001 | medium | Sensitive data (passwords/tokens) written to logs — including C# `ILogger` / Serilog calls and Rust `log` / `tracing` macros and `println!` |
 | <a name="rule-log002"></a>LOG002 | medium | Log injection — user input concatenated or interpolated into a log message (CWE-117; C# `ILogger` / Serilog included) |
 | <a name="rule-ldap001"></a>LDAP001 | high | LDAP injection via unescaped input (JS, Python, PHP, Ruby, C#, Rust) |
-| <a name="rule-xpath001"></a>XPATH001 | high | XPath injection — user input concatenated into an XPath expression (Python lxml, JS `document.evaluate`, PHP `DOMXPath::query`, Ruby Nokogiri `.xpath`/`.search`/`.at_xpath`/`.at`, C# `SelectSingleNode`/`XPathNavigator`, Rust sxd-xpath `evaluate_xpath`/`Factory::build`) |
-| <a name="rule-hdr001"></a>HDR001 | medium | Missing security headers (Express/Flask/Go net/http/PHP request handlers/ASP.NET Core minimal APIs/Rust axum and actix-web; app-level heuristic, entrypoint files only except PHP — PHP fires on any request-handling file, with no entrypoint gate) |
-| <a name="rule-hdr002"></a>HDR002 | medium | Security header set with a weak value — HSTS max-age below one year or missing, CSP with 'unsafe-inline'/'unsafe-eval', X-Frame-Options other than DENY/SAMEORIGIN (Express/Flask/Go net/http/PHP header()/Rails response.headers/ASP.NET, Rust `insert_header`/`append_header`/`HeaderMap::insert`, app-level heuristic) |
+| <a name="rule-hdr001"></a>HDR001 | medium | Missing security headers (Express/Flask/Go net/http/PHP request handlers/ASP.NET Core minimal APIs/Rust axum and actix-web/Rails entrypoints; app-level heuristic, entrypoint files only except PHP — PHP fires on any request-handling file, with no entrypoint gate) |
+| <a name="rule-hdr002"></a>HDR002 | medium | Security header set with a weak value — HSTS max-age below one year or missing, CSP with 'unsafe-inline'/'unsafe-eval', X-Frame-Options other than DENY/SAMEORIGIN (Express/Flask/Go net/http/PHP header()/Rails response.headers, app-level heuristic) |
 | <a name="rule-ssti001"></a>SSTI001 | high | Server-side template injection — input used AS the template (EJS/Pug/Jinja2/Go templates/Twig/Ruby ERB/Rust Tera/Handlebars/C# RazorLight/Scriban) |
 | <a name="rule-cookie001"></a>COOKIE001 | medium | Cookie set without HttpOnly, or HttpOnly/Secure explicitly disabled (JS/Python/PHP/Rust, Rails `cookies[...]`, Go `http.Cookie`/`http.SetCookie`, ASP.NET `Response.Cookies.Append`/`CookieOptions`, `new Cookie`/`HttpCookie`, hand-built `Set-Cookie` header) |
 | <a name="rule-rand004"></a>RAND004 | medium | `rand()`/`mt_rand()`/`uniqid()` for tokens/secrets (PHP) |
@@ -524,50 +520,95 @@ That writes one object per rule with `id`, `languages`, `severity`,
 | <a name="rule-cmp001"></a>CMP001 | medium | Secret/token compared with `==`/`===` (C# also `.Equals()`) instead of a constant-time compare |
 | <a name="rule-redir002"></a>REDIR002 | medium | DOM open redirect — `location` assigned from user input (JS/TS) |
 | <a name="rule-xxe002"></a>XXE002 | high | XXE — libxmljs entity expansion enabled (`noent`/`dtdload`) |
-| <a name="rule-xss005"></a>XSS005 | high | `insertAdjacentHTML`, Vue `v-html`, Angular `bypassSecurityTrust*`, Go `template.HTML()` on dynamic values, Go `text/template` executed into an HTTP response, Python `Markup()` on dynamic values, Ruby `raw()` / `.html_safe` on dynamic values, C# `Html.Raw()` on dynamic values (including Razor `.cshtml` / `.razor` views), PHP Laravel Blade `{!! !!}` on user input, Rust Tera/Askama `\| safe` filter on dynamic values in inline templates |
+| <a name="rule-xss005"></a>XSS005 | high | Unescaped HTML injection sinks — insertAdjacentHTML / v-html / bypassSecurityTrust (JS), template.HTML (Go), Markup (Python/Ruby), Html.Raw (C#), Blade {!! !!} (PHP) (CWE-79) |
 | <a name="rule-deser002"></a>DESER002 | high | `jsonpickle.decode` (Python) / `v8.deserialize` (JS) on dynamic data |
+| <a name="rule-xss006"></a>XSS006 | high | Python `mark_safe()` / `Markup()` on dynamic values, Jinja `safe` filter on dynamic expressions, `autoescape=False` |
 | <a name="rule-deser003"></a>DESER003 | high | `Marshal.load` / `YAML.load` / `Oj.load` on dynamic data (Ruby) — dynamic data of unknown origin is medium; `mode: :strict` / `:compat` and `Oj.strict_load` stay clean |
 | <a name="rule-deser004"></a>DESER004 | high | Unsafe .NET deserializer on user-controlled input (C#): `BinaryFormatter` / `LosFormatter` / `SoapFormatter` `.Deserialize`, `NetDataContractSerializer` `.ReadObject` — dynamic data of unknown origin is medium |
+| <a name="rule-mass001"></a>MASS001 | high | Rails mass assignment — `.new` / `.create` / `.update` / `.assign_attributes` / `.update_attributes` with raw `params` (Strong Parameters `.permit(...)` stays silent); Python `Model(**request.form)` / `.objects.create(**request.POST)` / `.update(request.json)` with raw request data (explicit fields and validated forms stay silent); Go gin `ShouldBindJSON` / `Bind` / `ShouldBind` and `json.Decode` / `json.Unmarshal` of the request body straight into a struct (binding into a dedicated DTO/request struct stays silent); Rust axum `Json<Model>` / actix `web::Json<Model>` and `serde_json::from_str` of the body into a model that is then persisted (a `CreateUserRequest` DTO, `#[serde(deny_unknown_fields)]`, and read-only bindings stay silent); C# controller action taking an entity and passing it straight to an EF `Add` / `AddRange` / `Update` / `Attach` (a dedicated DTO/input model, a `[Bind(Include = ...)]` parameter and explicit-field construction stay silent) |
+| <a name="rule-disp001"></a>DISP001 | high | Dynamic dispatch on user-controlled input — Ruby `send`/`public_send`/`__send__` with a user-controlled method name, or `.constantize` on a user-controlled class name; PHP `call_user_func()` / `call_user_func_array()` with a tainted callable, variable method calls (`$obj->$method()`), and variable variables (`$$var` / `${$var}`); Python `getattr()` / `setattr()` with a user-controlled attribute name (also `__getattribute__`, `__setattr__`, `operator.attrgetter()`); Go reflect `MethodByName()` with a user-controlled method name; C# `Type.GetMethod()` with a user-controlled method name, and `GetProperty()` / `GetField()` with a user-controlled name used for a set; JavaScript `obj[name]()` / `obj[name].call()` / `.apply()` with a user-controlled index (literal and allowlisted names stay silent) |
 | <a name="rule-deser005"></a>DESER005 | high | `bincode::deserialize` / `deserialize_from` / `serde::decode_from_slice`, `serde_yaml::from_str` / `from_slice` / `from_reader` and `ron::from_str` on user-controlled input (Rust) — dynamic data of unknown origin is medium; constant literals, empty input and `serde_json::from_str` stay clean |
-| <a name="rule-xss006"></a>XSS006 | high | Python `mark_safe()` / `Markup()` on dynamic values, Jinja `safe` filter on dynamic expressions, `autoescape=False` |
-| <a name="rule-mass001"></a>MASS001 | high | Rails mass assignment — `.new` / `.create` / `.update` / `.assign_attributes` / `.update_attributes` with raw `params` (Strong Parameters `.permit(...)` stays silent); Python `Model(**request.form)` / `.objects.create(**request.POST)` / `.update(request.json)` with raw request data (explicit fields and validated forms stay silent); Laravel `Model::create($request->all())` / `->fill($request->all())` / `->update($request->all())` (`$request->only([...])` and `$request->validated()` stay silent); Go gin `ShouldBindJSON` / `Bind` / `ShouldBind` and `json.Decode` / `json.Unmarshal` of the request body straight into a struct (binding into a dedicated DTO/request struct stays silent); Rust axum `Json<Model>` / actix `web::Json<Model>` and `serde_json::from_str` of the body into a model that is then persisted (a `CreateUserRequest` DTO, `#[serde(deny_unknown_fields)]`, and read-only bindings stay silent) |
+| <a name="rule-sec006"></a>SEC006 | critical | Credential in a known provider token format (GitHub `ghp_`/`github_pat_`, GitLab `glpat-`, Stripe `sk_live_`, Slack `xox*`, Google `AIza`, database URIs with embedded passwords) — documentation placeholders stay silent |
+| <a name="rule-sec007"></a>SEC007 | medium | Credential in a URL query string (`?api_key=` / `?token=` / `?password=` passed to `requests.*` / `httpx.*` / `fetch` / `axios` / `Net::HTTP.*` / `HTTParty.*` / `RestClient.*` / `Faraday.*` / `URI.open` / Go `http.Get` / `http.NewRequest` / `client.Do` / `HttpClient.*` / `HttpRequestMessage` / PHP `curl_init` / `file_get_contents` / `fopen` on a URL) — header and POST-body credentials stay silent |
 | <a name="rule-perm001"></a>PERM001 | medium | World-writable file permissions — `chmod` with 0777/0666 (ordinary 0644/0755 stay silent); C# `FileSystemAccessRule` granting Everyone/BUILTIN\Users FullControl/Modify/Write (named account, Read-only and Deny stay silent) |
 | <a name="rule-bind001"></a>BIND001 | medium | Service bound to `0.0.0.0` (all network interfaces) instead of `127.0.0.1` |
 | <a name="rule-ssh001"></a>SSH001 | high | SSH host-key verification disabled — paramiko `AutoAddPolicy`, Go `InsecureIgnoreHostKey`, `StrictHostKeyChecking=no`, Rails `verify_host_key: false`, SSH.NET `HostKeyReceived` handler setting `CanTrust = true` |
-| <a name="rule-timeout001"></a>TIMEOUT001 | medium | Python `requests` / Ruby `HTTParty` / JS `fetch`/`axios` / Rust `reqwest` / C# `HttpClient` / Go `http.Get`/`http.Post`/`http.NewRequest`/`client.Do` call with no `timeout`, PHP `curl_init` with no `CURLOPT_TIMEOUT` / `CURLOPT_CONNECTTIMEOUT`, or `file_get_contents` on a URL with no stream-context timeout (can hang forever) |
-| <a name="rule-dos001"></a>DOS001 | medium | Go `io.ReadAll` / `ioutil.ReadAll` on a request body with no size limit — `http.MaxBytesReader` / `io.LimitReader` stay silent; Python Flask `request.get_data()` / `request.stream.read()` / `request.data` with no `MAX_CONTENT_LENGTH` configured — a configured cap or bounded `read(n)` stays silent; C# `Request.Body.CopyToAsync` / `CopyTo` and `StreamReader(Request.Body).ReadToEndAsync` / `ReadToEnd` with no size limit — `[RequestSizeLimit(n)]`, `MaxRequestBodySize` or a `Request.ContentLength` byte-count guard stay silent; JS `req.on('data', ...)` accumulation with no byte-length guard and `express.json()` / `bodyParser` with `limit: Infinity` — a length check that destroys the request or a finite `limit:` stays silent |
+| <a name="rule-timeout001"></a>TIMEOUT001 | medium | Python `requests` / Ruby `HTTParty` / JS `fetch`/`axios` / Rust `reqwest` / C# `HttpClient` call with no `timeout` (can hang forever) |
+| <a name="rule-dos001"></a>DOS001 | medium | Go `io.ReadAll` / `ioutil.ReadAll` on a request body with no size limit — `http.MaxBytesReader` / `io.LimitReader` stay silent; Rust `axum::body::to_bytes(body, usize::MAX)` — a finite cap stays silent |
 | <a name="rule-plg001"></a>PLG001 | high | Go `plugin.Open` on a user-controlled plugin path — loading a native plugin from a path the user controls runs arbitrary code |
 | <a name="rule-lib002"></a>LIB002 | high | Rust `libloading::Library::new` on a user-controlled library path — loading a native library from a path the user controls runs arbitrary code |
 | <a name="rule-exc001"></a>EXC001 | medium | Exception silently swallowed: Python `except: pass`, JavaScript empty `catch` blocks and `.catch()` handlers, PHP empty `catch` blocks, Go empty `if err != nil {}` blocks, and C# empty `catch` blocks |
-| <a name="rule-assert001"></a>ASSERT001 | medium | `assert` used as runtime validation — Python `assert` (stripped under `-O`), PHP `assert()` (compiled out when `zend.assertions=-1`) and C# `Debug.Assert` / `Trace.Assert` (stripped from Release builds) guarding user input, auth or permissions |
+| <a name="rule-assert001"></a>ASSERT001 | medium | `assert` used as runtime validation — Python `assert` (stripped under `-O`), PHP `assert()` (compiled out when `zend.assertions=-1`) and Rust `debug_assert!` / `debug_assert_eq!` / `debug_assert_ne!` (compiled out in release builds) guarding user input, auth or permissions |
 | <a name="rule-clear001"></a>CLEAR001 | medium | Cleartext FTP/Telnet protocol use |
 | <a name="rule-dock001"></a>DOCK001 | medium | Dockerfile with no `USER` (container runs as root) |
-| <a name="rule-dock002"></a>DOCK002 | medium | Base image unpinned or `:latest` |
-| <a name="rule-dock003"></a>DOCK003 | high | Secret value baked into Dockerfile `ENV`/`ARG` |
+| <a name="rule-dock002"></a>DOCK002 | medium | Base image unpinned or `:latest` (a digest-pinned image stays silent) |
+| <a name="rule-dock003"></a>DOCK003 | high | Secret value baked into Dockerfile `ENV`/`ARG` (incl. later assignments on a multi-assignment `ENV` line) |
 | <a name="rule-dock004"></a>DOCK004 | high | Remote script piped to shell / remote `ADD` in Dockerfile |
 | <a name="rule-dock005"></a>DOCK005 | medium | `sudo` installed in the container image |
+| <a name="rule-dock013"></a>DOCK013 | medium | Dockerfile `COPY . .` / `ADD . .` copies the whole build context (incl. `.env` / `.git`) into the image |
+| <a name="rule-tmo001"></a>TMO001 | medium | Go `http.ListenAndServe` / `http.Server`, and Node `http.Server`, with no timeouts (Slowloris, app-level heuristic) |
+| <a name="rule-dock006"></a>DOCK006 | high | TLS verification disabled in Dockerfile (`curl -k`/`--insecure`, `wget --no-check-certificate`, `NODE_TLS_REJECT_UNAUTHORIZED=0`, `PYTHONHTTPSVERIFY=0`) |
+| <a name="rule-dock007"></a>DOCK007 | medium | World-writable `RUN chmod` (`777`/`0777`/`666`/`0666`) in Dockerfile |
+| <a name="rule-dock008"></a>DOCK008 | high | Dockerfile package install with TLS verification disabled (`--trusted-host`, `strict-ssl false`, plain-http index/source) |
+| <a name="rule-dock011"></a>DOCK011 | high | Dockerfile fetches code/packages over cleartext `http://` (git clone, pip index, npm registry) |
 | <a name="rule-xss007"></a>XSS007 | high | Rails `html_safe` / `raw()` bypassing output escaping |
 | <a name="rule-xss008"></a>XSS008 | high | C# `Response.Write` / `WriteAsync` of unencoded user input (`HtmlEncode` stays clean) |
 | <a name="rule-ls001"></a>LS001 | medium | Token or secret stored in `localStorage`/`sessionStorage` |
 | <a name="rule-msg001"></a>MSG001 | medium | `postMessage` with wildcard (`*`) target origin |
+| <a name="rule-ws002"></a>WS002 | high | ws `WebSocketServer` with `verifyClient` that unconditionally accepts every origin (`() => true` / `cb(true)`) — cross-site WebSocket hijacking |
 | <a name="rule-pprof001"></a>PPROF001 | medium | Go `net/http/pprof` debug endpoints exposed |
 | <a name="rule-extract001"></a>EXTRACT001 | medium | Archive `extractall` without a path-traversal filter |
 | <a name="rule-tf001"></a>TF001 | high | Terraform: S3 bucket with a public ACL (`public-read`) |
-| <a name="rule-tf002"></a>TF002 | high | Terraform: security-group ingress open to `0.0.0.0/0` |
+| <a name="rule-tf002"></a>TF002 | high | Terraform: security-group ingress open to the whole internet (`0.0.0.0/0` / `::/0`, incl. multi-line `cidr_blocks` / `ipv6_cidr_blocks` lists) |
+| <a name="rule-tf014"></a>TF014 | high | Terraform: security-group egress open to `0.0.0.0/0` on all protocols |
 | <a name="rule-tf003"></a>TF003 | medium | Terraform: RDS `storage_encrypted = false` |
-| <a name="rule-tf004"></a>TF004 | medium | Terraform: IAM policy with wildcard actions (`"Action": "*"`) |
+| <a name="rule-tf004"></a>TF004 | medium | Terraform: IAM policy with wildcard actions (`"Action": "*"` or `["*"]`, incl. HCL `Action = ["*"]`) |
+| <a name="rule-tf015"></a>TF015 | medium | Terraform: IAM policy with wildcard resources (`Resource = "*"`) |
 | <a name="rule-tf007"></a>TF007 | high | Terraform: Lambda function URL with `authorization_type = "NONE"` |
+| <a name="rule-tf009"></a>TF009 | high | Terraform: IMDSv1 allowed (`http_tokens = "optional"`) |
 | <a name="rule-tf012"></a>TF012 | medium | Terraform: EC2 instance requests a public IP (`associate_public_ip_address = true`) |
 | <a name="rule-tf011"></a>TF011 | high | Terraform: S3 public access block guardrail disabled (`block_public_acls`/`block_public_policy`/`ignore_public_acls`/`restrict_public_buckets` set to `false`) |
+| <a name="rule-tf016"></a>TF016 | medium | Terraform: DynamoDB `server_side_encryption { enabled = false }` |
+| <a name="rule-tf020"></a>TF020 | high | Terraform: Redshift cluster publicly accessible (`publicly_accessible = true`) |
+| <a name="rule-tf021"></a>TF021 | medium | Terraform: CloudFront `viewer_protocol_policy = "allow-all"` allows cleartext HTTP |
+| <a name="rule-tf022"></a>TF022 | high | Terraform: Azure SQL server allows public network access (`public_network_access_enabled = true` on `azurerm_mssql_server`) |
+| <a name="rule-tf024"></a>TF024 | high | Terraform: Cloud SQL `authorized_networks` open to `0.0.0.0/0` |
+| <a name="rule-tf005"></a>TF005 | medium | Terraform: RDS `publicly_accessible = true` |
+| <a name="rule-tf006"></a>TF006 | high | Terraform: EKS cluster API endpoint is public (`endpoint_public_access = true`) |
+| <a name="rule-tf010"></a>TF010 | medium | Terraform: KMS key rotation disabled (`enable_key_rotation = false`) |
+| <a name="rule-tf013"></a>TF013 | medium | Terraform: CloudTrail logging disabled (`enable_logging = false` on `aws_cloudtrail`) |
+| <a name="rule-tf019"></a>TF019 | high | Terraform: Azure storage account allows public blob access (`allow_nested_items_to_be_public = true`) |
+| <a name="rule-tf017"></a>TF017 | medium | Terraform: ElastiCache encryption disabled (`transit_encryption_enabled`/`at_rest_encryption_enabled` set to `false`) |
+| <a name="rule-tf018"></a>TF018 | high | Terraform: GCP `google_compute_firewall` allow rule with `source_ranges` open to `0.0.0.0/0`/`::/0` |
+| <a name="rule-tf023"></a>TF023 | medium | Terraform: ElastiCache replication group with at-rest encryption disabled (`at_rest_encryption_enabled = false`) |
+| <a name="rule-tf008"></a>TF008 | medium | Terraform: EBS volume / instance block device with `encrypted = false` |
 | <a name="rule-kub001"></a>KUB001 | high | Kubernetes: privileged container (`privileged: true`) |
 | <a name="rule-kub002"></a>KUB002 | medium | Kubernetes: `allowPrivilegeEscalation: true` |
 | <a name="rule-kub003"></a>KUB003 | medium | Kubernetes: pod shares a host namespace (`hostNetwork`/`hostPID`/`hostIPC`) |
 | <a name="rule-kub004"></a>KUB004 | medium | Kubernetes: container image unpinned or `:latest` |
+| <a name="rule-kub005"></a>KUB005 | medium | Kubernetes: container runs as root (`runAsUser: 0` / `runAsNonRoot: false`) |
+| <a name="rule-kub010"></a>KUB010 | medium | Kubernetes: readOnlyRootFilesystem is false (writable container root filesystem) |
 | <a name="rule-kub007"></a>KUB007 | high | Kubernetes seccomp profile is Unconfined |
 | <a name="rule-kub006"></a>KUB006 | high | Kubernetes container adds broad capabilities |
 | <a name="rule-kub016"></a>KUB016 | high | Kubernetes: `runAsGroup: 0` / `fsGroup: 0` runs with the root group |
-| <a name="rule-tmo001"></a>TMO001 | medium | Go `http.ListenAndServe` / `http.Server`, Node `http.Server`, Python gunicorn `--timeout 0`, and Rust `axum::serve` with no timeout layer (Slowloris, app-level heuristic) |
-| <a name="rule-ses001"></a>SES001 | medium | Session fixation — PHP `session_id()` called with user-controlled input; Python Django login that writes `request.session[...]` after `authenticate()` with no `cycle_key()`/`flush()`; Rails login assigning `session[:user_id]` without `reset_session` first; Rust login inserting `session.insert("user_id", ...)` without `cycle_id()`/`renew()` first (CWE-384) |
+| <a name="rule-kub018"></a>KUB018 | high | Kubernetes: `windowsOptions.runAsUserName: ContainerAdministrator` runs the container as the local administrator |
+| <a name="rule-kub019"></a>KUB019 | high | Kubernetes: `hostUsers: true` disables user-namespace isolation |
+| <a name="rule-kub020"></a>KUB020 | high | Kubernetes: volumeMount `mountPropagation: Bidirectional` |
+| <a name="rule-xpath001"></a>XPATH001 | high | XPath injection — user input concatenated into an XPath expression (Python lxml, JS `document.evaluate`, PHP `DOMXPath::query`, Ruby Nokogiri `.xpath`/`.search`/`.at_xpath`/`.at`, C# `SelectSingleNode`/`XPathNavigator`, Rust sxd-xpath `evaluate_xpath`/`Factory::build`), Go `xmlquery.Query`/`QueryAll`/`xpath.Compile`) |
+| <a name="rule-ses001"></a>SES001 | medium | Session fixation — PHP `session_id()` called with user-controlled input; Python Django login that writes `request.session[...]` after `authenticate()` with no `cycle_key()`/`flush()`; Rails login assigning `session[:user_id]` without `reset_session` first; ASP.NET Core login writing `Session.SetString("user_id", ...)` without `Session.Clear()` first (CWE-384) |
+| <a name="rule-gql001"></a>GQL001 | high | GraphQL query built from user input — interpolated `gql` template, `graphql()` / `gql()` call, or `client.execute()` with a dynamic query (JS/Python); literal and parameterised (variables) queries stay silent |
+| <a name="rule-kub009"></a>KUB009 | medium | Kubernetes: `automountServiceAccountToken: true` mounts an API token in every pod |
+| <a name="rule-kub011"></a>KUB011 | medium | Kubernetes: container exposes a `hostPort` on the node network |
+| <a name="rule-kub012"></a>KUB012 | high | Kubernetes procMount is Unmasked |
+| <a name="rule-kub015"></a>KUB015 | high | Kubernetes: `windowsOptions.hostProcess: true` runs the container as a host process |
+| <a name="rule-kub013"></a>KUB013 | medium | Kubernetes: pod shares its process namespace between containers (`shareProcessNamespace: true`) |
+| <a name="rule-kub014"></a>KUB014 | high | Kubernetes AppArmor profile is Unconfined |
+| <a name="rule-ws001"></a>WS001 | high | Go gorilla/websocket `CheckOrigin` unconditionally returns `true` — any website can open an authenticated WebSocket with the victim's cookies (cross-site WebSocket hijacking); an Origin allowlist and the same-origin default stay silent |
+| <a name="rule-gha001"></a>GHA001 | high | GitHub Actions: `pull_request_target` workflow checks out the pull request head (`ref: ${{ github.event.pull_request.head.sha }}` / `github.head_ref`), running untrusted PR code with a write token |
+| <a name="rule-gha002"></a>GHA002 | high | GitHub Actions: untrusted `${{ github.event.* }}` / `github.head_ref` interpolated directly into a `run:` script (script injection; pass via `env:` instead) |
+| <a name="rule-kub017"></a>KUB017 | high | Kubernetes `seLinuxOptions` type `spc_t` / `unconfined_t` disables SELinux confinement |
+| <a name="rule-gql002"></a>GQL002 | medium | Python `GraphQLView` / `GraphQLView.as_view(...)` registered with `graphiql=True` ships the GraphiQL IDE and introspection; `graphiql=False`, an omitted flag and debug-gated values (`app.debug` / `settings.DEBUG`) stay silent |
+| <a name="rule-kub008"></a>KUB008 | high | Kubernetes: `hostPath` volume mounts a node directory into the pod |
 | <a name="rule-proxy002"></a>PROXY002 | high | Django `USE_X_FORWARDED_HOST = True` / `SECURE_PROXY_SSL_HEADER` trusting client-supplied `X-Forwarded-Host` / `X-Forwarded-Proto` headers (host-header poisoning) |
 
 Each finding carries: rule id, severity, `file:line`, code snippet, taint
@@ -960,7 +1001,7 @@ loophalt/
 ├── README.md
 └── tests/
     ├── selftest.py        # python3 tests/selftest.py
-    └── fixtures/          # 80 fixtures (37 vulnerable + 36 clean + 7 other)
+    └── fixtures/          # 92 fixtures (43 vulnerable + 41 clean + 8 other)
 ```
 
 ## Contributing

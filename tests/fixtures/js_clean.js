@@ -176,6 +176,20 @@ function logLabel(id) { const sql = "label: " + id; console.log(sql); }
 // --- Issue #161: XPath injection safe form (XPATH001-safe) ---
 document.evaluate("//user[username='alice']/email", document, null, XPathResult.ANY_TYPE, null);
 
+// --- Issue #308: GQL001 safe forms (must stay silent) ---
+const { gql } = require('graphql-tag');
+const { graphql } = require('graphql');
+
+const safeQuery = gql`query ($id: ID!) { user(id: $id) { name } }`;
+const litQuery = gql`query { user(id: 1) { name } }`;
+app.get('/gql-safe', (req, res) => {
+  const userId = req.query.id;
+  client.execute(safeQuery, { id: userId }); // GQL001-safe: parameterised
+  client.execute(litQuery); // GQL001-safe: literal document
+  graphql(schema, litQuery); // GQL001-safe: literal query arg
+  graphql({ schema, source: 'query { user(id: 1) { name } }' }); // GQL001-safe: literal source
+});
+
 // --- Issue #484: CRY007 safe counterparts (must stay silent) ---
 const strongHash = bcrypt.hash(pw, 12); // CRY007-safe: recommended cost
 const strongSalt = bcrypt.genSalt(12); // CRY007-safe: recommended cost
@@ -252,3 +266,64 @@ window.postMessage(['auth', '*', 'extra'], 'https://app.example.com'); // MSG001
 window.postMessage({ type: 'auth', token: token }, { targetOrigin: 'https://app.example.com' }); // MSG001-safe: exact targetOrigin
 worker.postMessage({ type: 'auth', token: token }, [port]); // MSG001-safe: Worker transfer list, no target origin
 worker.postMessage({ type: 'auth', token: token }, { transfer: [port] }); // MSG001-safe: Worker transfer options
+
+// Issue #1138: allowlisted pick / validated DTO stay silent.
+const pickedUser = new User({ name: req.body.name });
+const dtoUser = new User(schema.parse(req.body));
+
+// SSH001-safe: strict host-key checking stays silent
+var sshCfgOk = { StrictHostKeyChecking: "yes" };
+// --- Issue #969: ASSERT001 safe counterparts (must stay silent) ---
+console.assert(items.length > 0, 'items must not be empty'); // ASSERT001-safe: internal invariant
+assert.ok(req.user && req.user.isAdmin, 'admin only'); // ASSERT001-safe: node:assert throws
+if (!req.user || !req.user.isAdmin) { throw new Error('admin only'); } // ASSERT001-safe: real check
+// console.assert(req.user.isAdmin); // ASSERT001-safe: commented out
+const assertNote = "console.assert(req.user.isAdmin)"; // ASSERT001-safe: in a string
+
+// --- Issue #845: DISP001 safe counterparts (must stay silent) ---
+const dispHandlers = { a: () => {}, b: () => {} };
+const DISP_ALLOWED = ['a', 'b'];
+dispHandlers['a'](); // DISP001-safe: literal index
+function dispatchAllowed(req) {
+  const op = req.query.op;
+  if (DISP_ALLOWED.includes(op)) {
+    dispHandlers[op](); // DISP001-safe: allowlisted
+  }
+}
+function dispatchGuarded(req) {
+  const op = req.query.op;
+  if (!DISP_ALLOWED.includes(op)) return;
+  dispHandlers[op](); // DISP001-safe: exit guard
+}
+
+// --- Issue #1011: CSRF002 safe counterparts (must stay silent) ---
+app.use(csrf({ ignoreMethods: ['GET', 'HEAD', 'OPTIONS'] })); // CSRF002-safe: default safe list
+app.use(csrf({
+  ignoreMethods: ['GET', 'HEAD', 'OPTIONS'],
+})); // CSRF002-safe: multi-line safe list
+// app.use(csurf({ ignoreMethods: ['POST'] })); // CSRF002-safe: commented out
+/* app.use(csurf({ ignoreMethods: ['POST'] })); */
+const csrf002Example = "csurf({ ignoreMethods: ['POST'] })"; // CSRF002-safe: quoted example
+
+// --- Issue #1139: WS002 safe counterparts (must stay silent) ---
+const { WebSocketServer: WsServerClean } = require('ws');
+const allowedWsOrigins = ['https://app.example.com'];
+const wssChecked = new WsServerClean({ port: 8083, verifyClient: (info) => allowedWsOrigins.includes(info.origin) }); // WS002-safe: origin allowlist
+const wssCheckedCb = new WsServerClean({ port: 8084, verifyClient: (info, cb) => { if (allowedWsOrigins.includes(info.origin)) cb(true); else cb(false, 403); } }); // WS002-safe: conditional callback
+const wssNoVerify = new WsServerClean({ port: 8085 }); // WS002-safe: no verifyClient at all
+// const wssCommented = new WsServerClean({ verifyClient: () => true }); // WS002-safe: commented out
+const wsNote = "verifyClient: () => true"; // WS002-safe: named in a string
+
+// --- Issue #964: SES001 safe counterparts (must stay silent) ---
+app.post('/login', (req, res) => {
+  req.session.regenerate(() => {
+    req.session.userId = req.body.userId;
+    res.redirect('/');
+  });
+});
+app.post('/cart', (req, res) => {
+  req.session.cart = req.body.cart;
+  res.send('ok');
+});
+// req.session.userId = req.body.userId;
+const sesNote = "req.session.userId = req.body.userId";

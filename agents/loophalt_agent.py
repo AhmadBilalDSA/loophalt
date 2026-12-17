@@ -12,11 +12,16 @@ and prints a fix-first plan built from the scanner's OWN why-it-matters
 and fix text. With --report it also writes a Markdown triage report.
 
 What this agent is NOT: it contains no language model and never pretends
-to. Explanations today are the scanner's built-in, human-written rule
-text. `explain_finding()` below has a clearly marked hook where a real
-LLM call can be plugged in later (see LOOPHALT_LLM_KEY); until that
-plug-in exists, the built-in text is used — online or offline, the
-output is identical and honest about its source.
+to. By default explanations are the scanner's built-in, human-written
+rule text, fully offline. If LOOPHALT_LLM_KEY is set, `explain_finding()`
+asks an OpenAI-compatible chat-completions endpoint (LOOPHALT_LLM_BASE_URL,
+default https://api.openai.com/v1; LOOPHALT_LLM_MODEL, default
+gpt-4o-mini) to explain each P1/P2 finding from its rule_id / why /
+snippet / taint data only — nothing else from the scanned codebase is
+sent, and the key is never logged or printed. LLM text is labelled as
+such; on any error, timeout, or non-200 response the built-in text is
+used instead, so the output is never worse than the offline default and
+never a faked "AI" answer.
 
 Zero dependencies: Python 3.8+ standard library only, same promise as
 the scanner itself.
@@ -36,6 +41,9 @@ import os
 import subprocess
 import sys
 import tempfile
+import urllib.error
+import urllib.parse
+import urllib.request
 from datetime import datetime, timezone
 
 AGENT_VERSION = "0.1.0"
@@ -113,38 +121,148 @@ def run_explain(scanner, rule_id):
 
 
 # ---------------------------------------------------------------------------
-# Explanation — the LLM plug-in point
+# Explanation — built-in text, with an optional LLM plug-in
 # ---------------------------------------------------------------------------
+
+LLM_DEFAULT_BASE_URL = "https://api.openai.com/v1"
+LLM_DEFAULT_MODEL = "gpt-4o-mini"
+LLM_DEFAULT_TIMEOUT = 30.0
+# Successful LLM explanations, keyed by the exact data sent, so the same
+# finding explained twice (terminal plan + Markdown report) is one call.
+_LLM_CACHE = {}
+
+
+def _llm_config():
+    """(key, base_url, model, timeout) from the environment, or None
+    when no key is configured. The key comes only from
+    LOOPHALT_LLM_KEY and is never logged or printed."""
+    key = (os.environ.get("LOOPHALT_LLM_KEY") or "").strip()
+    if not key:
+        return None
+    base_url = (os.environ.get("LOOPHALT_LLM_BASE_URL")
+                or LLM_DEFAULT_BASE_URL).strip().rstrip("/")
+    model = (os.environ.get("LOOPHALT_LLM_MODEL")
+             or LLM_DEFAULT_MODEL).strip()
+    try:
+        timeout = float(os.environ.get("LOOPHALT_LLM_TIMEOUT")
+                        or LLM_DEFAULT_TIMEOUT)
+    except ValueError:
+        timeout = LLM_DEFAULT_TIMEOUT
+    if timeout <= 0:
+        timeout = LLM_DEFAULT_TIMEOUT
+    return key, base_url, model, timeout
+
+
+def _llm_base_url_ok(base_url):
+    """The key travels in an Authorization header, so the endpoint must
+    be https — plain http is accepted only for a loopback provider
+    (e.g. a local model server), never for a remote host."""
+    try:
+        parsed = urllib.parse.urlparse(base_url)
+    except ValueError:
+        return False
+    if parsed.scheme == "https" and parsed.netloc:
+        return True
+    return (parsed.scheme == "http"
+            and parsed.hostname in ("localhost", "127.0.0.1", "::1"))
+
+
+def _llm_explain(finding, config):
+    """Ask the configured provider to explain one finding. Returns the
+    model's text, or None on any error, timeout, non-200 response, or
+    unusable reply — the caller then falls back to the built-in text.
+    Only the finding's rule_id / why / snippet / taint data is sent."""
+    key, base_url, model, timeout = config
+    if not _llm_base_url_ok(base_url) or not model:
+        return None
+    sent = {
+        "rule_id": finding.get("rule_id") or "",
+        "why": (finding.get("why") or "").strip(),
+        "snippet": (finding.get("snippet") or "").strip(),
+        "taint": finding.get("taint_flow") or finding.get("taint") or "",
+    }
+    cache_key = (base_url, model, sent["rule_id"], sent["why"],
+                 sent["snippet"], str(sent["taint"]))
+    if cache_key in _LLM_CACHE:
+        return _LLM_CACHE[cache_key]
+    payload = json.dumps({
+        "model": model,
+        "messages": [
+            {"role": "system",
+             "content": ("You explain one static-analysis security "
+                         "finding in plain language: what the flaw is, "
+                         "how it could be exploited in this snippet, and "
+                         "what to change. Be concise and specific to "
+                         "the snippet; do not invent code you were not "
+                         "shown.")},
+            {"role": "user",
+             "content": ("Rule: {rule_id}\nWhy it matters (scanner): "
+                         "{why}\nSnippet: {snippet}\nTaint: {taint}"
+                         ).format(**sent)},
+        ],
+    }).encode("utf-8")
+    request = urllib.request.Request(
+        base_url + "/chat/completions", data=payload, method="POST",
+        headers={"Content-Type": "application/json",
+                 "Authorization": "Bearer " + key})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as resp:
+            if getattr(resp, "status", 200) != 200:
+                return None
+            data = json.loads(resp.read().decode("utf-8"))
+    except Exception:
+        # Any error — DNS, TLS, timeout, HTTP status, bad JSON —
+        # falls back silently to the built-in text. The exception is
+        # deliberately not printed: it could echo request details.
+        return None
+    try:
+        content = data["choices"][0]["message"]["content"]
+    except (KeyError, IndexError, TypeError):
+        return None
+    if isinstance(content, list):  # content-parts form
+        content = "".join(part.get("text", "") for part in content
+                          if isinstance(part, dict))
+    if not isinstance(content, str):
+        return None
+    text = content.strip()
+    if not text:
+        return None
+    _LLM_CACHE[cache_key] = text
+    return text
+
 
 def explain_finding(finding):
     """Return a plain-language explanation for one finding.
 
-    TODAY: the scanner's built-in `why` text — human-written per rule,
-    deterministic, works fully offline.
-
-    LLM HOOK (not yet implemented — deliberately): if the environment
-    variable LOOPHALT_LLM_KEY is set, a future version may send the
-    finding's rule_id / why / snippet / taint data to an LLM and return
-    a richer, code-specific explanation, falling back to the built-in
-    text on any error. Until that plug-in is written, this function
-    NEVER fakes an AI call: the key is detected only so the report can
-    state honestly that the plug-in is not active yet.
+    Default: the scanner's built-in `why` text — human-written per
+    rule, deterministic, works fully offline. With LOOPHALT_LLM_KEY
+    set, a successful provider call returns its text labelled
+    "(LLM) ..."; any failure returns the built-in text unchanged, so
+    the output is never worse than today and never faked.
     """
     why = (finding.get("why") or "").strip()
-    if os.environ.get("LOOPHALT_LLM_KEY"):
-        # TODO(llm-plugin): real provider call goes here. Do not stub
-        # a fake "AI" answer — fall through to the built-in text.
-        pass
+    config = _llm_config()
+    if config is None:
+        return why
+    text = _llm_explain(finding, config)
+    if text:
+        return "(LLM) " + text
     return why
 
 
 def llm_status_line():
-    if os.environ.get("LOOPHALT_LLM_KEY"):
-        return ("LOOPHALT_LLM_KEY is set, but the LLM plug-in is not "
-                "implemented yet — explanations below are the scanner's "
-                "built-in rule text.")
-    return ("Explanations: the scanner's built-in rule text "
-            "(offline; no LLM configured).")
+    config = _llm_config()
+    if config is None:
+        return ("Explanations: the scanner's built-in rule text "
+                "(offline; no LLM configured).")
+    _key, base_url, model, _timeout = config
+    if not _llm_base_url_ok(base_url):
+        return ("LOOPHALT_LLM_KEY is set, but LOOPHALT_LLM_BASE_URL "
+                "is not an https (or loopback http) URL — explanations "
+                "below are the scanner's built-in rule text.")
+    return ("Explanations: LLM-generated where labelled (LLM) "
+            f"(model {model} via {base_url}); any finding the LLM "
+            "could not explain uses the scanner's built-in rule text.")
 
 
 # ---------------------------------------------------------------------------

@@ -326,6 +326,32 @@ fn cry005_safe(key: &GenericArray<u8, U16>, iv: &GenericArray<u8, U16>) {
     let note = "ecb::Encryptor::<Aes256>::new(&key.into()) in a string is not code";
     let _ = note;
     let _ = (_ok1, _ok2, _ok3);
+// UPL001 clean (issue #710): extension allowlist before saving the upload.
+async fn upload_checked(mut multipart: Multipart) {
+    while let Some(field) = multipart.next_field().await.unwrap() {
+        let fname = field.file_name().unwrap_or("upload").to_string();
+        let ext = std::path::Path::new(&fname).extension().and_then(|e| e.to_str()).unwrap_or("");
+        if !["jpg", "png"].contains(&ext) {
+            continue;
+        }
+        let bytes = field.bytes().await.unwrap();
+        tokio::fs::write(format!("uploads/{fname}"), bytes).await.unwrap();
+    }
+}
+
+// UPL001 clean (issue #710): content-type check before saving the upload.
+async fn upload_typed(mut payload: Multipart) {
+    while let Some(item) = payload.next().await {
+        let mut field = item.unwrap();
+        if field.content_type() != mime::IMAGE_PNG {
+            continue;
+        }
+        let mut f = tokio::fs::File::create("uploads/out.png").await.unwrap();
+        while let Some(chunk) = field.next().await {
+            f.write_all(&chunk.unwrap()).await.unwrap();
+        }
+    }
+}
 }
 
 // MASS001 clean (issue #915): a dedicated CreateUserRequest DTO
@@ -497,4 +523,114 @@ async fn login_rotated(session: Session, user: User) {
     session.insert("user_id", user.id).await.unwrap();
     // session.insert("user_id", user.id)
     let _note = "session.insert(\"user_id\", user.id)";
+}
+
+// CRLF001 clean (issue #834): literal header values stay silent —
+// actix insert_header, axum HeaderValue::from_static / from_str with
+// a fixed value, and a value with CR/LF stripped before the sink. A
+// sink named only in a comment or a string is silent too.
+fn static_headers(headers: &mut HeaderMap) {
+    headers.insert("x-static", HeaderValue::from_static("fixed-value"));
+    headers.insert("x-other", HeaderValue::from_str("fixed-value").unwrap());
+    let next = std::env::args().nth(1).unwrap();
+    let clean = next.replace("\r", "").replace("\n", "");
+    let _r = HttpResponse::Ok()
+        .insert_header(("X-Static", "fixed-value"))
+        .insert_header(("X-Next", clean.as_str()))
+        .finish();
+    // resp.insert_header(("X-User", user_input)) would be CRLF001.
+    let _doc = "call headers.insert(name, HeaderValue::from_str(&v)) to set a header";
+    let _ = _doc;
+}
+
+// rhai Engine with fixed scripts (issue #914): literal scripts, a
+// variable holding a literal, a format! with no interpolation and a
+// raw-string literal stay silent, as does an eval-shaped call on a
+// receiver that is not a rhai Engine.
+fn eval_fixed_scripts(engine: &rhai::Engine) {
+    let _a = engine.eval::<i64>("40 + 2").unwrap(); // literal script
+    let _b = engine.eval::<i64>(r#"40 + 2"#).unwrap(); // raw-string literal
+    let fixed = "40 + 2";
+    let _c = engine.eval::<i64>(&fixed).unwrap(); // variable holding a literal
+    let _d = engine.eval::<i64>(&format!("40 + 2")).unwrap(); // format! with no interpolation
+    let from_fmt = format!("40 + 2");
+    let _e = engine.eval::<i64>(&from_fmt).unwrap(); // variable holding a fixed format!
+    let _f = engine.run("40 + 2").unwrap(); // literal script via run
+    let _g = engine.compile("40 + 2").unwrap(); // literal script via compile
+    let _h = engine.eval_expression::<i64>("40 + 2").unwrap(); // literal script via eval_expression
+    let _ = (_a, _b, _c, _d, _e, _f, _g, _h);
+}
+
+fn eval_not_rhai(code: String) {
+    // The receiver is not a rhai Engine, so these stay silent even
+    // though the file uses rhai elsewhere.
+    let _a = some_engine.eval(&code);
+    let _b = runner.run(&code);
+    // engine.eval(&code) in a comment is not code
+    let _doc = "call engine.eval(code) to run a script";
+    let _ = (_a, _b, _doc);
+}
+
+// Issue #852: ASSERT001-safe — a plain assert! survives release builds,
+// and debug_assert! on pure internal invariants (no request / user /
+// auth / token / permission / role / session data) stays silent, as
+// does a debug_assert! named only in a comment or a string.
+fn assert001_rust_safe() {
+    assert!(user.is_admin());
+    debug_assert!(count > 0);
+    debug_assert_eq!(retries, MAX_RETRIES);
+    debug_assert!(is_valid(&config));
+    // debug_assert!(user.is_admin());
+    let _s = "debug_assert!(user.is_admin())";
+}
+
+// Issue #836: REDOS002 ported to Rust — literal patterns, escaped
+// values and untainted variables stay silent.
+fn redos002_rust_clean() {
+    use regex::{Regex, RegexBuilder, RegexSet};
+    let _re1 = Regex::new("^abc$").unwrap();
+    let _re2 = Regex::new(r"\A\d{3}-\d{4}\z").unwrap();
+    let _re3 = Regex::new(r#"^a"b$"#).unwrap();
+    let _re4 = Regex::new(br"^abc$").unwrap();
+    let clean = "user.*";
+    let _re5 = Regex::new(clean).unwrap();
+    let pat = std::env::args().nth(1).unwrap();
+    let _re6 = Regex::new(regex::escape(&pat)).unwrap();
+    let _re7 = Regex::new(&format!("^{}$", regex::escape(&pat))).unwrap();
+    let _re8 = Regex::new(&format!("^abc$")).unwrap();
+    let _re9 = RegexSet::new(&["a", "b"]).unwrap();
+    let _re10 = RegexBuilder::new("^abc$").build().unwrap();
+    // let _c = Regex::new(&pat);
+    let _s = "Regex::new(&pat)";
+    let _ = (_re1, _re2, _re3, _re4, _re5, _re6, _re7, _re8, _re9, _re10, _s);
+}
+
+// DOS001 clean (issue #921): a finite cap, a named-constant cap, and
+// the sink named only in a comment or a string stay silent.
+async fn bounded_body_read(body: axum::body::Body) {
+    let bytes = axum::body::to_bytes(body, 1024 * 1024).await.unwrap();
+    let _ = bytes;
+}
+
+async fn bounded_body_read_const(body: axum::body::Body) {
+    const MAX_BODY: usize = 1024 * 1024;
+    let bytes = to_bytes(body, MAX_BODY).await.unwrap();
+    let _ = bytes;
+}
+
+async fn body_read_sink_in_comment_or_string(body: axum::body::Body) {
+    // let bytes = axum::body::to_bytes(body, usize::MAX).await.unwrap();
+    let note = "axum::body::to_bytes(body, usize::MAX) is not code";
+    let _ = note;
+    let bytes = to_bytes(body, 1024).await.unwrap();
+    let _ = bytes;
+}
+
+// CMP001 clean (issue #694): constant-time compare and literal checks stay silent.
+fn check_token_ct(provided_token: &str, stored_token: &str) -> bool {
+    provided_token.as_bytes().ct_eq(stored_token.as_bytes()).into()
+}
+
+fn token_is_empty(api_key: &str) -> bool {
+    api_key == ""
 }

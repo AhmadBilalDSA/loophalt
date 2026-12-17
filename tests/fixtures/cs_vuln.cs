@@ -31,6 +31,10 @@ public class Vulnerable
         var userInput = Request.Query["cmd"]; // tainted
         var query = Request.Query["q"]; // tainted
         var stream = Request.Body; // tainted
+        var fileName = Request.Query["file"]; // tainted
+        var text = File.ReadAllText("/var/data/" + fileName); // PATH001
+        File.WriteAllText(fileName, "hello"); // PATH001
+        var fs = new FileStream(fileName, FileMode.Open); // PATH001
 
         var cmd = new SqlCommand($"SELECT * FROM users WHERE id = {id}", conn); // SQLI006 (interpolation)
         var q = "SELECT * FROM users WHERE name = '" + name + "'"; // formatted
@@ -359,6 +363,13 @@ public void SetUserHeader(HttpRequest Request, HttpResponse Response)
     Response.Headers.Append("X-User", Request.Query["name"]); // CRLF001 (direct source)
 }
 
+// --- Issue #851: ASSERT001 Debug.Assert guarding auth (C#) ---
+public void Transfer(Account account, decimal amount)
+{
+    Debug.Assert(account.Owner == currentUser); // ASSERT001
+    Trace.Assert(User.IsInRole("Admin")); // ASSERT001
+    Debug.Assert(Request.Headers["X-Token"] == expectedToken); // ASSERT001
+
 public bool CheckToken(string providedToken, string storedToken, string apiKey, string storedKey)
 {
     if (providedToken == storedToken) { return true; } // CMP001
@@ -600,4 +611,105 @@ public void ConfigureCorsWildcard(CorsPolicyBuilder policy)
 {
     policy.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod(); // CORS001 (AllowAnyOrigin)
     policy.WithOrigins("*"); // CORS001 (WithOrigins wildcard)
+}
+
+// --- Issue #844: MASS001 mass assignment via model binding (C#) ---
+[Route("api/users")]
+public class UsersController : ControllerBase
+{
+    private readonly AppDbContext _db;
+    public UsersController(AppDbContext db) { _db = db; }
+
+    [HttpPost]
+    public IActionResult Create(User user)
+    {
+        _db.Users.Add(user); // MASS001
+        _db.SaveChanges();
+        return Ok(user);
+    }
+
+    [HttpPut("{id}")]
+    public IActionResult Replace(int id, User user)
+    {
+        _db.Users.Update(user); // MASS001
+        _db.SaveChanges();
+        return Ok(user);
+    }
+
+    [HttpPost("bulk")]
+    public IActionResult CreateMany(List<User> users)
+    {
+        _db.Users.AddRange(users); // MASS001
+        _db.SaveChanges();
+        return Ok();
+    }
+
+    [HttpPost("attach")]
+    public IActionResult AttachUser(User user)
+    {
+        _db.Users.Attach(user); // MASS001
+        _db.SaveChanges();
+        return Ok();
+    }
+}
+
+// --- Issue #972: CSRF002 C# — [IgnoreAntiforgeryToken] disables antiforgery validation ---
+[IgnoreAntiforgeryToken] // CSRF002
+public class TransferController : Controller
+{
+    [HttpPost, IgnoreAntiforgeryToken] // CSRF002
+    public IActionResult Transfer() { return Ok(); }
+
+    [Microsoft.AspNetCore.Mvc.IgnoreAntiforgeryTokenAttribute] // CSRF002
+    [HttpPost]
+    public IActionResult Payout() { return Ok(); }
+}
+
+// --- Issue #972: CSRF002 C# — [IgnoreAntiforgeryToken] ---
+[IgnoreAntiforgeryToken]
+[HttpPost]
+public IActionResult Transfer() { MoveMoney(); return Ok(); }
+
+// --- Issue #1136: SES001 ASP.NET Core login writes the session
+// identity without Session.Clear() first ---
+public class SesAccountController : Controller
+{
+    [HttpPost]
+    public IActionResult Login(LoginModel model)
+    {
+        if (CheckPassword(model)) {
+            HttpContext.Session.SetString("user_id", model.Id.ToString()); // SES001
+            return RedirectToAction("Home");
+        }
+        return View();
+    }
+
+    [HttpPost]
+    public IActionResult SignIn(LoginModel model)
+    {
+        HttpContext.Session["UserId"] = model.Id; // SES001 (indexer form)
+        return RedirectToAction("Home");
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> LoginAsync(LoginModel model)
+    {
+        var result = await _signInManager.PasswordSignInAsync(model.Email, model.Password, false, false);
+        if (result.Succeeded) {
+            HttpContext.Session.SetInt32("userId", model.Id); // SES001 (SetInt32 form)
+        }
+        return View();
+    }
+}
+
+// A Clear() only after the write is too late.
+public class SesLateClearController : Controller
+{
+    [HttpPost]
+    public IActionResult Login(LoginModel model)
+    {
+        HttpContext.Session.SetString("current_user_id", model.Id.ToString()); // SES001 (Clear after the write)
+        HttpContext.Session.Clear();
+        return RedirectToAction("Home");
+    }
 }
