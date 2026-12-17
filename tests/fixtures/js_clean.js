@@ -327,3 +327,8 @@ app.post('/cart', (req, res) => {
 });
 // req.session.userId = req.body.userId;
 const sesNote = "req.session.userId = req.body.userId";
+
+app.use(express.static('public'));
+app.use(express.static('public', { dotfiles: 'ignore' }));
+app.use(express.static('public', { dotfiles: 'deny' }));
+// app.use(express.static(__dirname, { dotfiles: 'allow' }));
