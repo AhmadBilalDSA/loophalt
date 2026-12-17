@@ -27816,5 +27816,132 @@ class TestTf023(unittest.TestCase):
             self.assertEqual(tf23(clean), [])
 
 
+class TestIssue1160LlmPlugin(unittest.TestCase):
+    """Agent LLM plug-in (#1160): mocked HTTP, no network in tests."""
+
+    FINDING = {
+        "rule_id": "SQLI001",
+        "why": "built-in why text",
+        "snippet": "query = user_input",
+        "taint_flow": "request -> query",
+        "path": "private/path.py",
+        "title": "must not be sent",
+    }
+
+    def _agent(self):
+        import importlib.util
+        path = os.path.join(ROOT, "agents", "loophalt_agent.py")
+        spec = importlib.util.spec_from_file_location(
+            "loophalt_agent_under_test", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    def _response(self, payload, status=200):
+        body = payload if isinstance(payload, bytes) else \
+            json.dumps(payload).encode("utf-8")
+        resp = mock.MagicMock()
+        resp.status = status
+        resp.read.return_value = body
+        resp.__enter__.return_value = resp
+        resp.__exit__.return_value = False
+        return resp
+
+    def _ok_payload(self, text="model explanation"):
+        return {"choices": [{"message": {"content": text}}]}
+
+    def test_no_key_path_unchanged_and_offline(self):
+        agent = self._agent()
+        with mock.patch.dict(os.environ, {}, clear=True), \
+                mock.patch.object(agent.urllib.request,
+                                  "urlopen") as urlopen:
+            self.assertEqual(agent.explain_finding(self.FINDING),
+                             "built-in why text")
+            self.assertIn("built-in", agent.llm_status_line())
+            urlopen.assert_not_called()
+
+    def test_success_uses_llm_text_and_sends_only_finding_data(self):
+        agent = self._agent()
+        env = {"LOOPHALT_LLM_KEY": "unit-test-key",
+               "LOOPHALT_LLM_BASE_URL": "https://llm.example.test/v1/",
+               "LOOPHALT_LLM_MODEL": "test-model",
+               "LOOPHALT_LLM_TIMEOUT": "7"}
+        with mock.patch.dict(os.environ, env, clear=True), \
+                mock.patch.object(
+                    agent.urllib.request, "urlopen",
+                    return_value=self._response(
+                        self._ok_payload())) as urlopen:
+            self.assertEqual(agent.explain_finding(self.FINDING),
+                             "(LLM) model explanation")
+            status = agent.llm_status_line()
+            self.assertIn("test-model", status)
+            self.assertIn("https://llm.example.test/v1", status)
+            self.assertNotIn("unit-test-key", status)
+        request = urlopen.call_args[0][0]
+        self.assertEqual(request.full_url,
+                         "https://llm.example.test/v1/chat/completions")
+        self.assertEqual(urlopen.call_args[1]["timeout"], 7.0)
+        self.assertEqual(request.get_header("Authorization"),
+                         "Bearer unit-test-key")
+        body = json.loads(request.data.decode("utf-8"))
+        self.assertEqual(body["model"], "test-model")
+        sent = body["messages"][1]["content"]
+        self.assertIn("SQLI001", sent)
+        self.assertIn("built-in why text", sent)
+        self.assertIn("query = user_input", sent)
+        self.assertIn("request -> query", sent)
+        self.assertNotIn("private/path.py", sent)
+        self.assertNotIn("must not be sent", sent)
+
+    def test_failure_timeout_and_bad_replies_fall_back(self):
+        agent = self._agent()
+        env = {"LOOPHALT_LLM_KEY": "unit-test-key"}
+        failures = [
+            agent.urllib.error.URLError("down"),
+            TimeoutError("slow"),
+            self._response(self._ok_payload(), status=500),
+            self._response(b"not json"),
+            self._response({"choices": []}),
+            self._response(self._ok_payload("   ")),
+        ]
+        for failure in failures:
+            with self.subTest(failure=repr(failure)):
+                agent._LLM_CACHE.clear()
+                kwargs = ({"side_effect": failure}
+                          if isinstance(failure, Exception)
+                          else {"return_value": failure})
+                with mock.patch.dict(os.environ, env, clear=True), \
+                        mock.patch.object(agent.urllib.request,
+                                          "urlopen", **kwargs):
+                    self.assertEqual(
+                        agent.explain_finding(self.FINDING),
+                        "built-in why text")
+
+    def test_remote_http_endpoint_is_refused(self):
+        agent = self._agent()
+        env = {"LOOPHALT_LLM_KEY": "unit-test-key",
+               "LOOPHALT_LLM_BASE_URL": "http://llm.example.test/v1"}
+        with mock.patch.dict(os.environ, env, clear=True), \
+                mock.patch.object(agent.urllib.request,
+                                  "urlopen") as urlopen:
+            self.assertEqual(agent.explain_finding(self.FINDING),
+                             "built-in why text")
+            self.assertIn("built-in", agent.llm_status_line())
+            urlopen.assert_not_called()
+
+    def test_same_finding_is_one_call(self):
+        agent = self._agent()
+        env = {"LOOPHALT_LLM_KEY": "unit-test-key"}
+        with mock.patch.dict(os.environ, env, clear=True), \
+                mock.patch.object(
+                    agent.urllib.request, "urlopen",
+                    return_value=self._response(
+                        self._ok_payload())) as urlopen:
+            agent.explain_finding(self.FINDING)
+            agent.explain_finding(dict(self.FINDING))
+            self.assertEqual(urlopen.call_count, 1)
+
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

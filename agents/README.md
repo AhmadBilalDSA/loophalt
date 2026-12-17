@@ -16,12 +16,20 @@ built from the scanner's own why-it-matters and fix text. Optionally it
 writes the same triage as a Markdown report.
 
 **Honesty note:** this is an orchestration layer, not a language
-model. Explanations are the scanner's built-in, human-written rule
-text — deterministic and fully offline. `explain_finding()` in
-`loophalt_agent.py` has a marked hook where a real LLM call will plug
-in later (gated on the `LOOPHALT_LLM_KEY` environment variable); until
-that plug-in exists, nothing here fakes an AI call, and the output
-says so.
+model. By default explanations are the scanner's built-in,
+human-written rule text — deterministic and fully offline. Set
+`LOOPHALT_LLM_KEY` to enable the LLM plug-in in `explain_finding()`:
+it asks an OpenAI-compatible chat-completions endpoint
+(`LOOPHALT_LLM_BASE_URL`, default `https://api.openai.com/v1`;
+`LOOPHALT_LLM_MODEL`, default `gpt-4o-mini`;
+`LOOPHALT_LLM_TIMEOUT`, default 30 seconds) to explain each P1/P2
+finding, sending only that finding's rule_id / why / snippet / taint
+data — nothing else from the scanned codebase, and the key is never
+logged or printed. The endpoint must be https (plain http is accepted
+only for a loopback provider such as a local model server). LLM text
+is labelled `(LLM)`; on any error, timeout, or non-200 response the
+built-in text is used instead, so nothing here ever fakes an AI call
+and the output always says which source produced each explanation.
 
 ## Run it
 
@@ -66,11 +74,6 @@ applying fixes).
 
 ## Roadmap
 
-- **LLM plug-in** — implement the `explain_finding()` hook: with
-  `LOOPHALT_LLM_KEY` set, send the finding (rule, why, snippet, taint
-  trace) to a model for a code-specific explanation and a concrete
-  patch draft; always fall back to the built-in text on any error,
-  and label AI-generated text as such.
 - **Auto-fix PRs** — for rules with mechanical fixes, apply the fix on
   a branch, re-scan to prove the finding is gone, and open a PR with
   the before/after scan evidence. Human approval stays in the loop;
